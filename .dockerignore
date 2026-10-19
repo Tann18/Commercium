@@ -1,0 +1,27 @@
+# Dependencies and build artifacts
+node_modules
+.next
+dist
+build
+*.tsbuildinfo
+
+# Environment secrets and credentials
+.env
+.env.*
+!.env.example
+
+# Version control and CI
+.git
+.github
+
+# Testing and development artifacts
+tests
+coverage
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# System files
+.DS_Store
+Thumbs.db

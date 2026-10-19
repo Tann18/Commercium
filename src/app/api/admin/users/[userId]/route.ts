@@ -1,0 +1,52 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { resolveRouteSession } from '@/server/dal/route-auth';
+import { AdminDAL } from '@/server/dal/admin';
+import {
+  AuthenticationError,
+  AuthorizationError,
+  NotFoundError,
+  ValidationError,
+  ConflictError,
+} from '@/server/dal/types';
+
+function getErrorResponse(err: any, fallbackMessage: string) {
+  const status =
+    err instanceof AuthenticationError || err.name === 'AuthenticationError'
+      ? 401
+      : err instanceof AuthorizationError || err.name === 'AuthorizationError'
+      ? 403
+      : err instanceof NotFoundError || err.name === 'NotFoundError'
+      ? 404
+      : err instanceof ValidationError || err.name === 'ValidationError'
+      ? 400
+      : err instanceof ConflictError || err.name === 'ConflictError'
+      ? 409
+      : 500;
+  return NextResponse.json(
+    {
+      success: false,
+      error: err.message || fallbackMessage,
+    },
+    { status }
+  );
+}
+
+export async function GET(
+  req: NextRequest,
+  { params }: { params: Promise<{ userId: string }> | { userId: string } }
+) {
+  try {
+    const ctx = await resolveRouteSession(req);
+    const resolvedParams = await params;
+    const userId = resolvedParams.userId;
+
+    const user = await AdminDAL.getUser(ctx, userId);
+
+    return NextResponse.json({
+      success: true,
+      data: user,
+    });
+  } catch (err: any) {
+    return getErrorResponse(err, 'Failed to fetch user');
+  }
+}

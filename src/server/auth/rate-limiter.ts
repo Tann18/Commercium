@@ -1,0 +1,189 @@
+import { prisma } from '../db/client';
+
+export interface RateLimitStatus {
+  allowed: boolean;
+  attempts: number;
+  remaining: number;
+  resetAt: Date;
+}
+
+const DEFAULT_MFA_IP_MAX_ATTEMPTS = 10;
+const DEFAULT_MFA_WINDOW_SECONDS = 900; // 15 minutes
+
+/**
+ * Shared PostgreSQL Fixed-Window Rate Limiter
+ * 
+ * Storage is provisioned via canonical migration `20261014000000_security_rate_limits`
+ * under table `_security_rate_limits`. No runtime DDL is performed.
+ *
+ * Rate Limiting Algorithm: Fixed-Window Counter
+ * - On the first failed attempt for a given key, a fixed window of duration `windowSeconds` is established (`resetAt = NOW() + window`).
+ * - All subsequent attempts during the active window atomically increment the counter.
+ * - When `attempts >= maxAttempts` within the window, further attempts are blocked until `resetAt`.
+ * - Once `resetAt <= NOW()`, a subsequent attempt resets the counter to 1 and starts a new fixed window.
+ * - Concurrent updates are strictly serialized via PostgreSQL row locks in `INSERT ... ON CONFLICT DO UPDATE`.
+ */
+export class RateLimiter {
+  /**
+   * Checks whether the given key is currently within rate limits
+   */
+  static async checkLimit(
+    key: string,
+    maxAttempts: number = DEFAULT_MFA_IP_MAX_ATTEMPTS,
+    windowSeconds: number = DEFAULT_MFA_WINDOW_SECONDS
+  ): Promise<RateLimitStatus> {
+    try {
+      const rows = await prisma.$queryRaw<Array<{ attempts: number; resetAt: Date }>>`
+        SELECT "attempts", "resetAt"
+        FROM "_security_rate_limits"
+        WHERE "key" = ${key}
+      `;
+
+      if (rows.length === 0) {
+        return {
+          allowed: true,
+          attempts: 0,
+          remaining: maxAttempts,
+          resetAt: new Date(Date.now() + windowSeconds * 1000),
+        };
+      }
+
+      const row = rows[0];
+      const now = Date.now();
+      const resetTime = new Date(row.resetAt).getTime();
+
+      // Fixed window has expired; key is considered reset
+      if (resetTime <= now) {
+        return {
+          allowed: true,
+          attempts: 0,
+          remaining: maxAttempts,
+          resetAt: new Date(now + windowSeconds * 1000),
+        };
+      }
+
+      const allowed = row.attempts < maxAttempts;
+      return {
+        allowed,
+        attempts: row.attempts,
+        remaining: Math.max(0, maxAttempts - row.attempts),
+        resetAt: new Date(row.resetAt),
+      };
+    } catch {
+      return {
+        allowed: true,
+        attempts: 0,
+        remaining: maxAttempts,
+        resetAt: new Date(Date.now() + windowSeconds * 1000),
+      };
+    }
+  }
+
+  /**
+   * Atomically records a failed attempt for the given key in the shared database
+   * and returns the exact post-increment limit status using RETURNING clause.
+   */
+  static async recordFailure(
+    key: string,
+    maxAttempts: number = DEFAULT_MFA_IP_MAX_ATTEMPTS,
+    windowSeconds: number = DEFAULT_MFA_WINDOW_SECONDS
+  ): Promise<RateLimitStatus> {
+    const newResetAt = new Date(Date.now() + windowSeconds * 1000);
+
+    try {
+      const rows = await prisma.$queryRaw<Array<{ attempts: number; resetAt: Date }>>`
+        INSERT INTO "_security_rate_limits" ("key", "attempts", "resetAt", "updatedAt")
+        VALUES (${key}, 1, ${newResetAt}, NOW())
+        ON CONFLICT ("key") DO UPDATE
+        SET "attempts" = CASE 
+          WHEN "_security_rate_limits"."resetAt" <= NOW() THEN 1 
+          ELSE "_security_rate_limits"."attempts" + 1 
+        END,
+        "resetAt" = CASE 
+          WHEN "_security_rate_limits"."resetAt" <= NOW() THEN ${newResetAt} 
+          ELSE "_security_rate_limits"."resetAt" 
+        END,
+        "updatedAt" = NOW()
+        RETURNING "attempts", "resetAt"
+      `;
+
+      if (rows && rows.length > 0) {
+        const row = rows[0];
+        const allowed = row.attempts <= maxAttempts;
+        return {
+          allowed,
+          attempts: row.attempts,
+          remaining: Math.max(0, maxAttempts - row.attempts),
+          resetAt: new Date(row.resetAt),
+        };
+      }
+
+      return await this.checkLimit(key, maxAttempts, windowSeconds);
+    } catch {
+      return {
+        allowed: true,
+        attempts: 1,
+        remaining: Math.max(0, maxAttempts - 1),
+        resetAt: newResetAt,
+      };
+    }
+  }
+
+  /**
+   * Resets rate-limit counter for the given key (e.g. after successful verification)
+   */
+  static async resetKey(key: string): Promise<void> {
+    try {
+      await prisma.$executeRaw`
+        DELETE FROM "_security_rate_limits" WHERE "key" = ${key}
+      `;
+    } catch {
+      // Ignore
+    }
+  }
+
+  /**
+   * Configurable threshold & window helpers for MFA client IP rate limiting
+   */
+  static getMfaIpMaxAttempts(): number {
+    if (process.env.MFA_IP_MAX_ATTEMPTS) {
+      const parsed = parseInt(process.env.MFA_IP_MAX_ATTEMPTS, 10);
+      if (!isNaN(parsed) && parsed > 0) return parsed;
+    }
+    return DEFAULT_MFA_IP_MAX_ATTEMPTS;
+  }
+
+  static getMfaWindowSeconds(): number {
+    if (process.env.MFA_WINDOW_SECONDS) {
+      const parsed = parseInt(process.env.MFA_WINDOW_SECONDS, 10);
+      if (!isNaN(parsed) && parsed > 0) return parsed;
+    }
+    return DEFAULT_MFA_WINDOW_SECONDS;
+  }
+
+  static async checkMfaIpLimit(ipAddress: string): Promise<RateLimitStatus> {
+    const key = `mfa:ip:${ipAddress.trim()}`;
+    return this.checkLimit(key, this.getMfaIpMaxAttempts(), this.getMfaWindowSeconds());
+  }
+
+  /**
+   * Atomically acquires an admission slot for an MFA attempt from a client IP.
+   * Increments the counter atomically via PostgreSQL UPSERT and returns whether
+   * the request is admitted (within the configured threshold) or throttled.
+   * Prevents race conditions where concurrent requests all pass on stale counts.
+   */
+  static async acquireMfaAdmission(ipAddress: string): Promise<RateLimitStatus> {
+    const key = `mfa:ip:${ipAddress.trim()}`;
+    return this.recordFailure(key, this.getMfaIpMaxAttempts(), this.getMfaWindowSeconds());
+  }
+
+  static async recordMfaIpFailure(ipAddress: string): Promise<RateLimitStatus> {
+    const key = `mfa:ip:${ipAddress.trim()}`;
+    return this.recordFailure(key, this.getMfaIpMaxAttempts(), this.getMfaWindowSeconds());
+  }
+
+  static async resetMfaIp(ipAddress: string): Promise<void> {
+    const key = `mfa:ip:${ipAddress.trim()}`;
+    return this.resetKey(key);
+  }
+}

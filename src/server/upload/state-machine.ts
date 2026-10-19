@@ -1,0 +1,365 @@
+import { randomUUID } from 'crypto';
+import { prisma as defaultPrisma } from '../db/client';
+import { StorageDriver, FinalizeUploadInput, FinalizeUploadResult } from './types';
+import { PrismaClient, SubmissionVersionStatus, UploadAttemptStatus } from '@prisma/client';
+import { SnapshotCoordinator } from '../backup/snapshot-coordinator';
+
+export class UploadStateMachine {
+  private db: PrismaClient;
+
+  constructor(private storageDriver: StorageDriver, db?: PrismaClient) {
+    this.db = db || defaultPrisma;
+  }
+
+  /**
+   * Finalizes an upload attempt using the Decoupled Three-Phase Commit protocol.
+   * Phase 1: Explicit DB Lease acquisition (~2ms) with separated Normal vs Recovery eligibility rules.
+   * Phase 2: Storage verification & S3 promotion (I/O, strictly outside DB tx).
+   * Phase 3: Atomically fenced DB commit with row-lock lease validation, ownership verification, and stable tie-breaking.
+   */
+  async finalizeAttempt(input: FinalizeUploadInput): Promise<FinalizeUploadResult> {
+    // 0. Quiescence Guard: block upload promotion mutations while coordinated snapshot is active
+    await SnapshotCoordinator.assertNotQuiesced(this.db);
+
+    const {
+      attemptId,
+      quarantineBucket,
+      acceptedBucket,
+      fileName,
+      mimeType,
+      isRecovery = false,
+      expectedChecksumSha256,
+    } = input;
+    const leaseToken = randomUUID();
+
+    // =========================================================================
+    // Phase 1: Acquire 90s Verification Lease with Explicit Path Rules
+    // =========================================================================
+    let leaseClaimRows: Array<{
+      id: string;
+      submissionId: string;
+      quarantineKey: string;
+      maxBytes: bigint;
+      status: UploadAttemptStatus;
+      createdAtUtc: Date;
+      expiresAtUtc: Date;
+    }>;
+
+    if (!isRecovery) {
+      // Path A: Normal Claim (Active, unexpired attempt; reclaiming stale verifying lease requires age <= 2h)
+      leaseClaimRows = await this.db.$queryRaw<
+        Array<{
+          id: string;
+          submissionId: string;
+          quarantineKey: string;
+          maxBytes: bigint;
+          status: UploadAttemptStatus;
+          createdAtUtc: Date;
+          expiresAtUtc: Date;
+        }>
+      >`
+        UPDATE "UploadAttempt"
+        SET status = 'VERIFYING'::"UploadAttemptStatus",
+            "leaseToken" = ${leaseToken},
+            "leaseExpiresAtUtc" = NOW() + INTERVAL '90 seconds'
+        WHERE id = ${attemptId}
+          AND (
+            (status IN ('RESERVED'::"UploadAttemptStatus", 'UPLOADING'::"UploadAttemptStatus") AND "expiresAtUtc" > NOW())
+            OR (status = 'VERIFYING'::"UploadAttemptStatus" AND "leaseExpiresAtUtc" < NOW() AND "createdAtUtc" >= NOW() - INTERVAL '2 hours')
+          )
+        RETURNING id, "submissionId", "quarantineKey", "maxBytes", status, "createdAtUtc", "expiresAtUtc";
+      `;
+    } else {
+      // Path B: Disconnection Recovery Claim (Strict 2-hour window from creation)
+      leaseClaimRows = await this.db.$queryRaw<
+        Array<{
+          id: string;
+          submissionId: string;
+          quarantineKey: string;
+          maxBytes: bigint;
+          status: UploadAttemptStatus;
+          createdAtUtc: Date;
+          expiresAtUtc: Date;
+        }>
+      >`
+        UPDATE "UploadAttempt"
+        SET status = 'VERIFYING'::"UploadAttemptStatus",
+            "leaseToken" = ${leaseToken},
+            "leaseExpiresAtUtc" = NOW() + INTERVAL '90 seconds'
+        WHERE id = ${attemptId}
+          AND "createdAtUtc" >= NOW() - INTERVAL '2 hours'
+          AND status NOT IN ('FINALIZED'::"UploadAttemptStatus", 'REJECTED'::"UploadAttemptStatus", 'ABANDONED'::"UploadAttemptStatus")
+          AND (
+            status = 'EXPIRED'::"UploadAttemptStatus"
+            OR (status IN ('RESERVED'::"UploadAttemptStatus", 'UPLOADING'::"UploadAttemptStatus") AND "expiresAtUtc" <= NOW())
+            OR (status = 'VERIFYING'::"UploadAttemptStatus" AND "leaseExpiresAtUtc" < NOW())
+          )
+        RETURNING id, "submissionId", "quarantineKey", "maxBytes", status, "createdAtUtc", "expiresAtUtc";
+      `;
+    }
+
+    if (!leaseClaimRows || leaseClaimRows.length === 0) {
+      // Idempotency check: check if already finalized
+      const existing = await this.db.uploadAttempt.findUnique({
+        where: { id: attemptId },
+        include: { submissionVersion: true },
+      });
+
+      if (existing?.status === UploadAttemptStatus.FINALIZED && existing.submissionVersion) {
+        const isCurrent = existing.submissionVersion.status !== SubmissionVersionStatus.SUPERSEDED;
+        return {
+          status: 'ALREADY_FINALIZED',
+          submissionVersionId: existing.submissionVersion.id,
+          versionNumber: existing.submissionVersion.versionNumber,
+          isCurrentVersion: isCurrent,
+        };
+      }
+
+      if (existing?.status === UploadAttemptStatus.REJECTED) {
+        return {
+          status: 'REJECTED',
+          rejectionReason: existing.rejectionReason || 'ATTEMPT_ALREADY_REJECTED',
+        };
+      }
+
+      throw new Error(
+        `Upload attempt ${attemptId} is ineligible for ${
+          isRecovery ? 'recovery' : 'normal'
+        } lease claim (locked, expired beyond 2-hour window, or in terminal state)`
+      );
+    }
+
+    const claimedAttempt = leaseClaimRows[0];
+
+    // Fetch submission, round, and team metadata
+    const submission = await this.db.teamSubmission.findUniqueOrThrow({
+      where: { id: claimedAttempt.submissionId },
+      include: { round: true },
+    });
+    const round = submission.round;
+
+    // =========================================================================
+    // Phase 2: Storage I/O Outside Database Transaction
+    // =========================================================================
+    try {
+      const storageObj = await this.storageDriver.headObject(
+        quarantineBucket,
+        claimedAttempt.quarantineKey
+      );
+
+      if (!storageObj) {
+        if (!isRecovery && claimedAttempt.expiresAtUtc > new Date()) {
+          // Upload not yet available in S3: release lease back to RESERVED so client can retry
+          await this.db.uploadAttempt.updateMany({
+            where: { id: attemptId, leaseToken },
+            data: { status: UploadAttemptStatus.RESERVED, leaseToken: null, leaseExpiresAtUtc: null },
+          });
+          return {
+            status: 'PENDING_RETRY',
+            rejectionReason: 'PAYLOAD_NOT_YET_AVAILABLE_IN_STORAGE',
+          };
+        }
+
+        const terminalStatus = isRecovery ? UploadAttemptStatus.ABANDONED : UploadAttemptStatus.REJECTED;
+        const rejectionReason = isRecovery ? 'RECOVERY_PAYLOAD_NOT_FOUND_IN_STORAGE' : 'QUARANTINE_FILE_NOT_FOUND';
+        await this.markTerminal(attemptId, leaseToken, terminalStatus, rejectionReason);
+        return {
+          status: 'REJECTED',
+          rejectionReason,
+        };
+      }
+
+      // Verify storage object metadata validity
+      if (
+        !storageObj.lastModified ||
+        isNaN(storageObj.lastModified.getTime()) ||
+        storageObj.contentLength <= BigInt(0) ||
+        !storageObj.versionId
+      ) {
+        await this.markTerminal(attemptId, leaseToken, UploadAttemptStatus.REJECTED, 'MALFORMED_STORAGE_METADATA');
+        await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey).catch(() => {});
+        return { status: 'REJECTED', rejectionReason: 'MALFORMED_STORAGE_METADATA' };
+      }
+
+      // Check file size bounds against BOTH attempt maxBytes AND round maxFileSizeBytes
+      if (
+        storageObj.contentLength > round.maxFileSizeBytes ||
+        storageObj.contentLength > claimedAttempt.maxBytes
+      ) {
+        await this.markTerminal(attemptId, leaseToken, UploadAttemptStatus.REJECTED, 'MAX_FILE_SIZE_EXCEEDED');
+        await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
+        return { status: 'REJECTED', rejectionReason: 'MAX_FILE_SIZE_EXCEEDED' };
+      }
+
+      // Trustworthy SHA-256 Checksum Verification
+      let verifiedSha256 = storageObj.sha256;
+      if (!verifiedSha256 && typeof this.storageDriver.computeObjectSha256 === 'function') {
+        try {
+          verifiedSha256 = await this.storageDriver.computeObjectSha256(
+            quarantineBucket,
+            claimedAttempt.quarantineKey,
+            storageObj.versionId
+          );
+        } catch {
+          verifiedSha256 = null;
+        }
+      }
+
+      if (!verifiedSha256) {
+        await this.markTerminal(attemptId, leaseToken, UploadAttemptStatus.REJECTED, 'CHECKSUM_ABSENT');
+        await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
+        return { status: 'REJECTED', rejectionReason: 'CHECKSUM_ABSENT' };
+      }
+
+      if (expectedChecksumSha256) {
+        const expected = expectedChecksumSha256.trim().toLowerCase();
+        const actual = verifiedSha256.trim().toLowerCase();
+        if (actual !== expected) {
+          await this.markTerminal(attemptId, leaseToken, UploadAttemptStatus.REJECTED, 'CHECKSUM_MISMATCH');
+          await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
+          return { status: 'REJECTED', rejectionReason: 'CHECKSUM_MISMATCH' };
+        }
+      }
+
+      // Verify magic bytes (PDF or OOXML/ZIP)
+      const headerBytes = await this.storageDriver.getRangedBytes(
+        quarantineBucket,
+        claimedAttempt.quarantineKey,
+        storageObj.versionId,
+        0,
+        7
+      );
+
+      const isPdf = headerBytes.subarray(0, 5).toString('utf-8') === '%PDF-';
+      const isZip =
+        headerBytes[0] === 0x50 &&
+        headerBytes[1] === 0x4b &&
+        (headerBytes[2] === 0x03 || headerBytes[2] === 0x05 || headerBytes[2] === 0x07);
+
+      if (!isPdf && !isZip) {
+        await this.markTerminal(
+          attemptId,
+          leaseToken,
+          UploadAttemptStatus.REJECTED,
+          'CORRUPTED_OR_DISALLOWED_MAGIC_BYTES'
+        );
+        await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
+        return { status: 'REJECTED', rejectionReason: 'CORRUPTED_OR_DISALLOWED_MAGIC_BYTES' };
+      }
+
+      // Authoritative UTC deadline evaluation
+      // Effective cutoff = deadlineUtc + gracePeriodSeconds
+      const effectiveCutoffMs = round.deadlineUtc.getTime() + round.gracePeriodSeconds * 1000;
+      const receiptTimestampMs = storageObj.lastModified.getTime();
+
+      let candidateStatus: SubmissionVersionStatus;
+      if (receiptTimestampMs <= effectiveCutoffMs) {
+        candidateStatus = SubmissionVersionStatus.ACCEPTED;
+      } else if (round.allowLateSubmissions) {
+        candidateStatus = SubmissionVersionStatus.LATE;
+      } else {
+        await this.markTerminal(attemptId, leaseToken, UploadAttemptStatus.REJECTED, 'DEADLINE_EXCEEDED');
+        await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
+        return { status: 'REJECTED', rejectionReason: 'DEADLINE_EXCEEDED' };
+      }
+
+      // Distinct version identifiers: source quarantine vs accepted promoted version
+      const quarantineSourceVersionId = storageObj.versionId;
+      const destKey = `accepted/submissions/${submission.id}/${attemptId}_${verifiedSha256}.bin`;
+
+      const copyResult = await this.storageDriver.copyObject({
+        sourceBucket: quarantineBucket,
+        sourceKey: claimedAttempt.quarantineKey,
+        sourceVersionId: quarantineSourceVersionId,
+        sourceETag: storageObj.eTag,
+        destBucket: acceptedBucket,
+        destKey,
+      });
+      const acceptedDestinationVersionId = copyResult.destVersionId;
+
+      // Persist verified storage metadata on attempt before atomic DB commit
+      await this.db.uploadAttempt.updateMany({
+        where: { id: attemptId, leaseToken },
+        data: {
+          quarantineSourceVersionId,
+          verifiedChecksumSha256: verifiedSha256,
+          verifiedSizeBytes: storageObj.contentLength,
+          storageReceiptTimestampUtc: storageObj.lastModified,
+        },
+      });
+
+      // =========================================================================
+      // Phase 3: Atomically Fenced Commit via PL/pgSQL Function finalize_submission_attempt
+      // =========================================================================
+      const finalizeRows = await this.db.$queryRaw<
+        Array<{
+          o_version_id: string;
+          o_version_number: number;
+          o_version_status: SubmissionVersionStatus;
+          o_is_current: boolean;
+        }>
+      >`
+        SELECT o_version_id, o_version_number, o_version_status, o_is_current
+        FROM finalize_submission_attempt(
+          ${attemptId},
+          ${leaseToken},
+          ${submission.id},
+          ${destKey},
+          ${acceptedDestinationVersionId},
+          ${fileName},
+          ${mimeType}
+        );
+      `;
+
+      if (!finalizeRows || finalizeRows.length === 0) {
+        throw new Error(`Failed to finalize upload attempt ${attemptId}: procedure returned empty result`);
+      }
+
+      const res = finalizeRows[0];
+      const newVersionId = res.o_version_id;
+      const committedVersionNumber = res.o_version_number;
+      const finalVersionStatus = res.o_version_status;
+      const becomesCurrentVersion = res.o_is_current;
+
+      // Cleanup quarantine object
+      await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
+
+      return {
+        status: finalVersionStatus,
+        submissionVersionId: newVersionId,
+        versionNumber: committedVersionNumber,
+        isCurrentVersion: becomesCurrentVersion,
+      };
+    } catch (err) {
+      // Release lease if processing aborted prior to transaction
+      await this.db.uploadAttempt
+        .updateMany({
+          where: { id: attemptId, leaseToken },
+          data: {
+            leaseToken: null,
+            leaseExpiresAtUtc: null,
+            status: isRecovery ? UploadAttemptStatus.EXPIRED : UploadAttemptStatus.RESERVED,
+          },
+        })
+        .catch(() => {});
+      throw err;
+    }
+  }
+
+  private async markTerminal(
+    attemptId: string,
+    leaseToken: string,
+    terminalStatus: UploadAttemptStatus,
+    rejectionReason?: string
+  ): Promise<void> {
+    await this.db.uploadAttempt.updateMany({
+      where: { id: attemptId, leaseToken },
+      data: {
+        status: terminalStatus,
+        rejectionReason: rejectionReason ?? null,
+        leaseToken: null,
+        leaseExpiresAtUtc: null,
+      },
+    });
+  }
+}

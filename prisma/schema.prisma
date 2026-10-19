@@ -1,0 +1,493 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  PARTICIPANT
+  COORDINATOR
+  JUDGE
+  ADMIN
+}
+
+enum RoundStatus {
+  DRAFT
+  RELEASED
+  SUBMISSIONS_CLOSED
+  EVALUATION
+  FINALIZED
+  ARCHIVED
+}
+
+enum UploadAttemptStatus {
+  RESERVED
+  UPLOADING
+  VERIFYING
+  FINALIZED
+  REJECTED
+  ABANDONED
+  EXPIRED
+}
+
+enum SubmissionVersionStatus {
+  ACCEPTED
+  LATE
+  SUPERSEDED
+}
+
+enum EvaluationStatus {
+  DRAFT
+  SUBMITTED
+  FINALIZED
+  REOPENED
+}
+
+enum ResultPublicationStatus {
+  DRAFT
+  VERIFIED
+  PUBLISHED
+}
+
+enum CriterionAggregationType {
+  SUM
+  AVERAGE
+  WEIGHTED_AVERAGE
+}
+
+enum JudgeAggregationType {
+  AVERAGE
+  TRIMMED_MEAN
+}
+
+enum JudgeAssignmentStatus {
+  ACTIVE
+  RECUSED
+}
+
+model User {
+  id               String    @id @default(uuid())
+  username         String    @unique // Unique username or institutional email
+  passwordHash     String    // Argon2id
+  role             Role
+  fullName         String
+  isActive         Boolean   @default(true)
+  encryptedMfaKey  String?   // AES-256-GCM encrypted TOTP secret
+  failedLoginCount Int       @default(0)
+  lockedUntilUtc   DateTime? @db.Timestamptz
+  createdAtUtc     DateTime  @default(now()) @db.Timestamptz
+  updatedAtUtc     DateTime  @updatedAt @db.Timestamptz
+
+  teamMemberships        TeamMember[]
+  coordinatorAssignments CoordinatorAssignment[]
+  judgeAssignments       JudgeAssignment[]
+  evaluations            Evaluation[]
+  reopenedEvaluations    Evaluation[]            @relation("ReopenedBy")
+  publishedResults       ResultPublication[]     @relation("PublishedBy")
+  verifiedResults        ResultPublication[]     @relation("VerifiedBy")
+  auditLogs              AuditLog[]
+  sessions               Session[]
+}
+
+model TeamMember {
+  id           String    @id @default(uuid())
+  teamId       String
+  team         Team      @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  roleInTeam   String    @default("MEMBER") // "LEADER", "MEMBER"
+  createdAtUtc DateTime  @default(now()) @db.Timestamptz
+
+  @@unique([userId, teamId])
+  @@unique([userId]) // One active team membership per participant
+  @@index([teamId])
+}
+
+model Session {
+  id           String    @id @default(uuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash    String    @unique
+  ipAddress    String
+  userAgent    String
+  expiresAtUtc DateTime  @db.Timestamptz
+  revokedAtUtc DateTime? @db.Timestamptz
+  createdAtUtc DateTime  @default(now()) @db.Timestamptz
+
+  @@index([userId, expiresAtUtc])
+}
+
+model Event {
+  id            String      @id @default(uuid())
+  name          String
+  description   String?
+  startDateUtc  DateTime    @db.Timestamptz
+  endDateUtc    DateTime    @db.Timestamptz
+  isArchived    Boolean     @default(false)
+  archivedAtUtc DateTime?   @db.Timestamptz
+  createdAtUtc  DateTime    @default(now()) @db.Timestamptz
+  updatedAtUtc  DateTime    @updatedAt @db.Timestamptz
+
+  rooms         EventRoom[]
+}
+
+model EventRoom {
+  id            String      @id @default(uuid())
+  eventId       String
+  event         Event       @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  name          String
+  isActive      Boolean     @default(false)
+  isArchived    Boolean     @default(false)
+  archivedAtUtc DateTime?   @db.Timestamptz
+  createdAtUtc  DateTime    @default(now()) @db.Timestamptz
+
+  coordinators  CoordinatorAssignment[]
+  rounds        Round[]
+  teams         Team[]
+
+  @@unique([eventId, name])
+}
+
+model CoordinatorAssignment {
+  id            String    @id @default(uuid())
+  roomId        String
+  room          EventRoom @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  assignedAtUtc DateTime  @default(now()) @db.Timestamptz
+
+  @@unique([roomId, userId])
+}
+
+model Team {
+  id            String                @id @default(uuid())
+  roomId        String
+  room          EventRoom             @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  teamCode      String                @unique
+  teamName      String
+  institution   String?
+  isArchived    Boolean               @default(false)
+  createdAtUtc  DateTime              @default(now()) @db.Timestamptz
+
+  members       TeamMember[]
+  submissions   TeamSubmission[]
+  judgeTeams    JudgeTeamAssignment[]
+  flags         ActivityFlag[]
+
+  @@unique([id, roomId]) // Composite key for cross-record room matching
+  @@index([roomId])
+}
+
+model Round {
+  id                   String                @id @default(uuid())
+  status               RoundStatus           @default(DRAFT)
+  roomId               String
+  room                 EventRoom             @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  roundNumber          Int
+  title                String
+  description          String?
+  scheduledReleaseUtc  DateTime              @db.Timestamptz
+  deadlineUtc          DateTime              @db.Timestamptz
+  gracePeriodSeconds   Int                   @default(60)
+  allowLateSubmissions Boolean               @default(false)
+  maxFileSizeBytes     BigInt                @default(52428800) // 50MB (52,428,800 bytes)
+  allowedMimeTypes     String[]
+  createdAtUtc         DateTime              @default(now()) @db.Timestamptz
+  updatedAtUtc         DateTime              @updatedAt @db.Timestamptz
+
+  caseDocuments        CaseDocument[]
+  submissions          TeamSubmission[]
+  judgeAssignments     JudgeAssignment[]
+  scoringRuleVersions  ScoringRuleVersion[]
+  resultPublications   ResultPublication[]
+
+  @@unique([id, roomId]) // Composite key for cross-record room matching
+  @@unique([roomId, roundNumber])
+}
+
+model CaseDocument {
+  id                  String    @id @default(uuid())
+  roundId             String
+  round               Round     @relation(fields: [roundId], references: [id], onDelete: Restrict)
+  title               String
+  objectKey           String    @unique
+  fileSizeBytes       BigInt
+  checksumSha256      String
+  scheduledReleaseUtc DateTime  @db.Timestamptz // Authoritative per-document release schedule
+  releasedAtUtc       DateTime? @db.Timestamptz
+  isRevoked           Boolean   @default(false)
+  createdAtUtc        DateTime  @default(now()) @db.Timestamptz
+
+  @@index([roundId, scheduledReleaseUtc])
+}
+
+model TeamSubmission {
+  id                String              @id @default(uuid())
+  roomId            String              // Enforces room integrity across team and round
+  roundId           String
+  round             Round               @relation(fields: [roundId, roomId], references: [id, roomId], onDelete: Restrict)
+  teamId            String
+  team              Team                @relation(fields: [teamId, roomId], references: [id, roomId], onDelete: Restrict)
+  currentVersionId  String?             @unique
+  currentVersion    SubmissionVersion?  @relation("CurrentVersion", fields: [currentVersionId], references: [id], onDelete: SetNull)
+  createdAtUtc      DateTime            @default(now()) @db.Timestamptz
+  updatedAtUtc      DateTime            @updatedAt @db.Timestamptz
+
+  versions          SubmissionVersion[] @relation("AllVersions")
+  uploadAttempts    UploadAttempt[]
+
+  @@unique([roundId, teamId])
+  @@index([roomId])
+}
+
+model UploadAttempt {
+  id                           String              @id @default(uuid())
+  submissionId                 String
+  submission                   TeamSubmission      @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  quarantineKey                String              @unique
+  expectedMimeType             String
+  maxBytes                     BigInt
+  status                       UploadAttemptStatus @default(RESERVED)
+  rejectionReason              String?
+  clientIp                     String
+  quarantineSourceVersionId    String?             // Exact verified S3 VersionId in quarantine bucket
+  acceptedDestinationVersionId String?             // Exact S3 VersionId promoted to accepted bucket
+  verifiedChecksumSha256       String?             // Full-object SHA-256 digest
+  verifiedSizeBytes            BigInt?             // Verified byte length
+  storageReceiptTimestampUtc   DateTime?           @db.Timestamptz // S3 LastModified
+  leaseToken                   String?             // Fencing token for processing lease
+  leaseExpiresAtUtc            DateTime?           @db.Timestamptz
+  expiresAtUtc                 DateTime            @db.Timestamptz
+  verifiedAtUtc                DateTime?           @db.Timestamptz
+  createdAtUtc                 DateTime            @default(now()) @db.Timestamptz
+
+  submissionVersion            SubmissionVersion?
+
+  @@unique([id, submissionId])
+  @@index([submissionId, status])
+  @@index([status, expiresAtUtc])
+}
+
+model SubmissionVersion {
+  id                String                  @id @default(uuid())
+  submissionId      String
+  submission        TeamSubmission          @relation("AllVersions", fields: [submissionId], references: [id], onDelete: Restrict)
+  uploadAttemptId   String                  @unique // 1-to-1 link to attempt that produced this version
+  uploadAttempt     UploadAttempt           @relation(fields: [uploadAttemptId, submissionId], references: [id, submissionId], onDelete: Restrict)
+  versionNumber     Int
+  acceptedObjectKey String                  @unique // Immutable promoted key
+  acceptedVersionId String                  // Exact S3 VersionId of promoted object
+  fileName          String
+  fileSizeBytes     BigInt
+  mimeType          String
+  checksumSha256    String
+  status            SubmissionVersionStatus // Currentness status (ACCEPTED / SUPERSEDED / LATE)
+  timelinessStatus  SubmissionVersionStatus @default(ACCEPTED) // Preserved initial timeliness (ACCEPTED / LATE)
+  submittedAtUtc    DateTime                @db.Timestamptz
+  activeSubmission  TeamSubmission?         @relation("CurrentVersion")
+  evaluations       Evaluation[]
+
+  @@unique([id, submissionId])
+  @@unique([uploadAttemptId, submissionId])
+  @@unique([submissionId, versionNumber])
+}
+
+model JudgeAssignment {
+  id            String                @id @default(uuid())
+  roomId        String                // Enforces room matching across judge and teams
+  roundId       String
+  round         Round                 @relation(fields: [roundId, roomId], references: [id, roomId], onDelete: Restrict)
+  judgeId       String
+  judge         User                  @relation(fields: [judgeId], references: [id], onDelete: Restrict)
+  assignedAtUtc DateTime              @default(now()) @db.Timestamptz
+
+  teamAssignments JudgeTeamAssignment[]
+
+  @@unique([id, roomId])
+  @@unique([roundId, judgeId])
+}
+
+model JudgeTeamAssignment {
+  id                String                @id @default(uuid())
+  roomId            String                // Enforces that team belongs to same room as judge assignment
+  judgeAssignmentId String
+  judgeAssignment   JudgeAssignment       @relation(fields: [judgeAssignmentId, roomId], references: [id, roomId], onDelete: Cascade)
+  teamId            String
+  team              Team                  @relation(fields: [teamId, roomId], references: [id, roomId], onDelete: Restrict)
+  status            JudgeAssignmentStatus @default(ACTIVE)
+  recusedAtUtc      DateTime?             @db.Timestamptz
+  recusedByUserId   String?
+  recusalReason     String?
+
+  @@unique([judgeAssignmentId, teamId])
+  @@index([roomId])
+}
+
+model ScoringRuleVersion {
+  id                   String                   @id @default(uuid())
+  roundId              String
+  round                Round                    @relation(fields: [roundId], references: [id], onDelete: Restrict)
+  versionNumber        Int
+  criterionAggregation CriterionAggregationType @default(SUM)
+  judgeAggregation     JudgeAggregationType     @default(AVERAGE)
+  roundingDecimals     Int                      @default(2)
+  isActive             Boolean                  @default(false)
+  createdAtUtc         DateTime                 @default(now()) @db.Timestamptz
+
+  criteria             EvaluationCriterion[]
+  evaluations          Evaluation[]
+
+  @@unique([roundId, versionNumber])
+}
+
+model EvaluationCriterion {
+  id                   String             @id @default(uuid())
+  scoringRuleVersionId String
+  scoringRuleVersion   ScoringRuleVersion @relation(fields: [scoringRuleVersionId], references: [id], onDelete: Restrict)
+  name                 String
+  description          String?
+  maxMarks             Decimal            @db.Decimal(5, 2)
+  weight               Decimal            @default(1.0) @db.Decimal(5, 2)
+  orderIndex           Int
+
+  scores               EvaluationCriterionScore[]
+
+  @@unique([scoringRuleVersionId, orderIndex])
+}
+
+model Evaluation {
+  id                   String             @id @default(uuid())
+  submissionVersionId  String
+  submissionVersion    SubmissionVersion  @relation(fields: [submissionVersionId], references: [id], onDelete: Restrict)
+  judgeId              String
+  judge                User               @relation(fields: [judgeId], references: [id], onDelete: Restrict)
+  scoringRuleVersionId String
+  scoringRuleVersion   ScoringRuleVersion @relation(fields: [scoringRuleVersionId], references: [id], onDelete: Restrict)
+  status               EvaluationStatus   @default(DRAFT)
+  currentRevision      Int                @default(1)
+  totalScore           Decimal?           @db.Decimal(8, 4)
+  judgeFeedback        String?
+  finalizedAtUtc       DateTime?          @db.Timestamptz
+  reopenedAtUtc        DateTime?          @db.Timestamptz
+  reopenedByUserId     String?
+  reopenedBy           User?              @relation("ReopenedBy", fields: [reopenedByUserId], references: [id])
+  reopenedReason       String?
+  createdAtUtc         DateTime           @default(now()) @db.Timestamptz
+  updatedAtUtc         DateTime           @updatedAt @db.Timestamptz
+
+  criterionScores      EvaluationCriterionScore[]
+  revisions            EvaluationRevision[]
+
+  @@unique([submissionVersionId, judgeId])
+}
+
+model EvaluationRevision {
+  id             String           @id @default(uuid())
+  evaluationId   String
+  evaluation     Evaluation       @relation(fields: [evaluationId], references: [id], onDelete: Restrict)
+  revisionNumber Int
+  status         EvaluationStatus
+  totalScore     Decimal?         @db.Decimal(8, 4)
+  scoresSnapshot Json             // Detailed criterion-level values
+  feedback       String?
+  recordedAtUtc  DateTime         @default(now()) @db.Timestamptz
+  recordedBy     String
+
+  @@unique([evaluationId, revisionNumber])
+}
+
+model EvaluationCriterionScore {
+  id            String              @id @default(uuid())
+  evaluationId  String
+  evaluation    Evaluation          @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+  criterionId   String
+  criterion     EvaluationCriterion @relation(fields: [criterionId], references: [id], onDelete: Restrict)
+  scoreAwarded  Decimal             @db.Decimal(5, 2)
+  notes         String?
+
+  @@unique([evaluationId, criterionId])
+}
+
+model ResultPublication {
+  id                String                  @id @default(uuid())
+  roundId           String
+  round             Round                   @relation(fields: [roundId], references: [id], onDelete: Restrict)
+  revisionNumber    Int
+  status            ResultPublicationStatus @default(DRAFT)
+  resultsSnapshot   Json                    // Immutable rankings, tie breaks, scores
+  verifiedByUserId  String?
+  verifiedBy        User?                   @relation("VerifiedBy", fields: [verifiedByUserId], references: [id])
+  verifiedAtUtc     DateTime?               @db.Timestamptz
+  publishedByUserId String?
+  publishedBy       User?                   @relation("PublishedBy", fields: [publishedByUserId], references: [id])
+  publishedAtUtc    DateTime?               @db.Timestamptz
+  createdAtUtc      DateTime                @default(now()) @db.Timestamptz
+
+  @@unique([roundId, revisionNumber])
+}
+
+model AuditLog {
+  id              String   @id @default(uuid())
+  userId          String?
+  user            User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  actorUsername   String
+  actorRole       Role
+  action          String
+  targetEntity    String
+  targetId        String
+  previousValues  Json?
+  newValues       Json?
+  reason          String?
+  ipAddress       String
+  sequenceNumber  BigInt   @unique @default(0)
+  previousLogHash String?  // Cryptographic hash of preceding audit entry
+  entryHash       String   // SHA-256(previousLogHash + id + actorUsername + action + targetEntity + targetId + canonicalJson(prev) + canonicalJson(new) + reason + ipAddress + timestamp)
+  createdAtUtc    DateTime @default(now()) @db.Timestamptz
+
+  @@index([targetEntity, targetId])
+  @@index([createdAtUtc])
+}
+
+model AuditChainHead {
+  id              Int      @id @default(1)
+  currentHeadHash String
+  sequenceNumber  BigInt   @default(0)
+  updatedAtUtc    DateTime @updatedAt @db.Timestamptz
+}
+
+model ActivityFlag {
+  id           String   @id @default(uuid())
+  teamId       String
+  team         Team     @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  eventType    String
+  durationMs   Int?
+  createdAtUtc DateTime @default(now()) @db.Timestamptz
+
+  @@index([teamId, createdAtUtc])
+}
+
+model SecurityRateLimit {
+  key       String   @id @db.VarChar(255)
+  attempts  Int      @default(1)
+  resetAt   DateTime @db.Timestamptz
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@index([resetAt])
+  @@map("_security_rate_limits")
+}
+
+model BackupQuiescenceLease {
+  id                String   @id @db.VarChar(64)
+  ownerToken        String   @db.VarChar(128)
+  leaseExpiresAtUtc DateTime @db.Timestamptz
+  createdAtUtc      DateTime @default(now()) @db.Timestamptz
+  updatedAtUtc      DateTime @updatedAt @db.Timestamptz
+  metadata          Json?
+
+  @@index([leaseExpiresAtUtc])
+  @@map("_backup_quiescence_lease")
+}
