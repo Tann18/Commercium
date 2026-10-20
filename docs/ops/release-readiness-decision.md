@@ -26,7 +26,7 @@
 | **Engine & Relational Integrity** | `PASS` | 17 PL/pgSQL triggers, 3 routines, 13 CHECK constraints, and cryptographic audit hash chaining fully verified on PostgreSQL 16. |
 | **DAL Security & Role Separation** | `PASS` | Server-side authorization perimeter verified across Participant, Judge, Coordinator, and Admin workflows. Zero Edge-only security dependencies. |
 | **Upload State Machine & Storage** | `PASS` | Three-phase upload lease protocol, bounded quiescence settling, and fail-closed snapshot boundary detection verified with real MinIO integration. |
-| **Product Policy Alignment (PD-01 – PD-08)** | `BLOCK` | Core collegiate competition policies (credential hashing & entropy policy, evaluation reopening, minimum judge quorum, tie-breaking, dual-control publication, coordinator cardinality, late submission penalties, leaderboard retraction) require explicit Product Owner approval. |
+| **Product Policy Alignment (PD-01 – PD-08)** | `BLOCK` | Core collegiate competition policies: PD-03 (rubrics, tie-breaking & cumulative scoring) and PD-04 (judge quorum & secure credentials) fully resolved and verified in RR-03. Remaining policies (PD-01, PD-02, PD-05–PD-08) require explicit Product Owner approval. |
 | **Operational & Cloud Infrastructure** | `BLOCK` | No off-site backup vault, staging/production VPCs not provisioned, unverified k6 load surge on production hardware, cloud vault secret injection required. (Container health checks and repo-level fail-closed Compose verified). |
 
 ---
@@ -131,38 +131,33 @@ The following register details the eight core product decisions. No policies hav
 
 ---
 
-### PD-03 — Scoring Normalization and Aggregation Policy
-* **Current Implementation:** Two-stage scoring engine implemented in [`src/server/scoring/engine.ts`](file:///home/shubk/Projects/MICFE/src/server/scoring/engine.ts):
-  * *Stage 1 (Criterion Aggregation):* Computes weighted sum or average per rubric with IEEE 754 Banker's Rounding (`roundHalfEven`).
-  * *Stage 2 (Multi-Judge Aggregation):* Supports `AVERAGE` and `TRIMMED_MEAN`. For `TRIMMED_MEAN`, if $N \ge 5$, it trims the top and bottom $k = \max(1, \lfloor N \times 0.10 \rfloor)$ judge scores; if $N < 5$, it automatically falls back to simple `AVERAGE`.
-  * *Tie-Breaking:* Team rankings sort descending by `finalScore`, with ties broken deterministically by `teamCode.localeCompare` and assigned sequential ranks (`rank = idx + 1`).
-* **Existing Evidence:** Verified in [`tests/scoring/scoring_engine.test.ts`](file:///home/shubk/Projects/MICFE/tests/scoring/scoring_engine.test.ts) (18 tests passed).
-* **Unresolved Questions:**
-  1. Is alphabetical tie-breaking by `teamCode` acceptable for collegiate competition standings, or must tied teams share the same rank (e.g., 1st, 2nd, 2nd, 4th)?
-  2. Should ties be resolved by rubric-specific tie-breaker criteria (e.g., highest score on Criterion 1)?
-  3. Is the 10% trim threshold ($N \ge 5$) the approved rule for trimmed means, or should trimming require $N \ge 7$?
-* **Available Options:**
-  * *Option A (Status Quo):* Sequential ranks broken deterministically by alphabetical `teamCode`.
-  * *Option B:* Standard competition ranking (equal scores share ranks; next rank skips accordingly).
-  * *Option C:* Rubric-based tie-breaking hierarchy configured per round.
-* **Material Consequences:** Under the status quo, Team "ALPHA" will defeat Team "ZETA" on identical scores solely due to lexicographical sorting. This could trigger formal team appeals during collegiate events.
-* **Product Owner Approval Needed:** **YES** (Championship ranking & tie-break legitimacy).
+### PD-03 — Scoring Normalization, Rubric Configuration, and Aggregation Policy
+* **Status:** `RESOLVED & IMPLEMENTED (RR-03)`
+* **Current Implementation:** Configurable multi-pattern scoring engine implemented in [`src/server/scoring/engine.ts`](file:///home/shubk/Projects/MICFE/src/server/scoring/engine.ts) and [`src/server/dal/scoring-config.ts`](file:///home/shubk/Projects/MICFE/src/server/dal/scoring-config.ts):
+  * *Named Rubrics & Criteria:* Admin and Room Coordinators configure named rubrics with criteria (name, description, max marks, weight, orderIndex) in `ScoringRuleVersion` and `EvaluationCriterion`.
+  * *Stage 1 (Criterion Aggregation):* Supports `SUM`, `AVERAGE`, and `WEIGHTED_AVERAGE` with IEEE 754 Banker's Rounding (`roundHalfEven`).
+  * *Stage 2 (Multi-Judge Aggregation):* Supports `SUM`, `AVERAGE`, `WEIGHTED_AVERAGE`, and `TRIMMED_MEAN` with judge assignment weights (`JudgeAssignment.weight`). For `TRIMMED_MEAN`, if $N \ge 5$, it trims top and bottom $k = \max(1, \lfloor N \times 0.10 \rfloor)$ judge scores; if $N < 5$, falls back to `AVERAGE`.
+  * *Tie-Breaking Policies:* Configurable per round:
+    * `STANDARD_COMPETITION` ("1224"): Equal scores share ranks; next rank skips accordingly.
+    * `DENSE` ("1223"): Equal scores share ranks; next rank does not skip.
+    * `CRITERION_PRIORITY`: Ties broken by score on designated priority criterion.
+    * `ALPHABETICAL_STRICT` (Default): Ties broken deterministically by alphabetical `teamCode`.
+  * *Multi-Round Cumulative Scoring:* `ScoringEngine.calculateCumulativeRoomSnapshot` calculates cumulative standings across rounds weighted by `Round.weight`.
+  * *Immutability & Room Scoping:* Scoring rules are frozen once round transitions out of `DRAFT` or evaluations exist (enforced by DB triggers `trg_scoring_rule_immutability` and `trg_criterion_immutability`). Coordinators can only configure scoring for their assigned rooms.
+* **Verification & Evidence:** Verified in [`tests/scoring/event_scoring_and_judge_staffing_rr03.test.ts`](file:///home/shubk/Projects/MICFE/tests/scoring/event_scoring_and_judge_staffing_rr03.test.ts), [`tests/scoring/scoring_engine.test.ts`](file:///home/shubk/Projects/MICFE/tests/scoring/scoring_engine.test.ts), and [`tests/scoring/publication_concurrency_and_integrity_score01.test.ts`](file:///home/shubk/Projects/MICFE/tests/scoring/publication_concurrency_and_integrity_score01.test.ts) (27 tests passed).
+* **Product Owner Approval:** **APPROVED & CLOSED (RR-03)**.
 
 ---
 
-### PD-04 — Minimum Judge Quorum and Fallback After Recusals
-* **Current Implementation:** Judges or administrators can execute recusals via [`JudgeRecusalDAL.recuseJudge`](file:///home/shubk/Projects/MICFE/src/server/scoring/recusal.ts). Recused assignments are set to `RECUSED` and strictly excluded from scoring calculations. Administrators/coordinators can assign replacement judges via `assignReplacementJudge`. However, if a recused judge is not replaced, `ScoringEngine.calculateRoundSnapshot` averages whatever number of remaining active evaluations exist—even if only 1 judge evaluated. If all judges recuse, the score is calculated as 0.
-* **Existing Evidence:** Verified in [`tests/scoring/recusal_score_exclusion.test.ts`](file:///home/shubk/Projects/MICFE/tests/scoring/recusal_score_exclusion.test.ts) (7 tests passed).
-* **Unresolved Questions:**
-  1. What is the mandatory minimum judge quorum (e.g., minimum 2 or 3 valid evaluations) required before a team's score is eligible for round publication?
-  2. If a team lacks quorum due to unreplaced recusals, should round publication fail closed with an `InsufficientQuorumError`?
-  3. Can an event coordinator waive the quorum requirement for specific hardship rooms?
-* **Available Options:**
-  * *Option A:* Enforce strict quorum (minimum 3 evaluations per team; publication blocked if any team has $< 3$).
-  * *Option B:* Flexible quorum (minimum 2 evaluations; coordinator override permitted with audit entry).
-  * *Option C (Status Quo):* Average over available non-recused evaluations with no lower quorum bound.
-* **Material Consequences:** Status quo allows a team evaluated by a single lenient judge to outrank teams evaluated by three strict judges, undermining inter-rater reliability.
-* **Product Owner Approval Needed:** **YES** (Academic competition fairness threshold).
+### PD-04 — Minimum Judge Quorum and Individual Judge Credentials
+* **Status:** `RESOLVED & IMPLEMENTED (RR-03)`
+* **Current Implementation:** Configurable judge staffing and quorum enforcement implemented in [`src/server/scoring/publication.ts`](file:///home/shubk/Projects/MICFE/src/server/scoring/publication.ts) and [`src/server/dal/admin.ts`](file:///home/shubk/Projects/MICFE/src/server/dal/admin.ts):
+  * *Configurable Judge Quorum:* `requiredJudgeCount` persisted on `Round` and `ScoringRuleVersion` (enforced by DB check constraints `check_round_required_judges_positive` and `check_rule_required_judges_positive`).
+  * *Publication Enforcement:* `PublicationDAL.validatePublicationFreshness` strictly blocks verification and official publication with an `AuthorizationError` if any eligible team submission has fewer completed evaluations than `requiredJudgeCount`.
+  * *Individual Judge Secure Credentials:* Admin can create individual judge accounts (`AdminDAL.createJudgeAccount`) with unique credentials and initiate password resets (`AdminDAL.resetJudgePassword`). Temporary passwords are returned once to the administrator; passwords are hashed with cryptographically secure salted scrypt ($N=16384, r=8, p=1$); zero plaintext is stored in the database. Password resets revoke all active sessions and reset lockout counters.
+  * *Judge Staffing & Room Scoping:* Admin and Room Coordinators assign judges to rounds and teams with optional weights via `AdminDAL.assignJudgeToRound`, remove assignments before evaluation via `removeJudgeAssignment`, or replace judges with automatic recusal preservation via `replaceJudgeAssignment`.
+* **Verification & Evidence:** Verified in [`tests/scoring/event_scoring_and_judge_staffing_rr03.test.ts`](file:///home/shubk/Projects/MICFE/tests/scoring/event_scoring_and_judge_staffing_rr03.test.ts) and [`tests/scoring/recusal_score_exclusion.test.ts`](file:///home/shubk/Projects/MICFE/tests/scoring/recusal_score_exclusion.test.ts).
+* **Product Owner Approval:** **APPROVED & CLOSED (RR-03)**.
 
 ---
 

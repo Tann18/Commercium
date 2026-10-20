@@ -59,8 +59,17 @@ enum CriterionAggregationType {
 }
 
 enum JudgeAggregationType {
+  SUM
   AVERAGE
+  WEIGHTED_AVERAGE
   TRIMMED_MEAN
+}
+
+enum TieBreakerPolicy {
+  STANDARD_COMPETITION
+  DENSE
+  CRITERION_PRIORITY
+  ALPHABETICAL_STRICT
 }
 
 enum JudgeAssignmentStatus {
@@ -193,6 +202,8 @@ model Round {
   deadlineUtc          DateTime              @db.Timestamptz
   gracePeriodSeconds   Int                   @default(60)
   allowLateSubmissions Boolean               @default(false)
+  requiredJudgeCount   Int                   @default(1)
+  weight               Decimal               @default(1.0) @db.Decimal(5, 2)
   maxFileSizeBytes     BigInt                @default(52428800) // 50MB (52,428,800 bytes)
   allowedMimeTypes     String[]
   createdAtUtc         DateTime              @default(now()) @db.Timestamptz
@@ -302,6 +313,7 @@ model JudgeAssignment {
   round         Round                 @relation(fields: [roundId, roomId], references: [id, roomId], onDelete: Restrict)
   judgeId       String
   judge         User                  @relation(fields: [judgeId], references: [id], onDelete: Restrict)
+  weight        Decimal               @default(1.0) @db.Decimal(5, 2)
   assignedAtUtc DateTime              @default(now()) @db.Timestamptz
 
   teamAssignments JudgeTeamAssignment[]
@@ -331,8 +343,12 @@ model ScoringRuleVersion {
   roundId              String
   round                Round                    @relation(fields: [roundId], references: [id], onDelete: Restrict)
   versionNumber        Int
+  rubricName           String                   @default("Default Rubric")
   criterionAggregation CriterionAggregationType @default(SUM)
   judgeAggregation     JudgeAggregationType     @default(AVERAGE)
+  tieBreakerPolicy     TieBreakerPolicy         @default(ALPHABETICAL_STRICT)
+  priorityCriterionId  String?
+  requiredJudgeCount   Int                      @default(1)
   roundingDecimals     Int                      @default(2)
   isActive             Boolean                  @default(false)
   createdAtUtc         DateTime                 @default(now()) @db.Timestamptz

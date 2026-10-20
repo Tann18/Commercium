@@ -1,6 +1,6 @@
 import { prisma } from '../db/client';
-import { CriterionAggregationType, JudgeAggregationType } from '@prisma/client';
-import { ResultsSnapshot, TeamScoreCalculation } from './types';
+import { CriterionAggregationType, JudgeAggregationType, TieBreakerPolicy } from '@prisma/client';
+import { ResultsSnapshot, TeamScoreCalculation, CumulativeResultsSnapshot, CumulativeTeamStanding } from './types';
 
 export class ScoringEngine {
   /**
@@ -92,10 +92,11 @@ export class ScoringEngine {
 
   /**
    * Stage 2: Aggregates multiple judges' scores into a final team score
+   * Supports SUM, AVERAGE, WEIGHTED_AVERAGE, and TRIMMED_MEAN.
    * Deduplicates judges and deterministically trims outliers when applicable.
    */
   static aggregateJudgeScores(
-    judgeScores: Array<{ judgeId: string; score: number }>,
+    judgeScores: Array<{ judgeId: string; score: number; weight?: number }>,
     aggregationType: JudgeAggregationType,
     roundingDecimals: number = 2
   ): { finalScore: number; trimmedJudgeIds: Set<string> } {
@@ -105,18 +106,39 @@ export class ScoringEngine {
     }
 
     // Deduplicate judge scores by judgeId (prevent duplicate submissions from inflating/corrupting result)
-    const uniqueScoresMap = new Map<string, number>();
+    const uniqueScoresMap = new Map<string, { score: number; weight: number }>();
     for (const js of judgeScores) {
       if (!uniqueScoresMap.has(js.judgeId)) {
-        uniqueScoresMap.set(js.judgeId, js.score);
+        uniqueScoresMap.set(js.judgeId, {
+          score: js.score,
+          weight: js.weight !== undefined && js.weight > 0 ? js.weight : 1.0,
+        });
       }
     }
-    const deduplicatedScores = Array.from(uniqueScoresMap.entries()).map(([judgeId, score]) => ({
+    const deduplicatedScores = Array.from(uniqueScoresMap.entries()).map(([judgeId, data]) => ({
       judgeId,
-      score,
+      score: data.score,
+      weight: data.weight,
     }));
 
-    if (aggregationType === JudgeAggregationType.AVERAGE || deduplicatedScores.length < 5) {
+    if (aggregationType === JudgeAggregationType.SUM) {
+      const sum = deduplicatedScores.reduce((acc, j) => acc + j.score, 0);
+      return { finalScore: this.roundHalfEven(sum, roundingDecimals), trimmedJudgeIds };
+    }
+
+    if (aggregationType === JudgeAggregationType.WEIGHTED_AVERAGE) {
+      let weightedSum = 0;
+      let totalWeight = 0;
+      for (const j of deduplicatedScores) {
+        weightedSum += j.score * j.weight;
+        totalWeight += j.weight;
+      }
+      if (totalWeight === 0) return { finalScore: 0, trimmedJudgeIds };
+      const weightedAvg = weightedSum / totalWeight;
+      return { finalScore: this.roundHalfEven(weightedAvg, roundingDecimals), trimmedJudgeIds };
+    }
+
+    if (aggregationType === JudgeAggregationType.AVERAGE || (aggregationType === JudgeAggregationType.TRIMMED_MEAN && deduplicatedScores.length < 5)) {
       const sum = deduplicatedScores.reduce((acc, j) => acc + j.score, 0);
       const avg = sum / deduplicatedScores.length;
       return { finalScore: this.roundHalfEven(avg, roundingDecimals), trimmedJudgeIds };
@@ -149,6 +171,111 @@ export class ScoringEngine {
     }
 
     throw new Error(`Unsupported judge aggregation type: ${aggregationType}`);
+  }
+
+  /**
+   * Applies the configured event/round tie-breaking policy to team rankings.
+   * Policies:
+   * - STANDARD_COMPETITION: Equal scores receive identical rank with skip (1, 2, 2, 4)
+   * - DENSE: Equal scores receive identical rank without skip (1, 2, 2, 3)
+   * - CRITERION_PRIORITY: Broken by highest score on designated priority criterion
+   * - ALPHABETICAL_STRICT: Broken deterministically by teamCode (1, 2, 3, 4)
+   */
+  static applyTieBreakerAndRanks(
+    rankings: TeamScoreCalculation[],
+    policy: TieBreakerPolicy = TieBreakerPolicy.ALPHABETICAL_STRICT,
+    priorityCriterionId?: string | null
+  ): TeamScoreCalculation[] {
+    if (rankings.length === 0) return [];
+
+    if (policy === TieBreakerPolicy.ALPHABETICAL_STRICT) {
+      rankings.sort((a, b) => {
+        if (b.finalScore !== a.finalScore) return b.finalScore - a.finalScore;
+        return a.teamCode.localeCompare(b.teamCode);
+      });
+      rankings.forEach((r, idx) => {
+        r.rank = idx + 1;
+        r.isTied = false;
+      });
+      return rankings;
+    }
+
+    if (policy === TieBreakerPolicy.CRITERION_PRIORITY && priorityCriterionId) {
+      rankings.sort((a, b) => {
+        if (b.finalScore !== a.finalScore) return b.finalScore - a.finalScore;
+        const scoreA = a.criterionAverageScores?.[priorityCriterionId] ?? 0;
+        const scoreB = b.criterionAverageScores?.[priorityCriterionId] ?? 0;
+        if (scoreB !== scoreA) return scoreB - scoreA;
+        return a.teamCode.localeCompare(b.teamCode);
+      });
+
+      for (let i = 0; i < rankings.length; i++) {
+        if (i > 0) {
+          const prev = rankings[i - 1];
+          const curr = rankings[i];
+          const prevCrit = prev.criterionAverageScores?.[priorityCriterionId] ?? 0;
+          const currCrit = curr.criterionAverageScores?.[priorityCriterionId] ?? 0;
+
+          if (curr.finalScore === prev.finalScore && currCrit === prevCrit) {
+            curr.rank = prev.rank;
+            curr.isTied = true;
+            prev.isTied = true;
+            curr.tieBreakReason = 'Tied on final score and priority criterion';
+            prev.tieBreakReason = 'Tied on final score and priority criterion';
+          } else {
+            curr.rank = i + 1;
+            if (curr.finalScore === prev.finalScore && currCrit !== prevCrit) {
+              prev.tieBreakReason = 'Resolved by priority criterion score';
+              curr.tieBreakReason = 'Resolved by priority criterion score';
+            }
+          }
+        } else {
+          rankings[0].rank = 1;
+        }
+      }
+      return rankings;
+    }
+
+    if (policy === TieBreakerPolicy.DENSE) {
+      rankings.sort((a, b) => {
+        if (b.finalScore !== a.finalScore) return b.finalScore - a.finalScore;
+        return a.teamCode.localeCompare(b.teamCode);
+      });
+
+      let denseRank = 1;
+      for (let i = 0; i < rankings.length; i++) {
+        if (i > 0) {
+          if (rankings[i].finalScore === rankings[i - 1].finalScore) {
+            rankings[i].rank = rankings[i - 1].rank;
+            rankings[i].isTied = true;
+            rankings[i - 1].isTied = true;
+          } else {
+            denseRank++;
+            rankings[i].rank = denseRank;
+          }
+        } else {
+          rankings[0].rank = 1;
+        }
+      }
+      return rankings;
+    }
+
+    // Default: STANDARD_COMPETITION ("1224" ranking)
+    rankings.sort((a, b) => {
+      if (b.finalScore !== a.finalScore) return b.finalScore - a.finalScore;
+      return a.teamCode.localeCompare(b.teamCode);
+    });
+
+    for (let i = 0; i < rankings.length; i++) {
+      if (i > 0 && rankings[i].finalScore === rankings[i - 1].finalScore) {
+        rankings[i].rank = rankings[i - 1].rank;
+        rankings[i].isTied = true;
+        rankings[i - 1].isTied = true;
+      } else {
+        rankings[i].rank = i + 1;
+      }
+    }
+    return rankings;
   }
 
   /**
@@ -195,7 +322,7 @@ export class ScoringEngine {
       weight: Number(c.weight),
     }));
 
-    // Query active judge assignments for this round to strictly exclude recused judges
+    // Query active judge assignments for this round to strictly exclude recused judges and resolve judge weights
     const activeAssignments = await db.judgeTeamAssignment.findMany({
       where: {
         judgeAssignment: {
@@ -206,27 +333,37 @@ export class ScoringEngine {
       select: {
         teamId: true,
         judgeAssignment: {
-          select: { judgeId: true },
+          select: { judgeId: true, weight: true },
         },
       },
     });
 
     const activeJudgesByTeam = new Map<string, Set<string>>();
+    const judgeWeightsByTeam = new Map<string, Map<string, number>>();
     for (const a of activeAssignments) {
-      let set = activeJudgesByTeam.get(a.teamId);
-      if (!set) {
-        set = new Set<string>();
-        activeJudgesByTeam.set(a.teamId, set);
+      let judgeSet = activeJudgesByTeam.get(a.teamId);
+      if (!judgeSet) {
+        judgeSet = new Set<string>();
+        activeJudgesByTeam.set(a.teamId, judgeSet);
       }
-      set.add(a.judgeAssignment.judgeId);
+      judgeSet.add(a.judgeAssignment.judgeId);
+
+      let weightMap = judgeWeightsByTeam.get(a.teamId);
+      if (!weightMap) {
+        weightMap = new Map<string, number>();
+        judgeWeightsByTeam.set(a.teamId, weightMap);
+      }
+      weightMap.set(a.judgeAssignment.judgeId, Number(a.judgeAssignment.weight ?? 1.0));
     }
 
+    const requiredJudgeCount = activeRule.requiredJudgeCount ?? round.requiredJudgeCount ?? 1;
     const rankings: TeamScoreCalculation[] = [];
 
     for (const sub of round.submissions) {
       if (!sub.currentVersion) continue;
 
       const activeJudges = activeJudgesByTeam.get(sub.team.id) || new Set<string>();
+      const teamWeights = judgeWeightsByTeam.get(sub.team.id) || new Map<string, number>();
 
       // Filter evaluations:
       // 1. Must be SUBMITTED or FINALIZED
@@ -239,9 +376,11 @@ export class ScoringEngine {
           e.scoringRuleVersionId === activeRule.id
       );
 
-      // Compute Stage 1 score for each judge
-      const evaluatedJudges: Array<{ judgeId: string; judgeName: string; score: number }> = [];
+      // Compute Stage 1 score for each judge and accumulate criterion averages
+      const evaluatedJudges: Array<{ judgeId: string; judgeName: string; score: number; weight: number }> = [];
       const seenJudgeIds = new Set<string>();
+      const criterionSumMap: Record<string, number> = {};
+      const criterionCountMap: Record<string, number> = {};
 
       for (const ev of evaluations) {
         // Prevent duplicate evaluations for same judge
@@ -260,10 +399,17 @@ export class ScoringEngine {
             activeRule.roundingDecimals
           );
 
+          for (const s of scoresFormatted) {
+            criterionSumMap[s.criterionId] = (criterionSumMap[s.criterionId] || 0) + s.scoreAwarded;
+            criterionCountMap[s.criterionId] = (criterionCountMap[s.criterionId] || 0) + 1;
+          }
+
+          const jWeight = teamWeights.get(ev.judgeId) ?? 1.0;
           evaluatedJudges.push({
             judgeId: ev.judgeId,
             judgeName: ev.judge.fullName,
             score: totalScore,
+            weight: jWeight,
           });
           seenJudgeIds.add(ev.judgeId);
         } catch {
@@ -272,12 +418,24 @@ export class ScoringEngine {
         }
       }
 
+      // Compute criterion average scores across evaluating judges
+      const criterionAverageScores: Record<string, number> = {};
+      for (const crit of activeRule.criteria) {
+        const sum = criterionSumMap[crit.id] || 0;
+        const count = criterionCountMap[crit.id] || 0;
+        criterionAverageScores[crit.id] = count > 0
+          ? this.roundHalfEven(sum / count, activeRule.roundingDecimals)
+          : 0;
+      }
+
       // Compute Stage 2 multi-judge score
       const { finalScore, trimmedJudgeIds } = this.aggregateJudgeScores(
-        evaluatedJudges.map((j) => ({ judgeId: j.judgeId, score: j.score })),
+        evaluatedJudges.map((j) => ({ judgeId: j.judgeId, score: j.score, weight: j.weight })),
         activeRule.judgeAggregation,
         activeRule.roundingDecimals
       );
+
+      const hasRequiredEvaluations = evaluatedJudges.length >= requiredJudgeCount;
 
       rankings.push({
         teamId: sub.team.id,
@@ -285,36 +443,149 @@ export class ScoringEngine {
         teamName: sub.team.teamName,
         submissionVersionId: sub.currentVersion.id,
         evaluationsCount: evaluatedJudges.length,
+        hasRequiredEvaluations,
         judgeScores: evaluatedJudges.map((j) => ({
           judgeId: j.judgeId,
           judgeName: j.judgeName,
           score: j.score,
+          weight: j.weight,
           isTrimmed: trimmedJudgeIds.has(j.judgeId),
         })),
+        criterionAverageScores,
         finalScore,
         rank: 0,
       });
     }
 
-    // Sort rankings: Highest score first, ties broken deterministically by teamCode
-    rankings.sort((a, b) => {
-      if (b.finalScore !== a.finalScore) return b.finalScore - a.finalScore;
-      return a.teamCode.localeCompare(b.teamCode);
-    });
-
-    // Assign ranks
-    rankings.forEach((r, idx) => {
-      r.rank = idx + 1;
-    });
+    // Apply the configured tie-breaking policy and assign ranks
+    this.applyTieBreakerAndRanks(
+      rankings,
+      activeRule.tieBreakerPolicy,
+      activeRule.priorityCriterionId
+    );
 
     return {
       roundId: round.id,
       roundTitle: round.title,
       calculatedAtUtc: new Date().toISOString(),
+      rubricName: activeRule.rubricName,
       criterionAggregation: activeRule.criterionAggregation,
       judgeAggregation: activeRule.judgeAggregation,
+      tieBreakerPolicy: activeRule.tieBreakerPolicy,
+      priorityCriterionId: activeRule.priorityCriterionId,
+      requiredJudgeCount,
+      roundWeight: Number(round.weight ?? 1.0),
       roundingDecimals: activeRule.roundingDecimals,
       rankings,
+    };
+  }
+
+  /**
+   * Computes cumulative multi-round standings for an entire room/event
+   * Aggregates team scores across rounds weighted by Round.weight.
+   */
+  static async calculateCumulativeRoomSnapshot(roomId: string, client?: any): Promise<CumulativeResultsSnapshot> {
+    const db = client || prisma;
+    const room = await db.eventRoom.findUniqueOrThrow({
+      where: { id: roomId },
+      include: {
+        rounds: {
+          orderBy: { roundNumber: 'asc' },
+        },
+      },
+    });
+
+    const roundSnapshots = await Promise.all(
+      room.rounds.map(async (r: any) => {
+        try {
+          const snap = await this.calculateRoundSnapshot(r.id, db);
+          return { round: r, snapshot: snap };
+        } catch {
+          return null;
+        }
+      })
+    );
+
+    const validRoundSnaps = roundSnapshots.filter(
+      (rs): rs is { round: any; snapshot: ResultsSnapshot } => rs !== null
+    );
+
+    // Map: teamId -> array of round scores
+    const teamRoundScores = new Map<
+      string,
+      {
+        teamCode: string;
+        teamName: string;
+        scores: Array<{ roundId: string; roundNumber: number; roundTitle: string; roundWeight: number; finalScore: number }>;
+      }
+    >();
+
+    for (const rs of validRoundSnaps) {
+      const weight = rs.snapshot.roundWeight;
+      for (const rank of rs.snapshot.rankings) {
+        let entry = teamRoundScores.get(rank.teamId);
+        if (!entry) {
+          entry = { teamCode: rank.teamCode, teamName: rank.teamName, scores: [] };
+          teamRoundScores.set(rank.teamId, entry);
+        }
+        entry.scores.push({
+          roundId: rs.round.id,
+          roundNumber: rs.round.roundNumber,
+          roundTitle: rs.round.title,
+          roundWeight: weight,
+          finalScore: rank.finalScore,
+        });
+      }
+    }
+
+    const teamStandings: CumulativeTeamStanding[] = [];
+    for (const [teamId, data] of teamRoundScores.entries()) {
+      let weightedSum = 0;
+      let totalWeight = 0;
+      for (const s of data.scores) {
+        weightedSum += s.finalScore * s.roundWeight;
+        totalWeight += s.roundWeight;
+      }
+      const cumulativeScore = totalWeight > 0 ? this.roundHalfEven(weightedSum / totalWeight, 2) : 0;
+
+      teamStandings.push({
+        teamId,
+        teamCode: data.teamCode,
+        teamName: data.teamName,
+        roundScores: data.scores,
+        cumulativeScore,
+        rank: 0,
+      });
+    }
+
+    // Sort cumulative: descending score, then teamCode
+    teamStandings.sort((a, b) => {
+      if (b.cumulativeScore !== a.cumulativeScore) return b.cumulativeScore - a.cumulativeScore;
+      return a.teamCode.localeCompare(b.teamCode);
+    });
+
+    // Assign standard competition ranks
+    for (let i = 0; i < teamStandings.length; i++) {
+      if (i > 0 && teamStandings[i].cumulativeScore === teamStandings[i - 1].cumulativeScore) {
+        teamStandings[i].rank = teamStandings[i - 1].rank;
+        teamStandings[i].isTied = true;
+        teamStandings[i - 1].isTied = true;
+      } else {
+        teamStandings[i].rank = i + 1;
+      }
+    }
+
+    return {
+      roomId: room.id,
+      roomName: room.name,
+      calculatedAtUtc: new Date().toISOString(),
+      rounds: validRoundSnaps.map((rs) => ({
+        roundId: rs.round.id,
+        roundNumber: rs.round.roundNumber,
+        title: rs.round.title,
+        weight: rs.snapshot.roundWeight,
+      })),
+      rankings: teamStandings,
     };
   }
 }

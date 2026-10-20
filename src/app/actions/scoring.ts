@@ -6,6 +6,7 @@ import { SessionResolver } from '@/server/dal/session-resolver';
 import { EvaluationDAL } from '@/server/dal/evaluation';
 import { JudgeRecusalDAL } from '@/server/scoring/recusal';
 import { PublicationDAL } from '@/server/scoring/publication';
+import { ScoringConfigDAL } from '@/server/dal/scoring-config';
 import { Decimal } from '@prisma/client/runtime/library';
 
 async function resolveSessionFromCookies() {
@@ -220,3 +221,68 @@ export async function publishResultsAction(publicationId: string) {
     };
   }
 }
+
+/**
+ * Server Action: Creates a versioned scoring rule and rubric criteria for a round
+ */
+export async function createScoringRuleAction(input: any) {
+  try {
+    const ctx = await resolveSessionFromCookies();
+    const result = await ScoringConfigDAL.createScoringRule(ctx, input);
+    return { success: true, data: result };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err.message || 'Failed to create scoring rule',
+    };
+  }
+}
+
+/**
+ * Server Action: Configures round-level scoring (requiredJudgeCount and weight)
+ */
+export async function configureRoundScoringAction(roundId: string, input: any) {
+  try {
+    const ctx = await resolveSessionFromCookies();
+    const result = await ScoringConfigDAL.configureRoundScoring(ctx, roundId, input);
+    return { success: true, data: result };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err.message || 'Failed to configure round scoring',
+    };
+  }
+}
+
+/**
+ * Server Action: Retrieves active and past scoring configurations for a round
+ */
+export async function getScoringConfigurationAction(roundId: string) {
+  try {
+    const ctx = await resolveSessionFromCookies();
+    const result = await ScoringConfigDAL.getScoringConfiguration(ctx, roundId);
+    return { success: true, data: result };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err.message || 'Failed to get scoring configuration',
+    };
+  }
+}
+
+/**
+ * Server Action: Retrieves multi-round cumulative standings for a room
+ */
+export async function getCumulativeStandingsAction(roomId: string) {
+  try {
+    const ctx = await resolveSessionFromCookies();
+    const result = await ScoringConfigDAL.getCumulativeStandings(ctx, roomId);
+    return { success: true, data: result };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err.message || 'Failed to get cumulative standings',
+    };
+  }
+}
+

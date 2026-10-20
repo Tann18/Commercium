@@ -11,6 +11,10 @@ import {
   AddTeamMemberInput,
   RemoveTeamMemberInput,
   ListAuditLogsQuery,
+  CreateJudgeAccountInput,
+  ResetJudgePasswordInput,
+  AssignJudgeToRoundInput,
+  ReplaceJudgeAssignmentInput,
 } from '@/server/dal/admin';
 import { AuthenticationError } from '@/server/dal/types';
 import { Role } from '@prisma/client';
@@ -231,3 +235,95 @@ export async function exportTeamsCsvAction(roomId?: string) {
     return { success: false, error: err.message || 'Failed to export teams CSV' };
   }
 }
+
+/**
+ * Server Action: Creates an individual judge account with temporary credentials (Admin only)
+ */
+export async function createJudgeAccountAction(input: CreateJudgeAccountInput) {
+  try {
+    const ctx = await resolveSessionFromCookies();
+    const result = await AdminDAL.createJudgeAccount(ctx, input);
+    return { success: true, data: result };
+  } catch (err: any) {
+    return { success: false, error: err.message || 'Failed to create judge account' };
+  }
+}
+
+/**
+ * Server Action: Resets a judge's credentials and returns a new temporary password (Admin only)
+ */
+export async function resetJudgePasswordAction(input: ResetJudgePasswordInput) {
+  try {
+    const ctx = await resolveSessionFromCookies();
+    const result = await AdminDAL.resetJudgePassword(ctx, input);
+    return { success: true, data: result };
+  } catch (err: any) {
+    return { success: false, error: err.message || 'Failed to reset judge password' };
+  }
+}
+
+/**
+ * Server Action: Assigns a judge to a round with optional weight and team scoping
+ */
+export async function assignJudgeToRoundAction(input: AssignJudgeToRoundInput) {
+  try {
+    const ctx = await resolveSessionFromCookies();
+    const result = await AdminDAL.assignJudgeToRound(ctx, input);
+    return { success: true, data: result };
+  } catch (err: any) {
+    return { success: false, error: err.message || 'Failed to assign judge to round' };
+  }
+}
+
+/**
+ * Server Action: Removes a judge assignment from a round
+ */
+export async function removeJudgeAssignmentAction(assignmentId: string) {
+  try {
+    const ctx = await resolveSessionFromCookies();
+    const result = await AdminDAL.removeJudgeAssignment(ctx, assignmentId);
+    return { success: true, data: result };
+  } catch (err: any) {
+    return { success: false, error: err.message || 'Failed to remove judge assignment' };
+  }
+}
+
+/**
+ * Server Action: Replaces a judge assignment with a new judge
+ */
+export async function replaceJudgeAssignmentAction(input: ReplaceJudgeAssignmentInput) {
+  try {
+    const ctx = await resolveSessionFromCookies();
+    const result = await AdminDAL.replaceJudgeAssignment(ctx, input);
+    return { success: true, data: result };
+  } catch (err: any) {
+    return { success: false, error: err.message || 'Failed to replace judge assignment' };
+  }
+}
+
+/**
+ * Server Action: Lists active judges (Admin and Coordinator)
+ */
+export async function listJudgesAction() {
+  try {
+    const ctx = await resolveSessionFromCookies();
+    const result = await AdminDAL.listJudges(ctx);
+    return { success: true, data: result };
+  } catch (err: any) {
+    return { success: false, error: err.message || 'Failed to list judges' };
+  }
+}
+
+/**
+ * Server Action: Lists judge assignments for a round
+ */
+export async function listRoundJudgeAssignmentsAction(roundId: string) {
+  try {
+    const ctx = await resolveSessionFromCookies();
+    const result = await AdminDAL.listRoundJudgeAssignments(ctx, roundId);
+    return { success: true, data: result };
+  } catch (err: any) {
+    return { success: false, error: err.message || 'Failed to list judge assignments' };
+  }
+}
+

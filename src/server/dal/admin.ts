@@ -8,8 +8,34 @@ import {
   ValidationError,
 } from './types';
 import { AuthDAL } from './auth';
+import { CredentialService } from '../auth/credentials';
 import { ScoringEngine } from '../scoring/engine';
-import { Role, RoundStatus } from '@prisma/client';
+import { Role, RoundStatus, JudgeAssignmentStatus } from '@prisma/client';
+import { Decimal } from '@prisma/client/runtime/library';
+import crypto from 'crypto';
+
+export interface CreateJudgeAccountInput {
+  username: string;
+  fullName: string;
+  initialPassword?: string;
+}
+
+export interface ResetJudgePasswordInput {
+  userId: string;
+  newPassword?: string;
+}
+
+export interface AssignJudgeToRoundInput {
+  roundId: string;
+  judgeId: string;
+  teamIds?: string[];
+  weight?: number;
+}
+
+export interface ReplaceJudgeAssignmentInput {
+  assignmentId: string;
+  newJudgeId: string;
+}
 
 /**
  * Standard projection for safe User representations.
@@ -1127,4 +1153,544 @@ export class AdminDAL {
 
     return rows.join('\r\n');
   }
+
+  // =========================================================================
+  // JUDGE CREDENTIAL MANAGEMENT & STAFFING (PD-04)
+  // =========================================================================
+
+  /**
+   * Creates an individual judge account with a unique secure temporary password (Admin only).
+   * Password is hashed using cryptographically secure salted scrypt. Zero plaintext is stored in the database.
+   * The temporary password is returned once in the response for administrative handoff.
+   */
+  static async createJudgeAccount(ctx: SessionContext, input: CreateJudgeAccountInput) {
+    this.validateSession(ctx);
+    AuthDAL.requireRole(ctx, [Role.ADMIN]);
+
+    const username = input.username?.trim().toLowerCase();
+    if (!username || username.length < 3) {
+      throw new ValidationError('Username must be at least 3 characters');
+    }
+    const fullName = input.fullName?.trim();
+    if (!fullName) {
+      throw new ValidationError('Full name is required');
+    }
+
+    const existing = await prisma.user.findUnique({
+      where: { username },
+    });
+    if (existing) {
+      throw new ConflictError(`User with username "${username}" already exists`);
+    }
+
+    const tempPassword = input.initialPassword || crypto.randomBytes(9).toString('base64url');
+    const passwordHash = await CredentialService.hashPassword(tempPassword);
+    const ip = ctx.session?.ipAddress || '127.0.0.1';
+
+    return await prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: {
+          username,
+          fullName,
+          passwordHash,
+          role: Role.JUDGE,
+          isActive: true,
+        },
+        select: SAFE_USER_SELECT,
+      });
+
+      // Append audit log
+      await tx.$queryRaw`
+        SELECT * FROM append_audit_log_entry(
+          ${ctx.user.id},
+          ${ctx.user.username},
+          ${ctx.user.role}::"Role",
+          'CREATE_JUDGE_ACCOUNT',
+          'User',
+          ${user.id},
+          NULL,
+          ${JSON.stringify({ username: user.username, role: user.role })}::JSONB,
+          'Created individual judge user account',
+          ${ip}
+        );
+      `;
+
+      return {
+        ...user,
+        temporaryPassword: tempPassword,
+      };
+    });
+  }
+
+  /**
+   * Resets a judge's credentials with a temporary password (Admin only).
+   * Atomically updates the salted scrypt hash, resets lockouts, and revokes all active sessions.
+   */
+  static async resetJudgePassword(ctx: SessionContext, input: ResetJudgePasswordInput) {
+    this.validateSession(ctx);
+    AuthDAL.requireRole(ctx, [Role.ADMIN]);
+
+    const targetUser = await prisma.user.findUnique({
+      where: { id: input.userId },
+    });
+    if (!targetUser) {
+      throw new NotFoundError('Judge not found');
+    }
+    if (targetUser.role !== Role.JUDGE) {
+      throw new ValidationError('Target user does not have the JUDGE role');
+    }
+
+    const tempPassword = input.newPassword || crypto.randomBytes(9).toString('base64url');
+    const passwordHash = await CredentialService.hashPassword(tempPassword);
+    const ip = ctx.session?.ipAddress || '127.0.0.1';
+
+    await prisma.$transaction(async (tx) => {
+      // 1. Update password and clear lockout counters
+      await tx.user.update({
+        where: { id: targetUser.id },
+        data: {
+          passwordHash,
+          failedLoginCount: 0,
+          lockedUntilUtc: null,
+        },
+      });
+
+      // 2. Revoke all active sessions for this judge
+      await tx.session.deleteMany({
+        where: { userId: targetUser.id },
+      });
+
+      // 3. Append cryptographic audit log
+      await tx.$queryRaw`
+        SELECT * FROM append_audit_log_entry(
+          ${ctx.user.id},
+          ${ctx.user.username},
+          ${ctx.user.role}::"Role",
+          'RESET_JUDGE_PASSWORD',
+          'User',
+          ${targetUser.id},
+          ${JSON.stringify({ failedLoginCount: targetUser.failedLoginCount })}::JSONB,
+          ${JSON.stringify({ failedLoginCount: 0, sessionsRevoked: true })}::JSONB,
+          'Reset judge credentials and revoked all active sessions',
+          ${ip}
+        );
+      `;
+    });
+
+    return {
+      userId: targetUser.id,
+      username: targetUser.username,
+      temporaryPassword: tempPassword,
+    };
+  }
+
+  /**
+   * Assigns a judge to a round with optional judge weight and team scoping.
+   * Accessible by Admin or Coordinator for the round's room.
+   */
+  static async assignJudgeToRound(ctx: SessionContext, input: AssignJudgeToRoundInput) {
+    this.validateSession(ctx);
+    AuthDAL.requireRole(ctx, [Role.ADMIN, Role.COORDINATOR]);
+
+    const { roundId, judgeId, teamIds, weight = 1.0 } = input;
+
+    if (weight <= 0) {
+      throw new ValidationError('Judge assignment weight must be positive');
+    }
+
+    const round = await prisma.round.findUnique({
+      where: { id: roundId },
+      select: { id: true, roomId: true, title: true, status: true },
+    });
+    if (!round) {
+      throw new NotFoundError('Round not found');
+    }
+    await AuthDAL.requireCoordinatorRoom(ctx, round.roomId);
+
+    const judge = await prisma.user.findUnique({
+      where: { id: judgeId },
+      select: { id: true, username: true, fullName: true, role: true, isActive: true },
+    });
+    if (!judge) {
+      throw new NotFoundError('Judge not found');
+    }
+    if (judge.role !== Role.JUDGE || !judge.isActive) {
+      throw new ValidationError('Assigned user must be an active user with JUDGE role');
+    }
+
+    const ip = ctx.session?.ipAddress || '127.0.0.1';
+
+    return await prisma.$transaction(async (tx) => {
+      // Find or create JudgeAssignment
+      let assignment = await tx.judgeAssignment.findUnique({
+        where: { roundId_judgeId: { roundId, judgeId } },
+      });
+
+      if (assignment) {
+        if (input.weight !== undefined) {
+          assignment = await tx.judgeAssignment.update({
+            where: { id: assignment.id },
+            data: { weight: new Decimal(weight.toFixed(2)) },
+          });
+        }
+      } else {
+        assignment = await tx.judgeAssignment.create({
+          data: {
+            roomId: round.roomId,
+            roundId,
+            judgeId,
+            weight: new Decimal(weight.toFixed(2)),
+          },
+        });
+      }
+
+      // Determine teams to assign
+      let targetTeamIds: string[] = [];
+      if (Array.isArray(teamIds) && teamIds.length > 0) {
+        const teams = await tx.team.findMany({
+          where: { id: { in: teamIds }, roomId: round.roomId, isArchived: false },
+          select: { id: true },
+        });
+        if (teams.length !== teamIds.length) {
+          throw new ValidationError('One or more specified teams do not belong to this room');
+        }
+        targetTeamIds = teams.map((t) => t.id);
+      } else {
+        // Assign to all non-archived teams in room
+        const allTeams = await tx.team.findMany({
+          where: { roomId: round.roomId, isArchived: false },
+          select: { id: true },
+        });
+        targetTeamIds = allTeams.map((t) => t.id);
+      }
+
+      // Upsert JudgeTeamAssignment for each team
+      let createdCount = 0;
+      for (const tId of targetTeamIds) {
+        const existingJta = await tx.judgeTeamAssignment.findUnique({
+          where: { judgeAssignmentId_teamId: { judgeAssignmentId: assignment.id, teamId: tId } },
+        });
+        if (!existingJta) {
+          await tx.judgeTeamAssignment.create({
+            data: {
+              roomId: round.roomId,
+              judgeAssignmentId: assignment.id,
+              teamId: tId,
+              status: JudgeAssignmentStatus.ACTIVE,
+            },
+          });
+          createdCount++;
+        } else if (existingJta.status !== JudgeAssignmentStatus.ACTIVE) {
+          await tx.judgeTeamAssignment.update({
+            where: { id: existingJta.id },
+            data: { status: JudgeAssignmentStatus.ACTIVE },
+          });
+        }
+      }
+
+      // Append audit log
+      await tx.$queryRaw`
+        SELECT * FROM append_audit_log_entry(
+          ${ctx.user.id},
+          ${ctx.user.username},
+          ${ctx.user.role}::"Role",
+          'ASSIGN_JUDGE_TO_ROUND',
+          'JudgeAssignment',
+          ${assignment.id},
+          NULL,
+          ${JSON.stringify({
+            roundId,
+            judgeId,
+            weight,
+            assignedTeamsCount: targetTeamIds.length,
+          })}::JSONB,
+          'Assigned judge to round and teams',
+          ${ip}
+        );
+      `;
+
+      return {
+        assignmentId: assignment.id,
+        roundId,
+        judgeId,
+        judgeName: judge.fullName,
+        weight: Number(assignment.weight),
+        teamsAssignedCount: targetTeamIds.length,
+      };
+    });
+  }
+
+  /**
+   * Removes a judge assignment from a round (Admin or Room Coordinator).
+   * If the judge has already submitted evaluations, removal is blocked to preserve audit integrity.
+   */
+  static async removeJudgeAssignment(ctx: SessionContext, assignmentId: string) {
+    this.validateSession(ctx);
+    AuthDAL.requireRole(ctx, [Role.ADMIN, Role.COORDINATOR]);
+
+    const assignment = await prisma.judgeAssignment.findUnique({
+      where: { id: assignmentId },
+      include: {
+        round: { select: { id: true, roomId: true, title: true } },
+        judge: { select: { id: true, fullName: true, username: true } },
+      },
+    });
+    if (!assignment) {
+      throw new NotFoundError('Judge assignment not found');
+    }
+    await AuthDAL.requireCoordinatorRoom(ctx, assignment.round.roomId);
+
+    // Verify whether evaluations exist from this judge for this round
+    const evalCount = await prisma.evaluation.count({
+      where: {
+        judgeId: assignment.judgeId,
+        scoringRuleVersion: { roundId: assignment.roundId },
+      },
+    });
+    if (evalCount > 0) {
+      throw new ConflictError(
+        `Cannot remove judge ${assignment.judge.fullName}: judge has already submitted ${evalCount} evaluation(s) for round "${assignment.round.title}". Use recusal to exclude their scores instead.`
+      );
+    }
+
+    const ip = ctx.session?.ipAddress || '127.0.0.1';
+
+    return await prisma.$transaction(async (tx) => {
+      await tx.judgeTeamAssignment.deleteMany({
+        where: { judgeAssignmentId: assignment.id },
+      });
+
+      await tx.judgeAssignment.delete({
+        where: { id: assignment.id },
+      });
+
+      // Append audit log
+      await tx.$queryRaw`
+        SELECT * FROM append_audit_log_entry(
+          ${ctx.user.id},
+          ${ctx.user.username},
+          ${ctx.user.role}::"Role",
+          'REMOVE_JUDGE_ASSIGNMENT',
+          'JudgeAssignment',
+          ${assignment.id},
+          ${JSON.stringify({ roundId: assignment.roundId, judgeId: assignment.judgeId })}::JSONB,
+          NULL,
+          'Removed judge assignment from round',
+          ${ip}
+        );
+      `;
+
+      return {
+        removed: true,
+        assignmentId: assignment.id,
+        judgeName: assignment.judge.fullName,
+        roundTitle: assignment.round.title,
+      };
+    });
+  }
+
+  /**
+   * Replaces a judge assignment with a new judge.
+   * If the existing judge has submitted evaluations, the existing judge is recused and the new judge assigned.
+   * If no evaluations were submitted, the old assignment is cleanly replaced.
+   */
+  static async replaceJudgeAssignment(ctx: SessionContext, input: ReplaceJudgeAssignmentInput) {
+    this.validateSession(ctx);
+    AuthDAL.requireRole(ctx, [Role.ADMIN, Role.COORDINATOR]);
+
+    const { assignmentId, newJudgeId } = input;
+
+    const oldAssignment = await prisma.judgeAssignment.findUnique({
+      where: { id: assignmentId },
+      include: {
+        round: { select: { id: true, roomId: true, title: true } },
+        judge: { select: { id: true, fullName: true, username: true } },
+        teamAssignments: true,
+      },
+    });
+    if (!oldAssignment) {
+      throw new NotFoundError('Existing judge assignment not found');
+    }
+    await AuthDAL.requireCoordinatorRoom(ctx, oldAssignment.round.roomId);
+
+    if (oldAssignment.judgeId === newJudgeId) {
+      throw new ValidationError('New judge must be different from current judge');
+    }
+
+    const newJudge = await prisma.user.findUnique({
+      where: { id: newJudgeId },
+      select: { id: true, username: true, fullName: true, role: true, isActive: true },
+    });
+    if (!newJudge) {
+      throw new NotFoundError('Replacement judge not found');
+    }
+    if (newJudge.role !== Role.JUDGE || !newJudge.isActive) {
+      throw new ValidationError('Replacement user must be an active user with JUDGE role');
+    }
+
+    const ip = ctx.session?.ipAddress || '127.0.0.1';
+
+    return await prisma.$transaction(async (tx) => {
+      // 1. Create or get assignment for new judge
+      let newAssignment = await tx.judgeAssignment.findUnique({
+        where: { roundId_judgeId: { roundId: oldAssignment.roundId, judgeId: newJudgeId } },
+      });
+      if (!newAssignment) {
+        newAssignment = await tx.judgeAssignment.create({
+          data: {
+            roomId: oldAssignment.roomId,
+            roundId: oldAssignment.roundId,
+            judgeId: newJudgeId,
+            weight: oldAssignment.weight,
+          },
+        });
+      }
+
+      // 2. Transfer team assignments to new judge
+      for (const jta of oldAssignment.teamAssignments) {
+        const existingNewJta = await tx.judgeTeamAssignment.findUnique({
+          where: { judgeAssignmentId_teamId: { judgeAssignmentId: newAssignment.id, teamId: jta.teamId } },
+        });
+        if (!existingNewJta) {
+          await tx.judgeTeamAssignment.create({
+            data: {
+              roomId: oldAssignment.roomId,
+              judgeAssignmentId: newAssignment.id,
+              teamId: jta.teamId,
+              status: JudgeAssignmentStatus.ACTIVE,
+            },
+          });
+        }
+      }
+
+      // 3. Handle old judge: recuse if evaluations exist, or delete if none
+      const oldEvalCount = await tx.evaluation.count({
+        where: {
+          judgeId: oldAssignment.judgeId,
+          scoringRuleVersion: { roundId: oldAssignment.roundId },
+        },
+      });
+
+      if (oldEvalCount > 0) {
+        // Mark all team assignments for old judge as RECUSED
+        await tx.judgeTeamAssignment.updateMany({
+          where: { judgeAssignmentId: oldAssignment.id },
+          data: { status: JudgeAssignmentStatus.RECUSED },
+        });
+      } else {
+        await tx.judgeTeamAssignment.deleteMany({
+          where: { judgeAssignmentId: oldAssignment.id },
+        });
+        await tx.judgeAssignment.delete({
+          where: { id: oldAssignment.id },
+        });
+      }
+
+      // Append audit log
+      await tx.$queryRaw`
+        SELECT * FROM append_audit_log_entry(
+          ${ctx.user.id},
+          ${ctx.user.username},
+          ${ctx.user.role}::"Role",
+          'REPLACE_JUDGE',
+          'JudgeAssignment',
+          ${newAssignment.id},
+          ${JSON.stringify({ oldJudgeId: oldAssignment.judgeId, hadEvaluations: oldEvalCount > 0 })}::JSONB,
+          ${JSON.stringify({ newJudgeId, roundId: oldAssignment.roundId })}::JSONB,
+          'Replaced judge assignment in round',
+          ${ip}
+        );
+      `;
+
+      return {
+        oldJudgeName: oldAssignment.judge.fullName,
+        newJudgeName: newJudge.fullName,
+        roundTitle: oldAssignment.round.title,
+        newAssignmentId: newAssignment.id,
+        recusedOldJudge: oldEvalCount > 0,
+      };
+    });
+  }
+
+  /**
+   * Lists active judges (Admin or Coordinator).
+   */
+  static async listJudges(ctx: SessionContext) {
+    this.validateSession(ctx);
+    AuthDAL.requireRole(ctx, [Role.ADMIN, Role.COORDINATOR]);
+
+    return await prisma.user.findMany({
+      where: {
+        role: Role.JUDGE,
+        isActive: true,
+      },
+      select: {
+        id: true,
+        username: true,
+        fullName: true,
+        isActive: true,
+        createdAtUtc: true,
+      },
+      orderBy: { fullName: 'asc' },
+    });
+  }
+
+  /**
+   * Lists judge assignments for a round including assigned teams and weights (Admin or Room Coordinator).
+   */
+  static async listRoundJudgeAssignments(ctx: SessionContext, roundId: string) {
+    this.validateSession(ctx);
+    AuthDAL.requireRole(ctx, [Role.ADMIN, Role.COORDINATOR]);
+
+    const round = await prisma.round.findUnique({
+      where: { id: roundId },
+      select: { id: true, roomId: true, title: true, status: true },
+    });
+    if (!round) {
+      throw new NotFoundError('Round not found');
+    }
+    await AuthDAL.requireCoordinatorRoom(ctx, round.roomId);
+
+    const assignments = await prisma.judgeAssignment.findMany({
+      where: { roundId },
+      include: {
+        judge: {
+          select: {
+            id: true,
+            username: true,
+            fullName: true,
+            isActive: true,
+          },
+        },
+        teamAssignments: {
+          include: {
+            team: {
+              select: {
+                id: true,
+                teamCode: true,
+                teamName: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: { assignedAtUtc: 'asc' },
+    });
+
+    return assignments.map((a: any) => ({
+      id: a.id,
+      roundId: a.roundId,
+      judgeId: a.judgeId,
+      judge: a.judge,
+      weight: Number(a.weight),
+      assignedAtUtc: a.assignedAtUtc,
+      teamAssignments: a.teamAssignments.map((ta: any) => ({
+        id: ta.id,
+        teamId: ta.teamId,
+        team: ta.team,
+        status: ta.status,
+      })),
+    }));
+  }
 }
+

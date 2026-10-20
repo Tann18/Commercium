@@ -4,6 +4,7 @@ import { truncateDatabase } from '../helpers/db';
 import { ScoringEngine } from '../../src/server/scoring/engine';
 import { PublicationDAL } from '../../src/server/scoring/publication';
 import { JudgeRecusalDAL } from '../../src/server/scoring/recusal';
+import { EvaluationDAL } from '../../src/server/dal/evaluation';
 import { SessionContext } from '../../src/server/dal/types';
 import {
   Role,
@@ -182,6 +183,15 @@ describe('Scoring Engine, Two-Stage Aggregation, Publication & Recusal', () => {
   });
 
   it('enforces dual-control separation of duties during result publication', async () => {
+    // Complete judge evaluation to satisfy requiredJudgeCount quorum
+    const criteria = await prisma.evaluationCriterion.findMany({ where: { scoringRuleVersion: { roundId } } });
+    const sheet = await EvaluationDAL.getAuthorizedEvaluationSheet(judge1Ctx, teamId, roundId);
+    await EvaluationDAL.submitEvaluation(judge1Ctx, {
+      evaluationId: sheet.evaluationId!,
+      teamId,
+      scores: criteria.map((c) => ({ criterionId: c.id, scoreAwarded: 40 })),
+    });
+
     // Step 1: Admin 1 drafts results
     const draft = await PublicationDAL.createDraftPublication(admin1Ctx, roundId);
     expect(draft.status).toBe(ResultPublicationStatus.DRAFT);

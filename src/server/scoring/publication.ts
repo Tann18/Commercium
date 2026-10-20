@@ -158,6 +158,19 @@ export class PublicationDAL {
         }
       }
     }
+
+    // 3. Quorum Enforcement (PD-04): Check that every eligible submission has at least requiredJudgeCount completed evaluations
+    const requiredJudgeCount = Number(snapshot.requiredJudgeCount ?? 1);
+    if (requiredJudgeCount > 0 && Array.isArray(snapshot.rankings) && snapshot.rankings.length > 0) {
+      for (const rank of snapshot.rankings) {
+        const evCount = Number(rank.evaluationsCount ?? 0);
+        if (evCount < requiredJudgeCount) {
+          throw new AuthorizationError(
+            `Insufficient judge evaluations for publication: Team "${rank.teamCode}" has ${evCount} completed evaluation(s), but ${requiredJudgeCount} are required for round "${snapshot.roundTitle || roundId}". Publication blocked until required evaluations are submitted or replacement judges are assigned.`
+          );
+        }
+      }
+    }
   }
 
   /**
