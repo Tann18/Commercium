@@ -159,8 +159,18 @@ export class PublicationDAL {
       }
     }
 
+    // Quorum Staleness Check: snapshot must match current authoritative requiredJudgeCount
+    if (currentFreshSnapshot.requiredJudgeCount !== snapshot.requiredJudgeCount) {
+      throw new AuthorizationError(
+        'Publication contains stale results: required judge quorum has changed. A new draft publication must be created to recalculate results.'
+      );
+    }
+
     // 3. Quorum Enforcement (PD-04): Check that every eligible submission has at least requiredJudgeCount completed evaluations
-    const requiredJudgeCount = Number(snapshot.requiredJudgeCount ?? 1);
+    const requiredJudgeCount = Math.max(
+      Number(currentFreshSnapshot.requiredJudgeCount ?? 1),
+      Number(snapshot.requiredJudgeCount ?? 1)
+    );
     if (requiredJudgeCount > 0 && Array.isArray(snapshot.rankings) && snapshot.rankings.length > 0) {
       for (const rank of snapshot.rankings) {
         const evCount = Number(rank.evaluationsCount ?? 0);

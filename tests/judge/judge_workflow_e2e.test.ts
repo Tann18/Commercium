@@ -1064,7 +1064,10 @@ describe('JUDGE-01: Judge Workflow Integration Suite', () => {
 
     // 4. IDOR: URL says Team A1 but evaluationId belongs to Team A2
     const draftForTeamA2 = await prisma.evaluation.findFirstOrThrow({
-      where: { judgeId: judge2User.id },
+      where: {
+        judgeId: judge2User.id,
+        submissionVersion: { submission: { teamId: teamA2.id } },
+      },
     });
     const reqIdor = new NextRequest(`http://localhost:3000/api/evaluations/${teamA1.id}`, {
       method: 'POST',

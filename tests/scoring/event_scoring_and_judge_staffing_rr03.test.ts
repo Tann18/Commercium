@@ -7,7 +7,13 @@ import { EvaluationDAL } from '../../src/server/dal/evaluation';
 import { ScoringConfigDAL } from '../../src/server/dal/scoring-config';
 import { AdminDAL } from '../../src/server/dal/admin';
 import { CredentialService } from '../../src/server/auth/credentials';
-import { SessionContext } from '../../src/server/dal/types';
+import {
+  SessionContext,
+  ValidationError,
+  ConflictError,
+  AuthorizationError,
+  NotFoundError,
+} from '../../src/server/dal/types';
 import {
   Role,
   RoundStatus,
@@ -708,6 +714,372 @@ describe('RR-03: Event Scoring Configuration & Judge Staffing (PD-03 & PD-04)', 
       const j1Assignment = assignments.find((a) => a.judgeId === judge1User.id);
       expect(j1Assignment).toBeDefined();
       expect(j1Assignment?.teamAssignments.length).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  describe('Part 4: Quorum Correctness, Authorization & Release Gate Regressions (RR-03 Audit)', () => {
+    let auditRoundId: string;
+    let auditTeamId: string;
+    let auditJudge1: any;
+    let auditJudge2: any;
+    let auditJudge3: any;
+    let auditJ1Ctx: SessionContext;
+    let auditJ2Ctx: SessionContext;
+    let auditJ3Ctx: SessionContext;
+    let auditRuleId: string;
+    let crit1Id: string;
+    let crit2Id: string;
+
+    beforeAll(async () => {
+      // 1. Create a dedicated round for quorum regression tests
+      const r3 = await prisma.round.create({
+        data: {
+          roomId: room1Id,
+          roundNumber: 3,
+          title: 'Audit Quorum Round',
+          status: RoundStatus.DRAFT,
+          scheduledReleaseUtc: new Date(),
+          deadlineUtc: new Date(Date.now() + 3600000),
+          weight: new Decimal('1.00'),
+          requiredJudgeCount: 2,
+        },
+      });
+      auditRoundId = r3.id;
+
+      // 2. Create team
+      const tAudit = await prisma.team.create({
+        data: { roomId: room1Id, teamCode: 'AUDIT-01', teamName: 'Audit Team Quorum' },
+      });
+      auditTeamId = tAudit.id;
+
+      // 3. Create 3 distinct judges
+      const j1 = await AdminDAL.createJudgeAccount(adminCtx, {
+        username: 'audit_judge1@test.com',
+        fullName: 'Judge Distinct One',
+      });
+      auditJudge1 = j1;
+      auditJ1Ctx = {
+        user: { id: j1.id, username: j1.username, role: j1.role, fullName: j1.fullName, isActive: true },
+        session: { id: 's_aj1', userId: j1.id, expiresAtUtc: new Date(Date.now() + 3600000), ipAddress: '10.0.0.8', userAgent: 'test-agent' },
+      };
+
+      const j2 = await AdminDAL.createJudgeAccount(adminCtx, {
+        username: 'audit_judge2@test.com',
+        fullName: 'Judge Distinct Two',
+      });
+      auditJudge2 = j2;
+      auditJ2Ctx = {
+        user: { id: j2.id, username: j2.username, role: j2.role, fullName: j2.fullName, isActive: true },
+        session: { id: 's_aj2', userId: j2.id, expiresAtUtc: new Date(Date.now() + 3600000), ipAddress: '10.0.0.9', userAgent: 'test-agent' },
+      };
+
+      const j3 = await AdminDAL.createJudgeAccount(adminCtx, {
+        username: 'audit_judge3@test.com',
+        fullName: 'Judge Distinct Three',
+      });
+      auditJudge3 = j3;
+      auditJ3Ctx = {
+        user: { id: j3.id, username: j3.username, role: j3.role, fullName: j3.fullName, isActive: true },
+        session: { id: 's_aj3', userId: j3.id, expiresAtUtc: new Date(Date.now() + 3600000), ipAddress: '10.0.0.10', userAgent: 'test-agent' },
+      };
+
+      // 4. Configure Scoring Rule with requiredJudgeCount: 2
+      const rule = await ScoringConfigDAL.createScoringRule(coordRoom1Ctx, {
+        roundId: auditRoundId,
+        rubricName: 'Audit Rubric',
+        requiredJudgeCount: 2,
+        criteria: [
+          { name: 'Technical Depth', maxMarks: 50, orderIndex: 1 },
+          { name: 'Execution Clarity', maxMarks: 50, orderIndex: 2 },
+        ],
+      });
+      auditRuleId = rule.id;
+      crit1Id = rule.criteria[0].id;
+      crit2Id = rule.criteria[1].id;
+
+      // 5. Create TeamSubmission and accepted SubmissionVersion
+      const sub = await prisma.teamSubmission.create({
+        data: { roomId: room1Id, roundId: auditRoundId, teamId: auditTeamId },
+      });
+      const att = await prisma.uploadAttempt.create({
+        data: {
+          submissionId: sub.id,
+          quarantineKey: 'q/audit-t1.bin',
+          expectedMimeType: 'application/pdf',
+          maxBytes: BigInt(50000000),
+          clientIp: '127.0.0.1',
+          expiresAtUtc: new Date(Date.now() + 3600000),
+        },
+      });
+      const sv = await prisma.submissionVersion.create({
+        data: {
+          submissionId: sub.id,
+          uploadAttemptId: att.id,
+          versionNumber: 1,
+          acceptedObjectKey: 'acc/audit-t1.pdf',
+          acceptedVersionId: 'v1',
+          fileName: 'audit-t1.pdf',
+          fileSizeBytes: BigInt(2048),
+          mimeType: 'application/pdf',
+          checksumSha256: 'sha-audit-t1',
+          status: SubmissionVersionStatus.ACCEPTED,
+          submittedAtUtc: new Date(),
+        },
+      });
+      await prisma.teamSubmission.update({
+        where: { id: sub.id },
+        data: { currentVersionId: sv.id },
+      });
+
+      // 6. Assign Judge 1 and Judge 2 to Round and Team
+      await AdminDAL.assignJudgeToRound(coordRoom1Ctx, {
+        roundId: auditRoundId,
+        judgeId: auditJudge1.id,
+        teamIds: [auditTeamId],
+      });
+      await AdminDAL.assignJudgeToRound(coordRoom1Ctx, {
+        roundId: auditRoundId,
+        judgeId: auditJudge2.id,
+        teamIds: [auditTeamId],
+      });
+    });
+
+    it('14. Quorum Enforcement: Single judge with multiple criterion scores counts as exactly 1 judge and blocks publication', async () => {
+      // Judge 1 submits evaluation with both criteria scores
+      const sheet = await EvaluationDAL.getAuthorizedEvaluationSheet(auditJ1Ctx, auditTeamId, auditRoundId);
+      await EvaluationDAL.submitEvaluation(auditJ1Ctx, {
+        evaluationId: sheet.evaluationId!,
+        teamId: auditTeamId,
+        scores: [
+          { criterionId: crit1Id, scoreAwarded: 40 },
+          { criterionId: crit2Id, scoreAwarded: 45 },
+        ],
+        feedback: 'Good work',
+      });
+
+      // Calculate snapshot
+      const snap = await ScoringEngine.calculateRoundSnapshot(auditRoundId);
+      expect(snap.rankings.length).toBe(1);
+      const teamRank = snap.rankings[0];
+      // Evaluations count MUST be 1 (distinct judges), NOT 2 (criterion score count)
+      expect(teamRank.evaluationsCount).toBe(1);
+      expect(teamRank.hasRequiredEvaluations).toBe(false);
+
+      // Draft publication created
+      const draft = await PublicationDAL.createDraftPublication(coordRoom1Ctx, auditRoundId);
+
+      // Verification MUST fail because 1 < 2 required judges
+      await expect(
+        PublicationDAL.verifyPublication(coordRoom1Ctx, draft.publicationId)
+      ).rejects.toThrow(/Insufficient judge evaluations for publication/i);
+    });
+
+    it('15. Quorum Satisfaction: Publication succeeds when distinct qualifying judges reach quorum', async () => {
+      // Judge 2 submits evaluation
+      const sheet2 = await EvaluationDAL.getAuthorizedEvaluationSheet(auditJ2Ctx, auditTeamId, auditRoundId);
+      await EvaluationDAL.submitEvaluation(auditJ2Ctx, {
+        evaluationId: sheet2.evaluationId!,
+        teamId: auditTeamId,
+        scores: [
+          { criterionId: crit1Id, scoreAwarded: 42 },
+          { criterionId: crit2Id, scoreAwarded: 48 },
+        ],
+        feedback: 'Excellent work',
+      });
+
+      const snap = await ScoringEngine.calculateRoundSnapshot(auditRoundId);
+      expect(snap.rankings[0].evaluationsCount).toBe(2);
+      expect(snap.rankings[0].hasRequiredEvaluations).toBe(true);
+
+      const draft2 = await PublicationDAL.createDraftPublication(coordRoom1Ctx, auditRoundId);
+      const verified = await PublicationDAL.verifyPublication(coordRoom1Ctx, draft2.publicationId);
+      expect(verified.status).toBe('VERIFIED');
+
+      // Final publication by Admin 2 succeeds
+      const published = await PublicationDAL.publishResults(admin2Ctx, draft2.publicationId);
+      expect(published.status).toBe('PUBLISHED');
+    });
+
+    it('16. Ineligible evaluations: Recused judge evaluation is excluded and blocks verification of new draft', async () => {
+      // Find Judge 2 assignment
+      const jta2 = await prisma.judgeTeamAssignment.findFirstOrThrow({
+        where: { teamId: auditTeamId, judgeAssignment: { judgeId: auditJudge2.id } },
+      });
+
+      // Recuse Judge 2
+      await prisma.judgeTeamAssignment.update({
+        where: { id: jta2.id },
+        data: { status: JudgeAssignmentStatus.RECUSED },
+      });
+
+      // Fresh snapshot should drop back to 1 active evaluation
+      const freshSnap = await ScoringEngine.calculateRoundSnapshot(auditRoundId);
+      expect(freshSnap.rankings[0].evaluationsCount).toBe(1);
+      expect(freshSnap.rankings[0].hasRequiredEvaluations).toBe(false);
+
+      // Create draft 3 with only 1 active evaluation
+      const draft3 = await PublicationDAL.createDraftPublication(coordRoom1Ctx, auditRoundId);
+      await expect(
+        PublicationDAL.verifyPublication(coordRoom1Ctx, draft3.publicationId)
+      ).rejects.toThrow(/Insufficient judge evaluations for publication/i);
+
+      // Restore Judge 2 active status for subsequent tests
+      await prisma.judgeTeamAssignment.update({
+        where: { id: jta2.id },
+        data: { status: JudgeAssignmentStatus.ACTIVE },
+      });
+    });
+
+    it('17. Judge Replacement: Outgoing judge evaluations do not improperly credit replacement judge', async () => {
+      const ja1 = await prisma.judgeAssignment.findFirstOrThrow({
+        where: { roundId: auditRoundId, judgeId: auditJudge1.id },
+      });
+
+      // Replace Judge 1 with Judge 3
+      const replaceResult = await AdminDAL.replaceJudgeAssignment(coordRoom1Ctx, {
+        assignmentId: ja1.id,
+        newJudgeId: auditJudge3.id,
+        reason: 'Emergency replacement',
+      });
+      expect(replaceResult.recusedOldJudge).toBe(true);
+
+      // Check Judge 1 is RECUSED and Judge 3 is ACTIVE with 0 evaluations
+      const snap = await ScoringEngine.calculateRoundSnapshot(auditRoundId);
+      // Judge 1 evaluations are excluded (recused), Judge 2 evaluation is present (1 total)
+      expect(snap.rankings[0].evaluationsCount).toBe(1);
+      expect(snap.rankings[0].judgeScores.some((j: any) => j.judgeId === auditJudge3.id)).toBe(false);
+
+      // Publication is blocked because Judge 3 has not evaluated
+      const draft = await PublicationDAL.createDraftPublication(coordRoom1Ctx, auditRoundId);
+      await expect(
+        PublicationDAL.verifyPublication(coordRoom1Ctx, draft.publicationId)
+      ).rejects.toThrow(/Insufficient judge evaluations for publication/i);
+    });
+
+    it('18. Quorum Staleness: Changing required quorum in DB invalidates previously drafted publication', async () => {
+      // Create a draft with current quorum = 2
+      const draft = await PublicationDAL.createDraftPublication(coordRoom1Ctx, auditRoundId);
+
+      // Directly update ScoringRuleVersion.requiredJudgeCount in DB to simulate quorum change
+      await prisma.scoringRuleVersion.update({
+        where: { id: auditRuleId },
+        data: { requiredJudgeCount: 3 },
+      });
+      await prisma.round.update({
+        where: { id: auditRoundId },
+        data: { requiredJudgeCount: 3 },
+      });
+
+      // Attempting to verify the stale draft MUST throw quorum changed error
+      await expect(
+        PublicationDAL.verifyPublication(coordRoom1Ctx, draft.publicationId)
+      ).rejects.toThrow(/Publication contains stale results: required judge quorum has changed/i);
+
+      // Restore to 2
+      await prisma.scoringRuleVersion.update({
+        where: { id: auditRuleId },
+        data: { requiredJudgeCount: 2 },
+      });
+      await prisma.round.update({
+        where: { id: auditRoundId },
+        data: { requiredJudgeCount: 2 },
+      });
+    });
+
+    it('19. Quorum Divergence Immunity: Math.max ensures higher requirement strictly prevails if DB fields diverge', async () => {
+      // Diverge: Round.requiredJudgeCount = 3, ScoringRuleVersion.requiredJudgeCount = 2
+      await prisma.round.update({
+        where: { id: auditRoundId },
+        data: { requiredJudgeCount: 3 },
+      });
+      await prisma.scoringRuleVersion.update({
+        where: { id: auditRuleId },
+        data: { requiredJudgeCount: 2 },
+      });
+
+      const snap = await ScoringEngine.calculateRoundSnapshot(auditRoundId);
+      // Must resolve to 3 (the stricter maximum)
+      expect(snap.requiredJudgeCount).toBe(3);
+
+      // Re-synchronize back to 2
+      await prisma.round.update({
+        where: { id: auditRoundId },
+        data: { requiredJudgeCount: 2 },
+      });
+    });
+
+    it('20. Authorization & Scope: Cross-room operations and unauthorized roles fail safely', async () => {
+      // Coordinator 2 (Room 2) cannot configure scoring in Room 1
+      await expect(
+        ScoringConfigDAL.configureRoundScoring(coordRoom2Ctx, auditRoundId, {
+          requiredJudgeCount: 2,
+        })
+      ).rejects.toThrow(AuthorizationError);
+
+      // Participant cannot configure scoring or create judge accounts
+      await expect(
+        ScoringConfigDAL.createScoringRule(participantCtx, {
+          roundId: auditRoundId,
+          criteria: [{ name: 'Test', maxMarks: 10 }],
+        })
+      ).rejects.toThrow(AuthorizationError);
+
+      await expect(
+        AdminDAL.createJudgeAccount(participantCtx, {
+          username: 'hacker@test.com',
+          fullName: 'Hacker',
+        })
+      ).rejects.toThrow(AuthorizationError);
+    });
+
+    it('21. Runtime Input Validation: Rejects invalid formulas, unknown tie-break policies, and invalid bounds', async () => {
+      // Create dedicated draft round for input validation testing
+      const valRound = await prisma.round.create({
+        data: {
+          roomId: room1Id,
+          roundNumber: 99,
+          title: 'Validation Round',
+          status: RoundStatus.DRAFT,
+          scheduledReleaseUtc: new Date(),
+          deadlineUtc: new Date(Date.now() + 3600000),
+          weight: new Decimal('1.00'),
+          requiredJudgeCount: 1,
+        },
+      });
+
+      // Invalid criterionAggregation string
+      await expect(
+        ScoringConfigDAL.createScoringRule(coordRoom1Ctx, {
+          roundId: valRound.id,
+          criterionAggregation: 'NON_EXISTENT_FORMULA' as any,
+          criteria: [{ name: 'Test', maxMarks: 10 }],
+        })
+      ).rejects.toThrow(/Invalid criterion aggregation type/i);
+
+      // Invalid tieBreakerPolicy string
+      await expect(
+        ScoringConfigDAL.createScoringRule(coordRoom1Ctx, {
+          roundId: valRound.id,
+          tieBreakerPolicy: 'UNKNOWN_POLICY' as any,
+          criteria: [{ name: 'Test', maxMarks: 10 }],
+        })
+      ).rejects.toThrow(/Invalid tie-breaker policy/i);
+
+      // Negative or fractional requiredJudgeCount
+      await expect(
+        ScoringConfigDAL.createScoringRule(coordRoom1Ctx, {
+          roundId: valRound.id,
+          requiredJudgeCount: 1.5 as any,
+          criteria: [{ name: 'Test', maxMarks: 10 }],
+        })
+      ).rejects.toThrow(/requiredJudgeCount must be an integer between 1 and 100/i);
+
+      // Negative weight in configureRoundScoring
+      await expect(
+        ScoringConfigDAL.configureRoundScoring(coordRoom1Ctx, valRound.id, {
+          weight: -5,
+        })
+      ).rejects.toThrow(/Round weight must be a finite number between 0 and 100/i);
     });
   });
 });

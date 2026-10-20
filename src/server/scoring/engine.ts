@@ -356,7 +356,11 @@ export class ScoringEngine {
       weightMap.set(a.judgeAssignment.judgeId, Number(a.judgeAssignment.weight ?? 1.0));
     }
 
-    const requiredJudgeCount = activeRule.requiredJudgeCount ?? round.requiredJudgeCount ?? 1;
+    // Quorum: enforce maximum of activeRule and round requiredJudgeCount to guarantee no divergence can lower requirements
+    const requiredJudgeCount = Math.max(
+      Number(activeRule.requiredJudgeCount ?? 1),
+      Number(round.requiredJudgeCount ?? 1)
+    );
     const rankings: TeamScoreCalculation[] = [];
 
     for (const sub of round.submissions) {

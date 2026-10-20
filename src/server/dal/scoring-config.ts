@@ -153,12 +153,31 @@ export class ScoringConfigDAL {
       seenOrderIndices.add(orderIndex);
     }
 
-    // 4. Validate parameters
-    if (requiredJudgeCount < 1) {
-      throw new ValidationError('requiredJudgeCount must be at least 1');
+    // 4. Validate formulas and parameters
+    if (!Object.values(CriterionAggregationType).includes(criterionAggregation)) {
+      throw new ValidationError(`Invalid criterion aggregation type: ${criterionAggregation}`);
     }
-    if (roundingDecimals < 0 || roundingDecimals > 4) {
-      throw new ValidationError('roundingDecimals must be between 0 and 4');
+    if (!Object.values(JudgeAggregationType).includes(judgeAggregation)) {
+      throw new ValidationError(`Invalid judge aggregation type: ${judgeAggregation}`);
+    }
+    if (!Object.values(TieBreakerPolicy).includes(tieBreakerPolicy)) {
+      throw new ValidationError(`Invalid tie-breaker policy: ${tieBreakerPolicy}`);
+    }
+    if (
+      typeof requiredJudgeCount !== 'number' ||
+      !Number.isInteger(requiredJudgeCount) ||
+      requiredJudgeCount < 1 ||
+      requiredJudgeCount > 100
+    ) {
+      throw new ValidationError('requiredJudgeCount must be an integer between 1 and 100');
+    }
+    if (
+      typeof roundingDecimals !== 'number' ||
+      !Number.isInteger(roundingDecimals) ||
+      roundingDecimals < 0 ||
+      roundingDecimals > 4
+    ) {
+      throw new ValidationError('roundingDecimals must be an integer between 0 and 4');
     }
 
     const ip = ctx.session?.ipAddress || '127.0.0.1';
@@ -316,31 +335,42 @@ export class ScoringConfigDAL {
     }
     await AuthDAL.requireCoordinatorRoom(ctx, round.roomId);
 
+    // Immutability Check: Parameters are frozen once round leaves DRAFT or evaluations exist
+    if (round.status !== RoundStatus.DRAFT) {
+      throw new ConflictError(
+        `Cannot alter required judge quorum: round "${round.title}" is in ${round.status} status. Quorum can only be configured while round is in DRAFT.`
+      );
+    }
+    const evalCount = await prisma.evaluation.count({
+      where: { scoringRuleVersion: { roundId } },
+    });
+    if (evalCount > 0) {
+      throw new ConflictError(
+        `Cannot alter required judge quorum: evaluations already exist for round "${round.title}". Scoring parameters are frozen once evaluations begin.`
+      );
+    }
+
     const updateData: any = {};
     if (input.requiredJudgeCount !== undefined) {
-      if (input.requiredJudgeCount < 1) {
-        throw new ValidationError('requiredJudgeCount must be at least 1');
-      }
-      // Immutability Check: Quorum cannot diverge once round leaves DRAFT or evaluations exist
-      if (round.status !== RoundStatus.DRAFT) {
-        throw new ConflictError(
-          `Cannot alter required judge quorum: round "${round.title}" is in ${round.status} status. Quorum can only be configured while round is in DRAFT.`
-        );
-      }
-      const evalCount = await prisma.evaluation.count({
-        where: { scoringRuleVersion: { roundId } },
-      });
-      if (evalCount > 0) {
-        throw new ConflictError(
-          `Cannot alter required judge quorum: evaluations already exist for round "${round.title}". Scoring parameters are frozen once evaluations begin.`
-        );
+      if (
+        typeof input.requiredJudgeCount !== 'number' ||
+        !Number.isInteger(input.requiredJudgeCount) ||
+        input.requiredJudgeCount < 1 ||
+        input.requiredJudgeCount > 100
+      ) {
+        throw new ValidationError('requiredJudgeCount must be an integer between 1 and 100');
       }
       updateData.requiredJudgeCount = input.requiredJudgeCount;
     }
 
     if (input.weight !== undefined) {
-      if (input.weight < 0) {
-        throw new ValidationError('Round weight cannot be negative');
+      if (
+        typeof input.weight !== 'number' ||
+        !Number.isFinite(input.weight) ||
+        input.weight < 0 ||
+        input.weight > 100
+      ) {
+        throw new ValidationError('Round weight must be a finite number between 0 and 100');
       }
       updateData.weight = new Decimal(input.weight.toFixed(2));
     }
