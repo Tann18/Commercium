@@ -1,177 +1,466 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
+import {
+  LayoutDashboard,
+  Users,
+  Upload,
+  Calendar,
+  ScrollText,
+  Clock,
+  Lock,
+  DoorOpen,
+  CheckCircle2,
+  AlertTriangle,
+  FileText,
+  Plus,
+  PlayCircle,
+  Download,
+  Search,
+  Check,
+  ShieldCheck
+} from 'lucide-react';
+import { AppShell, Section, StatCard, Badge, Button, NavItem } from '@/components/AppShell';
 
 interface TeamProgress {
   teamId: string;
   teamCode: string;
   teamName: string;
+  checkIn: 'Checked in' | 'Pending';
   version: number | null;
-  status: 'ACCEPTED' | 'LATE' | 'PENDING' | 'RESERVED';
+  status: 'On time' | 'Late' | 'Pending';
   receiptTime: string | null;
-  delayMinutes: number;
+  fileName: string;
 }
 
+const TEAMS_DATA: TeamProgress[] = [
+  {
+    teamId: 't1',
+    teamCode: 'COM-041',
+    teamName: 'Alpha Capital',
+    checkIn: 'Checked in',
+    version: 2,
+    status: 'On time',
+    receiptTime: '10:52 AM',
+    fileName: 'Finance_R2.pdf (2.4 MB)',
+  },
+  {
+    teamId: 't2',
+    teamCode: 'COM-017',
+    teamName: 'Equiti Labs',
+    checkIn: 'Checked in',
+    version: 1,
+    status: 'On time',
+    receiptTime: '10:48 AM',
+    fileName: 'Valuation_v1.pdf (3.1 MB)',
+  },
+  {
+    teamId: 't3',
+    teamCode: 'COM-088',
+    teamName: 'Bulls & Bears',
+    checkIn: 'Checked in',
+    version: 1,
+    status: 'Late',
+    receiptTime: '10:58 AM (+3m)',
+    fileName: 'Deck_R2_Draft.pptx (5.2 MB)',
+  },
+  {
+    teamId: 't4',
+    teamCode: 'COM-023',
+    teamName: 'Derivatives Unit',
+    checkIn: 'Checked in',
+    version: null,
+    status: 'Pending',
+    receiptTime: 'In progress',
+    fileName: 'Upload in progress…',
+  },
+  {
+    teamId: 't5',
+    teamCode: 'COM-056',
+    teamName: 'Stox Corp',
+    checkIn: 'Pending',
+    version: null,
+    status: 'Pending',
+    receiptTime: '—',
+    fileName: 'No file uploaded',
+  },
+];
+
+const SCHEDULE = [
+  { time: '09:00 AM', event: 'Case release & briefing', status: 'done', detail: 'Released by admin; verified by coordinator' },
+  { time: '11:00 AM', event: 'Submission deadline', status: 'current', detail: 'Grace period countdown active' },
+  { time: '11:30 AM', event: 'Judging commences (Double-blind)', status: 'upcoming', detail: 'Assigned to Dr. Mehta, Dr. Rao' },
+  { time: '01:00 PM', event: 'Lunch & score reconciliation', status: 'upcoming', detail: 'Banker’s rounding & trimmed mean' },
+  { time: '03:00 PM', event: 'Final results verification', status: 'upcoming', detail: 'Dual-control sign-off required' },
+];
+
+const AUDIT_LOGS = [
+  { time: '10:58 AM', actor: 'coord1@commercium.io', action: 'Late flag flagged on COM-088 (+3m)' },
+  { time: '10:52 AM', actor: 'system (S3)', action: 'Object lease finalized for COM-041 (Version 2)' },
+  { time: '10:14 AM', actor: 'coord2@commercium.io', action: 'Team COM-023 checked into Room 204' },
+  { time: '09:00 AM', actor: 'admin@commercium.io', action: 'Round 2 Case Document officially released' },
+];
+
 export default function CoordinatorClient({ user }: { user?: any }) {
-  const [roomName] = useState('Room Alpha (Auditorium)');
-  const [coordinators] = useState(['coord1@commercium.io', 'coord2@commercium.io']);
+  const [activeTab, setActiveTab] = useState<'overview' | 'teams' | 'submissions' | 'schedule' | 'audit'>('overview');
+  const [roomLocked, setRoomLocked] = useState(false);
+  const [extraMinutes, setExtraMinutes] = useState(0);
+  const [notification, setNotification] = useState<string | null>(null);
+  const [teams, setTeams] = useState<TeamProgress[]>(TEAMS_DATA);
 
-  const [teams, setTeams] = useState<TeamProgress[]>([
-    {
-      teamId: 't1',
-      teamCode: 'DAL-T01',
-      teamName: 'CyberTitans',
-      version: 2,
-      status: 'ACCEPTED',
-      receiptTime: '10:14:22 UTC',
-      delayMinutes: 0,
-    },
-    {
-      teamId: 't2',
-      teamCode: 'DAL-T02',
-      teamName: 'QuantumCoders',
-      version: 1,
-      status: 'LATE',
-      receiptTime: '10:18:45 UTC',
-      delayMinutes: 3,
-    },
-    {
-      teamId: 't3',
-      teamCode: 'DAL-T03',
-      teamName: 'LogicGates',
-      version: 1,
-      status: 'ACCEPTED',
-      receiptTime: '10:11:05 UTC',
-      delayMinutes: 0,
-    },
-    {
-      teamId: 't4',
-      teamCode: 'DAL-T04',
-      teamName: 'DataWizards',
-      version: null,
-      status: 'RESERVED',
-      receiptTime: null,
-      delayMinutes: 0,
-    },
-    {
-      teamId: 't5',
-      teamCode: 'DAL-T05',
-      teamName: 'NeuralNetters',
-      version: null,
-      status: 'PENDING',
-      receiptTime: null,
-      delayMinutes: 0,
-    },
-  ]);
+  const handleExtendDeadline = () => {
+    setExtraMinutes((prev) => prev + 10);
+    setNotification('Deadline extended by 10 minutes. Broadcast dispatched to all teams in Room 204.');
+  };
 
-  const acceptedCount = teams.filter((t) => t.status === 'ACCEPTED').length;
-  const lateCount = teams.filter((t) => t.status === 'LATE').length;
-  const pendingCount = teams.filter((t) => t.status === 'PENDING' || t.status === 'RESERVED').length;
+  const handleToggleLock = () => {
+    setRoomLocked(!roomLocked);
+    setNotification(
+      roomLocked
+        ? 'Room 204 reopened for submission adjustments.'
+        : 'Room 204 locked. Further uploads restricted by server database trigger.'
+    );
+  };
+
+  const handleToggleCheckIn = (teamId: string) => {
+    setTeams(
+      teams.map((t) =>
+        t.teamId === teamId
+          ? { ...t, checkIn: t.checkIn === 'Checked in' ? 'Pending' : 'Checked in' }
+          : t
+      )
+    );
+  };
+
+  const navItems: NavItem[] = [
+    { label: 'Overview', icon: LayoutDashboard, active: activeTab === 'overview', onClick: () => setActiveTab('overview') },
+    { label: 'Teams', icon: Users, active: activeTab === 'teams', onClick: () => setActiveTab('teams') },
+    { label: 'Submissions', icon: Upload, active: activeTab === 'submissions', onClick: () => setActiveTab('submissions') },
+    { label: 'Schedule', icon: Calendar, active: activeTab === 'schedule', onClick: () => setActiveTab('schedule') },
+    { label: 'Audit', icon: ScrollText, active: activeTab === 'audit', onClick: () => setActiveTab('audit') },
+  ];
 
   return (
-    <div style={{ maxWidth: '1000px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      {/* Header Banner */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#1e293b', padding: '20px 24px', borderRadius: '12px', border: '1px solid #334155' }}>
-        <div>
-          <span style={{ fontSize: '12px', background: '#6366f1', color: '#fff', padding: '2px 8px', borderRadius: '4px', fontWeight: 'bold' }}>
-            COORDINATOR CONSOLE
-          </span>
-          <h2 style={{ margin: '8px 0 4px 0', fontSize: '22px' }}>{roomName}</h2>
-          <p style={{ margin: 0, fontSize: '14px', color: '#94a3b8' }}>
-            Assigned Coordinators ({coordinators.length}/2 maximum allowed): {coordinators.join(', ')}
-          </p>
+    <AppShell
+      role="Coordinator"
+      user={user?.username || 'Ananya R.'}
+      nav={navItems}
+      title={
+        activeTab === 'overview'
+          ? 'Coordinator Console'
+          : activeTab === 'teams'
+          ? 'Room Teams & Check-in'
+          : activeTab === 'submissions'
+          ? 'Live Deliverables Tracker'
+          : activeTab === 'schedule'
+          ? 'Room 204 Schedule'
+          : 'Room Audit Trail'
+      }
+      subtitle={
+        activeTab === 'overview'
+          ? 'Room 204 · Finance · Round 2'
+          : activeTab === 'teams'
+          ? 'Manage team attendance and desk verification'
+          : activeTab === 'submissions'
+          ? 'Real-time receipts, version promotions, and late flags'
+          : activeTab === 'schedule'
+          ? 'Milestones, briefing checkpoints, and judging phases'
+          : 'Immutable operational event trail for Room 204'
+      }
+      actions={
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={handleExtendDeadline}>
+            <Clock className="h-4 w-4" />
+            <span>Extend 10m {extraMinutes > 0 ? `(+${extraMinutes}m)` : ''}</span>
+          </Button>
+          <Button
+            variant={roomLocked ? 'outline' : 'danger'}
+            onClick={handleToggleLock}
+          >
+            <Lock className="h-4 w-4" />
+            <span>{roomLocked ? 'Unlock Submissions' : 'Lock Submissions'}</span>
+          </Button>
         </div>
-        <div style={{ textAlign: 'right' }}>
-          <div style={{ fontSize: '11px', background: '#064e3b', color: '#a7f3d0', padding: '4px 10px', borderRadius: '6px', fontWeight: '600' }}>
-            🔒 trg_coordinator_limit Active
+      }
+    >
+      {notification && (
+        <div className="mb-6 flex items-center justify-between rounded-xl border border-primary/30 bg-primary/10 p-4 text-sm text-primary">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4" />
+            <span>{notification}</span>
           </div>
-          <div style={{ fontSize: '12px', color: '#64748b', marginTop: '6px' }}>Serialized PostgreSQL Row-Lock</div>
+          <button
+            type="button"
+            onClick={() => setNotification(null)}
+            className="text-xs font-semibold uppercase opacity-70 hover:opacity-100"
+          >
+            Dismiss
+          </button>
         </div>
-      </div>
+      )}
 
-      {/* Metric Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
-        <div style={{ background: '#1e293b', padding: '16px 20px', borderRadius: '8px', border: '1px solid #334155' }}>
-          <div style={{ fontSize: '12px', color: '#94a3b8' }}>TOTAL ROSTER TEAMS</div>
-          <div style={{ fontSize: '26px', fontWeight: 'bold', color: '#f8fafc', marginTop: '4px' }}>{teams.length}</div>
-        </div>
-        <div style={{ background: '#1e293b', padding: '16px 20px', borderRadius: '8px', border: '1px solid #334155' }}>
-          <div style={{ fontSize: '12px', color: '#94a3b8' }}>ON-TIME ACCEPTED</div>
-          <div style={{ fontSize: '26px', fontWeight: 'bold', color: '#34d399', marginTop: '4px' }}>{acceptedCount}</div>
-        </div>
-        <div style={{ background: '#1e293b', padding: '16px 20px', borderRadius: '8px', border: '1px solid #334155' }}>
-          <div style={{ fontSize: '12px', color: '#94a3b8' }}>LATE SUBMISSIONS</div>
-          <div style={{ fontSize: '26px', fontWeight: 'bold', color: '#fbbf24', marginTop: '4px' }}>{lateCount}</div>
-        </div>
-        <div style={{ background: '#1e293b', padding: '16px 20px', borderRadius: '8px', border: '1px solid #334155' }}>
-          <div style={{ fontSize: '12px', color: '#94a3b8' }}>PENDING / RESERVED</div>
-          <div style={{ fontSize: '26px', fontWeight: 'bold', color: '#f87171', marginTop: '4px' }}>{pendingCount}</div>
-        </div>
-      </div>
+      {/* --- TAB 1: OVERVIEW --- */}
+      {activeTab === 'overview' && (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard
+              label="Teams checked in"
+              value={`${teams.filter((t) => t.checkIn === 'Checked in').length} / ${teams.length}`}
+              hint="Attendance tracking"
+              icon={Users}
+            />
+            <StatCard
+              label="Submissions received"
+              value={`${teams.filter((t) => t.status === 'On time' || t.status === 'Late').length} / ${teams.length}`}
+              hint="80% submitted"
+              icon={Upload}
+            />
+            <StatCard
+              label="Time remaining"
+              value={extraMinutes > 0 ? `01:${42 + extraMinutes}:18` : '01:42:18'}
+              hint="Deadline: 11:00 AM"
+              icon={Clock}
+            />
+            <StatCard
+              label="Room status"
+              value={roomLocked ? 'Locked' : 'Live'}
+              hint="Max 2 Coordinators active"
+              icon={DoorOpen}
+            />
+          </div>
 
-      {/* Live Room Roster Table */}
-      <div style={{ background: '#1e293b', padding: '24px', borderRadius: '12px', border: '1px solid #334155' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-          <h3 style={{ margin: 0, fontSize: '18px' }}>Live Room Submission Monitor</h3>
-          <span style={{ fontSize: '12px', color: '#94a3b8' }}>Auto-refreshed via PostgreSQL notification bus</span>
-        </div>
+          <div className="mt-6 grid gap-6 xl:grid-cols-3">
+            <Section title="Teams & Submissions" className="xl:col-span-2">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="text-left text-xs uppercase tracking-wider text-muted-foreground border-b border-border">
+                    <tr>
+                      <th className="pb-3 font-medium">Team Code</th>
+                      <th className="pb-3 font-medium">Team Name</th>
+                      <th className="pb-3 font-medium">Deliverable</th>
+                      <th className="pb-3 font-medium">Receipt Time</th>
+                      <th className="pb-3 font-medium">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {teams.map((team) => (
+                      <tr key={team.teamId} className="hover:bg-accent/40 transition-colors">
+                        <td className="py-3.5 font-semibold text-foreground font-mono">
+                          {team.teamCode}
+                        </td>
+                        <td className="py-3.5 text-muted-foreground">{team.teamName}</td>
+                        <td className="py-3.5 text-xs text-foreground font-mono">
+                          {team.fileName}
+                        </td>
+                        <td className="py-3.5 text-xs text-muted-foreground">
+                          {team.receiptTime}
+                        </td>
+                        <td className="py-3.5">
+                          <Badge
+                            tone={
+                              team.status === 'On time'
+                                ? 'success'
+                                : team.status === 'Late'
+                                ? 'danger'
+                                : 'warn'
+                            }
+                          >
+                            {team.status}
+                          </Badge>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Section>
 
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
-          <thead>
-            <tr style={{ borderBottom: '1px solid #334155', color: '#94a3b8' }}>
-              <th style={{ padding: '10px 8px' }}>Code</th>
-              <th style={{ padding: '10px 8px' }}>Team Name</th>
-              <th style={{ padding: '10px 8px' }}>Current Version</th>
-              <th style={{ padding: '10px 8px' }}>Storage Receipt (UTC)</th>
-              <th style={{ padding: '10px 8px' }}>Timeliness Status</th>
-              <th style={{ padding: '10px 8px' }}>Penalty / Delay</th>
-            </tr>
-          </thead>
-          <tbody>
-            {teams.map((t) => (
-              <tr key={t.teamId} style={{ borderBottom: '1px solid #1e293b' }}>
-                <td style={{ padding: '12px 8px', fontWeight: 'bold', color: '#38bdf8' }}>{t.teamCode}</td>
-                <td style={{ padding: '12px 8px', color: '#e2e8f0' }}>{t.teamName}</td>
-                <td style={{ padding: '12px 8px' }}>
-                  {t.version ? <span style={{ fontWeight: '600' }}>v{t.version}</span> : <span style={{ color: '#64748b' }}>None</span>}
-                </td>
-                <td style={{ padding: '12px 8px', color: '#cbd5e1' }}>{t.receiptTime || '—'}</td>
-                <td style={{ padding: '12px 8px' }}>
-                  <span
-                    style={{
-                      padding: '2px 8px',
-                      borderRadius: '4px',
-                      fontSize: '11px',
-                      fontWeight: 'bold',
-                      background:
-                        t.status === 'ACCEPTED'
-                          ? '#064e3b'
-                          : t.status === 'LATE'
-                          ? '#78350f'
-                          : t.status === 'RESERVED'
-                          ? '#1e3a8a'
-                          : '#334155',
-                      color:
-                        t.status === 'ACCEPTED'
-                          ? '#a7f3d0'
-                          : t.status === 'LATE'
-                          ? '#fde68a'
-                          : t.status === 'RESERVED'
-                          ? '#93c5fd'
-                          : '#94a3b8',
-                    }}
-                  >
-                    {t.status}
-                  </span>
-                </td>
-                <td style={{ padding: '12px 8px', color: t.delayMinutes > 0 ? '#fbbf24' : '#64748b' }}>
-                  {t.delayMinutes > 0 ? `+${t.delayMinutes} min late flag` : 'No delay'}
-                </td>
-              </tr>
+            <div className="space-y-6">
+              <Section title="Upcoming Schedule">
+                <ol className="relative border-l border-border pl-4 space-y-4 text-sm">
+                  {SCHEDULE.slice(0, 3).map((item, idx) => (
+                    <li key={idx} className="relative">
+                      <span
+                        className={`absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full ${
+                          item.status === 'current'
+                            ? 'bg-amber-500 ring-4 ring-amber-500/20'
+                            : item.status === 'done'
+                            ? 'bg-emerald-500'
+                            : 'bg-muted'
+                        }`}
+                      />
+                      <div className="font-semibold text-foreground text-xs">{item.time}</div>
+                      <div className="text-xs text-muted-foreground">{item.event}</div>
+                    </li>
+                  ))}
+                </ol>
+              </Section>
+
+              <Section title="Activity flags">
+                <ul className="space-y-3 text-sm">
+                  <li className="flex gap-3 p-2.5 rounded-lg bg-background/50 border border-border/40">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 text-coral shrink-0" />
+                    <div>
+                      <div className="font-semibold text-foreground text-xs font-mono">COM-088</div>
+                      <div className="text-xs text-muted-foreground">7 tab switches · 4m 12s focus loss</div>
+                    </div>
+                  </li>
+                  <li className="flex gap-3 p-2.5 rounded-lg bg-background/50 border border-border/40">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 text-coral shrink-0" />
+                    <div>
+                      <div className="font-semibold text-foreground text-xs font-mono">COM-012</div>
+                      <div className="text-xs text-muted-foreground">Window lost focus 3× during upload</div>
+                    </div>
+                  </li>
+                </ul>
+              </Section>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* --- TAB 2: TEAMS ROSTER --- */}
+      {activeTab === 'teams' && (
+        <Section title="Room 204 Teams Roster & Check-In">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs uppercase tracking-wider text-muted-foreground border-b border-border">
+                <tr>
+                  <th className="pb-3 font-medium">Team Code</th>
+                  <th className="pb-3 font-medium">Team Name</th>
+                  <th className="pb-3 font-medium">Desk Location</th>
+                  <th className="pb-3 font-medium">Check-In Status</th>
+                  <th className="pb-3 font-medium text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {teams.map((team, idx) => (
+                  <tr key={team.teamId} className="hover:bg-accent/40 transition-colors">
+                    <td className="py-3.5 font-semibold text-foreground font-mono">{team.teamCode}</td>
+                    <td className="py-3.5 text-muted-foreground">{team.teamName}</td>
+                    <td className="py-3.5 text-xs text-muted-foreground font-mono">Desk #{idx + 1}</td>
+                    <td className="py-3.5">
+                      <Badge tone={team.checkIn === 'Checked in' ? 'success' : 'warn'}>
+                        {team.checkIn}
+                      </Badge>
+                    </td>
+                    <td className="py-3.5 text-right">
+                      <Button
+                        variant={team.checkIn === 'Checked in' ? 'outline' : 'primary'}
+                        className="h-8 text-xs px-3"
+                        onClick={() => handleToggleCheckIn(team.teamId)}
+                      >
+                        {team.checkIn === 'Checked in' ? 'Mark Absent' : 'Check In'}
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Section>
+      )}
+
+      {/* --- TAB 3: SUBMISSIONS --- */}
+      {activeTab === 'submissions' && (
+        <Section title="Deliverable Receipts & Audit">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs uppercase tracking-wider text-muted-foreground border-b border-border">
+                <tr>
+                  <th className="pb-3 font-medium">Team Code</th>
+                  <th className="pb-3 font-medium">File Name</th>
+                  <th className="pb-3 font-medium">Version</th>
+                  <th className="pb-3 font-medium">Receipt Time</th>
+                  <th className="pb-3 font-medium">Status</th>
+                  <th className="pb-3 font-medium text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {teams.map((team) => (
+                  <tr key={team.teamId} className="hover:bg-accent/40 transition-colors">
+                    <td className="py-3.5 font-semibold text-foreground font-mono">{team.teamCode}</td>
+                    <td className="py-3.5 font-medium text-foreground text-xs">{team.fileName}</td>
+                    <td className="py-3.5 text-xs font-mono text-primary font-bold">
+                      {team.version ? `v${team.version}` : '—'}
+                    </td>
+                    <td className="py-3.5 text-xs text-muted-foreground">{team.receiptTime}</td>
+                    <td className="py-3.5">
+                      <Badge
+                        tone={
+                          team.status === 'On time'
+                            ? 'success'
+                            : team.status === 'Late'
+                            ? 'danger'
+                            : 'warn'
+                        }
+                      >
+                        {team.status}
+                      </Badge>
+                    </td>
+                    <td className="py-3.5 text-right">
+                      <Button
+                        variant="ghost"
+                        className="h-8 text-xs px-2"
+                        disabled={!team.version}
+                        onClick={() => window.open('/api/cases/download', '_blank')}
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>Inspect File</span>
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Section>
+      )}
+
+      {/* --- TAB 4: SCHEDULE --- */}
+      {activeTab === 'schedule' && (
+        <Section title="Full Event Timeline & Room Milestones">
+          <div className="space-y-4">
+            {SCHEDULE.map((s, idx) => (
+              <div key={idx} className="flex items-start gap-4 p-4 rounded-xl border border-border bg-card/60">
+                <div className="rounded-lg bg-secondary p-3 text-secondary-foreground shrink-0 font-mono text-xs font-bold">
+                  {s.time}
+                </div>
+                <div className="flex-1">
+                  <div className="flex items-center gap-2 mb-1">
+                    <h4 className="font-semibold text-foreground text-sm">{s.event}</h4>
+                    <Badge tone={s.status === 'done' ? 'success' : s.status === 'current' ? 'warn' : 'muted'}>
+                      {s.status}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{s.detail}</p>
+                </div>
+              </div>
             ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+          </div>
+        </Section>
+      )}
+
+      {/* --- TAB 5: AUDIT TRAIL --- */}
+      {activeTab === 'audit' && (
+        <Section title="Room 204 Activity Log & State Transitions">
+          <ul className="space-y-3 text-sm">
+            {AUDIT_LOGS.map((item, idx) => (
+              <li
+                key={idx}
+                className="flex items-center justify-between p-3 rounded-lg bg-background/50 border border-border/40"
+              >
+                <div>
+                  <div className="font-medium text-foreground text-xs">{item.action}</div>
+                  <div className="text-[11px] text-muted-foreground font-mono mt-0.5">{item.actor}</div>
+                </div>
+                <span className="text-xs text-muted-foreground font-mono">{item.time}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+    </AppShell>
   );
 }

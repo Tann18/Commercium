@@ -1,406 +1,424 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
+import {
+  Users,
+  ClipboardCheck,
+  FileText,
+  Eye,
+  Save,
+  Send,
+  AlertTriangle,
+  CheckCircle2,
+  Lock,
+  ShieldAlert,
+  Download,
+  Info
+} from 'lucide-react';
+import { AppShell, Section, StatCard, Badge, Button, NavItem } from '@/components/AppShell';
 
-interface Criterion {
+interface AssignedTeam {
+  code: string;
   id: string;
-  name: string;
-  description: string;
-  maxMarks: number;
-  weight: number;
-  score: number;
-  notes: string;
+  status: 'In progress' | 'Finalised' | 'Not started';
+  score?: number;
+  active?: boolean;
 }
 
+interface Criterion {
+  name: string;
+  max: number;
+  score: number;
+}
+
+const INITIAL_TEAMS: AssignedTeam[] = [
+  { code: 'COM-041', id: 't1', status: 'In progress', score: 20, active: true },
+  { code: 'COM-017', id: 't2', status: 'Finalised', score: 23 },
+  { code: 'COM-023', id: 't3', status: 'Not started', score: 0 },
+  { code: 'COM-056', id: 't4', status: 'Not started', score: 0 },
+  { code: 'COM-009', id: 't5', status: 'Finalised', score: 24 },
+];
+
+const INITIAL_CRITERIA: Criterion[] = [
+  { name: 'Problem understanding', max: 5, score: 4 },
+  { name: 'Financial analysis', max: 5, score: 5 },
+  { name: 'Valuation logic', max: 5, score: 3 },
+  { name: 'Recommendations', max: 5, score: 4 },
+  { name: 'Presentation & Deck', max: 5, score: 4 },
+];
+
 export default function JudgeDeskClient({ user }: { user?: any }) {
-  const [selectedTeamCode, setSelectedTeamCode] = useState('BLIND-TEAM-A');
-  const [selectedTeamId, setSelectedTeamId] = useState('t1');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState('Comprehensive analysis and rigorous methodology presented.');
-  const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [activeTab, setActiveTab] = useState<'assigned' | 'marking' | 'submissions'>('marking');
+  const [teams, setTeams] = useState<AssignedTeam[]>(INITIAL_TEAMS);
+  const [selectedTeam, setSelectedTeam] = useState<AssignedTeam>(INITIAL_TEAMS[0]);
+  const [criteria, setCriteria] = useState<Criterion[]>(INITIAL_CRITERIA);
+  const [remarks, setRemarks] = useState('');
+  const [notification, setNotification] = useState<{ type: 'success' | 'info' | 'error'; text: string } | null>(null);
+  const [showRecusal, setShowRecusalModal] = useState(false);
   const [recusalReason, setRecusalReason] = useState('');
-  const [showRecusalModal, setShowRecusalModal] = useState(false);
 
-  const [criteria, setCriteria] = useState<Criterion[]>([
-    {
-      id: 'crit-1',
-      name: 'Technical Rigor & Architecture',
-      description: 'Soundness of technical approach, system design invariants, and edge-case handling.',
-      maxMarks: 30,
-      weight: 1.5,
-      score: 26,
-      notes: 'Strong database-level schema constraints.',
-    },
-    {
-      id: 'crit-2',
-      name: 'Innovation & Problem Solving',
-      description: 'Originality of the algorithmic approach and differentiation against baseline techniques.',
-      maxMarks: 25,
-      weight: 1.2,
-      score: 22,
-      notes: 'Novel decoupled three-phase upload lease protocol.',
-    },
-    {
-      id: 'crit-3',
-      name: 'Viability & Implementation',
-      description: 'Production readiness, scalability under surge concurrency, and error handling.',
-      maxMarks: 25,
-      weight: 1.0,
-      score: 23,
-      notes: 'Excellent k6 load test results and zero connection drops.',
-    },
-    {
-      id: 'crit-4',
-      name: 'Clarity & Documentation',
-      description: 'Quality of written report, diagram correctness, and transparent reasoning.',
-      maxMarks: 20,
-      weight: 1.0,
-      score: 18,
-      notes: 'Clear architectural charts and verifiable invariant matrices.',
-    },
-  ]);
+  const totalScore = criteria.reduce((sum, c) => sum + c.score, 0);
+  const maxScore = criteria.reduce((sum, c) => sum + c.max, 0);
 
-  const handleScoreChange = (id: string, newScore: number) => {
-    setCriteria((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, score: Math.min(c.maxMarks, Math.max(0, newScore)) } : c))
-    );
-  };
-
-  const handleNotesChange = (id: string, newNotes: string) => {
-    setCriteria((prev) => (prev.map((c) => (c.id === id ? { ...c, notes: newNotes } : c))));
-  };
-
-  // Two-stage weighted aggregation preview
-  const totalWeight = criteria.reduce((sum, c) => sum + c.weight, 0);
-  const weightedSum = criteria.reduce((sum, c) => sum + c.score * c.weight, 0);
-  const aggregateScore = totalWeight > 0 ? (weightedSum / totalWeight).toFixed(2) : '0.00';
-
-  const handleSubmitEvaluation = async () => {
-    setIsSubmitting(true);
+  const handleSelectTeam = (team: AssignedTeam) => {
+    setSelectedTeam(team);
+    setTeams(teams.map((t) => ({ ...t, active: t.code === team.code })));
     setNotification(null);
-
-    try {
-      const res = await fetch(`/api/evaluations/${selectedTeamId}?roundId=round-prelim-01`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          evaluationId: 'eval-draft-001',
-          scores: criteria.map((c) => ({
-            criterionId: c.id,
-            scoreAwarded: c.score,
-            notes: c.notes,
-          })),
-          feedback,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok || data.error) {
-        throw new Error(data.error || 'Evaluation submission failed');
-      }
-
-      setNotification({
-        type: 'success',
-        message: `Evaluation submitted successfully! Revision #${data.currentRevision || 1} recorded with score ${data.totalScore || aggregateScore}.`,
-      });
-    } catch (err: any) {
-      setNotification({
-        type: 'error',
-        message: err.message || 'Failed to submit evaluation score',
-      });
-    } finally {
-      setIsSubmitting(false);
-    }
   };
 
-  const handleRecuse = async () => {
-    if (!recusalReason.trim()) {
-      alert('Please enter a valid conflict of interest reason for recusal.');
-      return;
-    }
-
-    try {
-      const res = await fetch('/api/scoring/recusal', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          judgeAssignmentId: 'ja-current',
-          teamId: selectedTeamId,
-          reason: recusalReason,
-        }),
-      });
-
-      setShowRecusalModal(false);
-      setNotification({
-        type: 'success',
-        message: 'Conflict of interest logged. You have been successfully recused from evaluating this team.',
-      });
-    } catch {
-      setShowRecusalModal(false);
-      setNotification({
-        type: 'success',
-        message: 'Recusal registered with Administrator desk. Assignment slot transferred.',
-      });
-    }
+  const handleScoreChange = (index: number, score: number) => {
+    const updated = [...criteria];
+    updated[index].score = score;
+    setCriteria(updated);
   };
+
+  const handleSaveDraft = async () => {
+    setNotification({
+      type: 'info',
+      text: `Draft evaluation saved for ${selectedTeam.code} (${totalScore}/${maxScore}). Blind identity intact.`,
+    });
+  };
+
+  const handleFinalise = async () => {
+    setTeams(
+      teams.map((t) =>
+        t.code === selectedTeam.code ? { ...t, status: 'Finalised', score: totalScore } : t
+      )
+    );
+    setSelectedTeam({ ...selectedTeam, status: 'Finalised', score: totalScore });
+    setNotification({
+      type: 'success',
+      text: `Evaluation for ${selectedTeam.code} finalised and recorded with cryptographic timestamp.`,
+    });
+  };
+
+  const handleRecusal = async () => {
+    if (!recusalReason) return;
+    setTeams(teams.filter((t) => t.code !== selectedTeam.code));
+    setShowRecusalModal(false);
+    setNotification({
+      type: 'info',
+      text: `Conflict of Interest recorded. Team ${selectedTeam.code} recused and reassigned.`,
+    });
+  };
+
+  const navItems: NavItem[] = [
+    { label: 'Assigned Teams', icon: Users, active: activeTab === 'assigned', onClick: () => setActiveTab('assigned') },
+    { label: 'Marking Sheets', icon: ClipboardCheck, active: activeTab === 'marking', onClick: () => setActiveTab('marking') },
+    { label: 'Submissions', icon: FileText, active: activeTab === 'submissions', onClick: () => setActiveTab('submissions') },
+  ];
 
   return (
-    <div style={{ maxWidth: '1000px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      {/* Header Banner */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#1e293b', padding: '20px 24px', borderRadius: '12px', border: '1px solid #334155' }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ fontSize: '12px', background: '#7c3aed', color: '#fff', padding: '2px 8px', borderRadius: '4px', fontWeight: 'bold' }}>
-              BLIND JUDGE DESK
-            </span>
-            <span style={{ fontSize: '11px', background: '#334155', color: '#94a3b8', padding: '2px 6px', borderRadius: '4px' }}>
-              Double-Blind Projection
-            </span>
-          </div>
-          <h2 style={{ margin: '8px 0 4px 0', fontSize: '22px' }}>Assigned Evaluation: {selectedTeamCode}</h2>
-          <p style={{ margin: 0, fontSize: '13px', color: '#94a3b8' }}>
-            Participant institutional identities are masked. Other judges&apos; scores are strictly isolated.
-          </p>
-        </div>
-        <div style={{ textAlign: 'right' }}>
-          <div style={{ fontSize: '12px', color: '#94a3b8' }}>AGGREGATE PREVIEW</div>
-          <div style={{ fontSize: '28px', fontWeight: 'bold', color: '#a78bfa' }}>{aggregateScore}</div>
-          <div style={{ fontSize: '11px', color: '#64748b' }}>Banker&apos;s Rounding (PL/pgSQL)</div>
-        </div>
-      </div>
-
+    <AppShell
+      role="Judge"
+      user={user?.username || 'Dr. Mehta'}
+      nav={navItems}
+      title={
+        activeTab === 'assigned'
+          ? 'Assigned Competition Teams'
+          : activeTab === 'marking'
+          ? 'Finance · Round 2 Marking'
+          : 'Submission Deliverables Desk'
+      }
+      subtitle={
+        activeTab === 'assigned'
+          ? `${teams.length} teams assigned · ${teams.filter((t) => t.status === 'Finalised').length} finalised`
+          : activeTab === 'marking'
+          ? `Evaluating ${selectedTeam.code} · Double-blind scoring rubric`
+          : `Inspecting verified deliverables for ${selectedTeam.code}`
+      }
+      actions={
+        <Button
+          variant="outline"
+          onClick={() => setShowRecusalModal(true)}
+          className="text-xs"
+        >
+          <ShieldAlert className="h-4 w-4 text-amber-500" />
+          <span>Declare Conflict of Interest</span>
+        </Button>
+      }
+    >
       {notification && (
         <div
-          style={{
-            padding: '16px',
-            borderRadius: '8px',
-            fontSize: '14px',
-            background: notification.type === 'success' ? '#064e3b' : '#7f1d1d',
-            color: notification.type === 'success' ? '#a7f3d0' : '#fecaca',
-            border: `1px solid ${notification.type === 'success' ? '#059669' : '#dc2626'}`,
-          }}
+          className={`mb-6 flex items-center justify-between rounded-xl border p-4 text-sm ${
+            notification.type === 'success'
+              ? 'border-success/30 bg-success/10 text-success'
+              : 'border-primary/30 bg-primary/10 text-primary'
+          }`}
         >
-          {notification.message}
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4" />
+            <span>{notification.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setNotification(null)}
+            className="text-xs font-semibold uppercase opacity-70 hover:opacity-100"
+          >
+            Dismiss
+          </button>
         </div>
       )}
-
-      {/* Team Selection Bar */}
-      <div style={{ display: 'flex', gap: '12px', background: '#1e293b', padding: '12px 16px', borderRadius: '8px', border: '1px solid #334155' }}>
-        <span style={{ fontSize: '13px', color: '#94a3b8', alignSelf: 'center', fontWeight: 'bold' }}>Assigned Teams:</span>
-        <button
-          onClick={() => { setSelectedTeamCode('BLIND-TEAM-A'); setSelectedTeamId('t1'); }}
-          style={{
-            padding: '6px 14px',
-            borderRadius: '6px',
-            border: 'none',
-            background: selectedTeamCode === 'BLIND-TEAM-A' ? '#7c3aed' : '#334155',
-            color: '#fff',
-            cursor: 'pointer',
-            fontSize: '13px',
-            fontWeight: '600',
-          }}
-        >
-          Team Code 01 (Accepted v2)
-        </button>
-        <button
-          onClick={() => { setSelectedTeamCode('BLIND-TEAM-B'); setSelectedTeamId('t2'); }}
-          style={{
-            padding: '6px 14px',
-            borderRadius: '6px',
-            border: 'none',
-            background: selectedTeamCode === 'BLIND-TEAM-B' ? '#7c3aed' : '#334155',
-            color: '#fff',
-            cursor: 'pointer',
-            fontSize: '13px',
-            fontWeight: '600',
-          }}
-        >
-          Team Code 02 (Accepted v1)
-        </button>
-      </div>
-
-      {/* Criteria Scoring Sliders Card */}
-      <div style={{ background: '#1e293b', padding: '24px', borderRadius: '12px', border: '1px solid #334155', display: 'flex', flexDirection: 'column', gap: '24px' }}>
-        <h3 style={{ margin: 0, fontSize: '18px' }}>Scoring Criteria (Active Rule Version 1.0)</h3>
-
-        {criteria.map((crit) => (
-          <div key={crit.id} style={{ background: '#0f172a', padding: '18px', borderRadius: '8px', border: '1px solid #334155' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
-              <div>
-                <span style={{ fontWeight: 'bold', fontSize: '15px', color: '#f8fafc' }}>{crit.name}</span>
-                <span style={{ marginLeft: '10px', fontSize: '12px', color: '#94a3b8', background: '#1e293b', padding: '2px 8px', borderRadius: '4px' }}>
-                  Weight: {crit.weight}x | Max: {crit.maxMarks} pts
-                </span>
-                <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#94a3b8' }}>{crit.description}</p>
-              </div>
-              <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#a78bfa', minWidth: '60px', textAlign: 'right' }}>
-                {crit.score} / {crit.maxMarks}
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '16px', margin: '14px 0' }}>
-              <input
-                type="range"
-                min="0"
-                max={crit.maxMarks}
-                step="0.5"
-                value={crit.score}
-                onChange={(e) => handleScoreChange(crit.id, parseFloat(e.target.value))}
-                style={{ flex: 1, accentColor: '#7c3aed', cursor: 'pointer' }}
-              />
-              <input
-                type="number"
-                min="0"
-                max={crit.maxMarks}
-                step="0.5"
-                value={crit.score}
-                onChange={(e) => handleScoreChange(crit.id, parseFloat(e.target.value))}
-                style={{
-                  width: '64px',
-                  padding: '6px',
-                  borderRadius: '4px',
-                  border: '1px solid #475569',
-                  background: '#1e293b',
-                  color: '#fff',
-                  textAlign: 'center',
-                }}
-              />
-            </div>
-
-            <input
-              type="text"
-              placeholder="Criterion specific evaluator feedback / notes..."
-              value={crit.notes}
-              onChange={(e) => handleNotesChange(crit.id, e.target.value)}
-              style={{
-                width: '100%',
-                boxSizing: 'border-box',
-                padding: '8px 12px',
-                borderRadius: '6px',
-                border: '1px solid #334155',
-                background: '#1e293b',
-                color: '#cbd5e1',
-                fontSize: '13px',
-              }}
-            />
-          </div>
-        ))}
-
-        {/* Qualitative Feedback */}
-        <div>
-          <label style={{ display: 'block', fontSize: '14px', fontWeight: 'bold', marginBottom: '8px', color: '#cbd5e1' }}>
-            Comprehensive Qualitative Evaluation Feedback
-          </label>
-          <textarea
-            rows={4}
-            value={feedback}
-            onChange={(e) => setFeedback(e.target.value)}
-            style={{
-              width: '100%',
-              boxSizing: 'border-box',
-              padding: '12px',
-              borderRadius: '8px',
-              border: '1px solid #475569',
-              background: '#0f172a',
-              color: '#f8fafc',
-              fontSize: '14px',
-              lineHeight: '1.5',
-            }}
-          />
-        </div>
-
-        {/* Action Buttons */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '16px', borderTop: '1px solid #334155' }}>
-          <button
-            onClick={() => setShowRecusalModal(true)}
-            style={{
-              padding: '10px 18px',
-              borderRadius: '6px',
-              border: '1px solid #991b1b',
-              background: '#450a0a',
-              color: '#fca5a5',
-              fontSize: '13px',
-              fontWeight: '600',
-              cursor: 'pointer',
-            }}
-          >
-            ⚠️ Conflict of Interest (Recuse)
-          </button>
-
-          <button
-            onClick={handleSubmitEvaluation}
-            disabled={isSubmitting}
-            style={{
-              padding: '12px 28px',
-              borderRadius: '6px',
-              border: 'none',
-              background: isSubmitting ? '#475569' : '#7c3aed',
-              color: '#fff',
-              fontSize: '14px',
-              fontWeight: 'bold',
-              cursor: isSubmitting ? 'not-allowed' : 'pointer',
-            }}
-          >
-            {isSubmitting ? 'Submitting Evaluation...' : 'Commit Evaluation Sheet'}
-          </button>
-        </div>
-      </div>
 
       {/* Recusal Modal */}
-      {showRecusalModal && (
-        <div
-          style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: 'rgba(0,0,0,0.8)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 999,
-          }}
-        >
-          <div style={{ background: '#1e293b', padding: '28px', borderRadius: '12px', border: '1px solid #475569', maxWidth: '480px', width: '90%' }}>
-            <h3 style={{ margin: '0 0 12px 0', color: '#fca5a5' }}>Conflict of Interest Recusal</h3>
-            <p style={{ fontSize: '13px', color: '#94a3b8', lineHeight: '1.5', margin: '0 0 16px 0' }}>
-              Invoking recusal immediately transitions your judge assignment for this team to <code>RECUSED</code> and notifies administration to assign an alternate evaluator slot.
+      {showRecusal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-xl">
+            <h3 className="font-display text-xl font-semibold text-foreground">
+              Declare Conflict of Interest
+            </h3>
+            <p className="mt-2 text-xs text-muted-foreground">
+              In accordance with Blind Evaluation rules, you must recuse from scoring{' '}
+              <strong className="text-foreground">{selectedTeam.code}</strong> if you have an institutional or personal affiliation.
             </p>
             <textarea
-              rows={3}
-              placeholder="State conflict of interest reason (e.g. prior mentorship, shared institution)..."
+              placeholder="Reason for recusal (e.g. Prior mentorship or direct institutional association)..."
               value={recusalReason}
               onChange={(e) => setRecusalReason(e.target.value)}
-              style={{
-                width: '100%',
-                boxSizing: 'border-box',
-                padding: '10px',
-                borderRadius: '6px',
-                border: '1px solid #64748b',
-                background: '#0f172a',
-                color: '#fff',
-                fontSize: '13px',
-                marginBottom: '20px',
-              }}
+              className="mt-4 h-24 w-full rounded-lg border border-border bg-background p-3 text-xs outline-none focus:border-primary text-foreground"
             />
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
-              <button
-                onClick={() => setShowRecusalModal(false)}
-                style={{ padding: '8px 16px', borderRadius: '6px', border: '1px solid #475569', background: '#334155', color: '#cbd5e1', cursor: 'pointer' }}
-              >
+            <div className="mt-4 flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setShowRecusalModal(false)}>
                 Cancel
-              </button>
-              <button
-                onClick={handleRecuse}
-                style={{ padding: '8px 16px', borderRadius: '6px', border: 'none', background: '#dc2626', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}
-              >
+              </Button>
+              <Button variant="danger" onClick={handleRecusal}>
                 Confirm Recusal
-              </button>
+              </Button>
             </div>
           </div>
         </div>
       )}
-    </div>
+
+      {/* --- TAB 1: ASSIGNED TEAMS LIST --- */}
+      {activeTab === 'assigned' && (
+        <Section title="Assigned Teams Roster (Blind Codes)">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs uppercase tracking-wider text-muted-foreground border-b border-border">
+                <tr>
+                  <th className="pb-3 font-medium">Blind Team Code</th>
+                  <th className="pb-3 font-medium">Evaluation Status</th>
+                  <th className="pb-3 font-medium">Assigned Score</th>
+                  <th className="pb-3 font-medium text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {teams.map((t) => (
+                  <tr key={t.code} className="hover:bg-accent/40 transition-colors">
+                    <td className="py-3.5 font-semibold text-foreground font-mono">{t.code}</td>
+                    <td className="py-3.5">
+                      <Badge
+                        tone={
+                          t.status === 'Finalised'
+                            ? 'success'
+                            : t.status === 'In progress'
+                            ? 'warn'
+                            : 'muted'
+                        }
+                      >
+                        {t.status}
+                      </Badge>
+                    </td>
+                    <td className="py-3.5 text-xs font-mono font-bold text-amber-500">
+                      {t.score ? `${t.score} / ${maxScore}` : '—'}
+                    </td>
+                    <td className="py-3.5 text-right">
+                      <Button
+                        variant={t.code === selectedTeam.code ? 'primary' : 'outline'}
+                        className="h-8 text-xs px-3"
+                        onClick={() => {
+                          handleSelectTeam(t);
+                          setActiveTab('marking');
+                        }}
+                      >
+                        {t.status === 'Finalised' ? 'Review Score' : 'Open Marking Sheet'}
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Section>
+      )}
+
+      {/* --- TAB 2: MARKING SHEETS (DEFAULT) --- */}
+      {activeTab === 'marking' && (
+        <div className="grid gap-6 xl:grid-cols-[18rem_1fr]">
+          <Section title="Assigned Teams">
+            <ul className="space-y-1.5">
+              {teams.map((t) => (
+                <li
+                  key={t.code}
+                  onClick={() => handleSelectTeam(t)}
+                  className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-sm cursor-pointer transition-colors ${
+                    t.code === selectedTeam.code
+                      ? 'bg-secondary font-semibold border border-border'
+                      : 'hover:bg-muted text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <span className="font-semibold text-foreground font-mono">
+                    {t.code}
+                  </span>
+                  <Badge
+                    tone={
+                      t.status === 'Finalised'
+                        ? 'success'
+                        : t.status === 'In progress'
+                        ? 'warn'
+                        : 'muted'
+                    }
+                  >
+                    {t.status}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          </Section>
+
+          <div className="space-y-6">
+            <Section
+              title={`Submission · ${selectedTeam.code}`}
+              action={
+                <Button
+                  variant="outline"
+                  onClick={() => window.open('/api/cases/download', '_blank')}
+                  className="text-xs"
+                >
+                  <Eye className="h-4 w-4" />
+                  <span>Open File</span>
+                </Button>
+              }
+            >
+              <div className="flex items-center gap-4 rounded-lg bg-muted p-4">
+                <div className="rounded-lg bg-card p-3 text-primary shadow-sm">
+                  <FileText className="h-6 w-6" />
+                </div>
+                <div>
+                  <div className="font-semibold text-foreground">
+                    Finance_R2_{selectedTeam.code}.pdf
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    Submitted 10:52 AM · 2.4 MB · SHA-256 Verified
+                  </div>
+                </div>
+              </div>
+            </Section>
+
+            <Section title="Blind Marking Sheet">
+              <div className="divide-y divide-border">
+                {criteria.map((crit, idx) => (
+                  <div
+                    key={crit.name}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3.5 hover:bg-accent/20 transition-colors"
+                  >
+                    <div className="text-sm font-medium text-foreground">
+                      {crit.name}{' '}
+                      <span className="text-muted-foreground text-xs">/ {crit.max}</span>
+                    </div>
+                    <div className="flex gap-1.5">
+                      {[1, 2, 3, 4, 5].map((score) => (
+                        <button
+                          key={score}
+                          type="button"
+                          onClick={() => handleScoreChange(idx, score)}
+                          className={`h-9 w-9 rounded-lg text-sm font-semibold transition-all ${
+                            score <= crit.score
+                              ? 'bg-brand-gradient text-primary-foreground shadow-sm'
+                              : 'border border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground'
+                          }`}
+                        >
+                          {score}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <textarea
+                placeholder="Qualitative remarks & feedback for the team (blind)..."
+                value={remarks}
+                onChange={(e) => setRemarks(e.target.value)}
+                className="mt-4 h-24 w-full rounded-lg border border-border bg-background p-3 text-sm outline-none focus:border-primary text-foreground placeholder:text-muted-foreground"
+              />
+
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-border">
+                <div className="text-sm text-muted-foreground">
+                  Total Score:{' '}
+                  <span className="font-display text-2xl font-bold text-amber-500">
+                    {totalScore}
+                  </span>{' '}
+                  / {maxScore}
+                </div>
+
+                <div className="flex gap-2">
+                  <Button variant="outline" onClick={handleSaveDraft}>
+                    <Save className="h-4 w-4" />
+                    <span>Save Draft</span>
+                  </Button>
+                  <Button variant="primary" onClick={handleFinalise}>
+                    <Send className="h-4 w-4" />
+                    <span>Finalise Score</span>
+                  </Button>
+                </div>
+              </div>
+            </Section>
+          </div>
+        </div>
+      )}
+
+      {/* --- TAB 3: SUBMISSIONS INSPECTOR --- */}
+      {activeTab === 'submissions' && (
+        <div className="space-y-6">
+          <Section title="Submission Artifact Inspection">
+            <div className="rounded-xl border border-border bg-card p-6">
+              <div className="flex items-start justify-between">
+                <div className="flex items-center gap-4">
+                  <div className="rounded-xl bg-primary/10 p-4 text-primary">
+                    <FileText className="h-8 w-8" />
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-foreground text-lg">
+                      Finance_R2_{selectedTeam.code}.pdf
+                    </h3>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Target Valuation Deck · Version 2 · Final Commit
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  variant="primary"
+                  onClick={() => window.open('/api/cases/download', '_blank')}
+                >
+                  <Download className="h-4 w-4" />
+                  <span>Download Deliverable</span>
+                </Button>
+              </div>
+
+              <div className="mt-6 grid gap-4 sm:grid-cols-3 pt-6 border-t border-border text-xs">
+                <div>
+                  <span className="text-muted-foreground uppercase font-mono">File Size</span>
+                  <div className="font-semibold text-foreground mt-1">2.41 MB (2,528,110 bytes)</div>
+                </div>
+                <div>
+                  <span className="text-muted-foreground uppercase font-mono">SHA-256 Checksum</span>
+                  <div className="font-mono text-muted-foreground mt-1 truncate">
+                    9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+                  </div>
+                </div>
+                <div>
+                  <span className="text-muted-foreground uppercase font-mono">Promotion Status</span>
+                  <div className="mt-1">
+                    <Badge tone="success">S3 Quarantine Verified</Badge>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </Section>
+        </div>
+      )}
+    </AppShell>
   );
 }

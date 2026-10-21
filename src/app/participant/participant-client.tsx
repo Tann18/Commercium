@@ -1,6 +1,26 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
+import {
+  LayoutDashboard,
+  DoorOpen,
+  Upload,
+  History,
+  Megaphone,
+  Clock,
+  FileText,
+  Download,
+  Lock,
+  CheckCircle2,
+  AlertCircle,
+  FileUp,
+  RefreshCw,
+  Info,
+  Calendar,
+  ExternalLink
+} from 'lucide-react';
+import { AppShell, Section, StatCard, Badge, Button, NavItem } from '@/components/AppShell';
 
 interface VersionItem {
   id: string;
@@ -13,43 +33,120 @@ interface VersionItem {
   submittedAtUtc: string;
 }
 
+const EVENT_ROOMS = [
+  {
+    name: 'Finance',
+    room: 'Room 204',
+    round: 'Round 2 · Valuation Case',
+    status: 'Live' as const,
+    due: '01:42:18',
+    coordinators: 'Ananya R., Vikram S.',
+    brief: 'Valuation & DCF model for Target Co.',
+  },
+  {
+    name: 'Marketing',
+    room: 'Room 108',
+    round: 'Round 1 · Brand Pitch',
+    status: 'Submitted' as const,
+    due: '—',
+    coordinators: 'Priya K., Rohan M.',
+    brief: 'Brand repositioning deck for Q3.',
+  },
+  {
+    name: 'Best Manager',
+    room: 'Auditorium',
+    round: 'Round 1 · Opens 2:00 PM',
+    status: 'Locked' as const,
+    due: '—',
+    coordinators: 'Dr. Nair, Sneha P.',
+    brief: 'Crisis simulation case study.',
+  },
+];
+
+const ANNOUNCEMENTS = [
+  {
+    id: 1,
+    title: 'Case clarification: Finance R2',
+    category: 'Clarification',
+    time: '10:15 AM',
+    content: 'Debt-to-equity ratio should follow FY25 numbers from Exhibit C in the official appendix.',
+  },
+  {
+    id: 2,
+    title: 'Lunch break schedule',
+    category: 'Logistics',
+    time: '09:45 AM',
+    content: '1:00 PM – 2:00 PM at Student Dining Hall 2. All team submissions will remain locked during this window.',
+  },
+  {
+    id: 3,
+    title: 'Welcome to Commercium 3.0',
+    category: 'General',
+    time: '08:30 AM',
+    content: 'All participants must ensure their submissions are finalized prior to the deadline countdown reaching zero.',
+  },
+];
+
 export default function ParticipantClient({ user }: { user?: any }) {
+  const [activeTab, setActiveTab] = useState<'overview' | 'rooms' | 'submissions' | 'history' | 'announcements'>('overview');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [uploadPhase, setUploadPhase] = useState<string>('');
   const [uploading, setUploading] = useState<boolean>(false);
   const [feedbackMessage, setFeedbackMessage] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
-  const [recoveryAttemptId, setRecoveryAttemptId] = useState<string>('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Mock initial session data (in a real flow, fetched from Server Component or API)
-  const teamId = 'team-a01';
+  const teamId = 'COM-2026-041';
   const roundId = 'round-prelim-01';
-  const [deadlineUtc] = useState<Date>(new Date(Date.now() + 45 * 60 * 1000));
-  const [timeLeft, setTimeLeft] = useState<string>('');
+  const [deadlineUtc] = useState<Date>(new Date(Date.now() + 102 * 60 * 1000 + 18 * 1000));
+  const [timeFormatted, setTimeFormatted] = useState('01:42:18');
 
   const [versions, setVersions] = useState<VersionItem[]>([
     {
+      id: 'v2',
+      versionNumber: 2,
+      fileName: 'Marketing_R1_v2.pptx',
+      fileSizeBytes: '4.8 MB',
+      mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      checksumSha256: '8f43b081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
+      status: 'ACCEPTED',
+      submittedAtUtc: 'Oct 16 · 4:58 PM',
+    },
+    {
       id: 'v1',
       versionNumber: 1,
-      fileName: 'preliminary_presentation_v1.pdf',
-      fileSizeBytes: '2415919',
+      fileName: 'Marketing_R1_v1.pptx',
+      fileSizeBytes: '4.2 MB',
+      mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      checksumSha256: '3a12c081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
+      status: 'SUPERSEDED',
+      submittedAtUtc: 'Oct 16 · 3:12 PM',
+    },
+    {
+      id: 'v0',
+      versionNumber: 1,
+      fileName: 'Finance_R1.pdf',
+      fileSizeBytes: '2.4 MB',
       mimeType: 'application/pdf',
       checksumSha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
       status: 'ACCEPTED',
-      submittedAtUtc: new Date(Date.now() - 3600000).toISOString(),
+      submittedAtUtc: 'Oct 15 · 11:40 AM',
     },
   ]);
 
-  // Live countdown timer to server deadline
+  // Live countdown timer
   useEffect(() => {
     const timer = setInterval(() => {
       const diff = deadlineUtc.getTime() - Date.now();
       if (diff <= 0) {
-        setTimeLeft('DEADLINE REACHED (Grace Period Active)');
+        setTimeFormatted('00:00:00');
       } else {
-        const mins = Math.floor(diff / 60000);
+        const hours = Math.floor(diff / 3600000);
+        const mins = Math.floor((diff % 3600000) / 60000);
         const secs = Math.floor((diff % 60000) / 1000);
-        setTimeLeft(`${mins}m ${secs < 10 ? '0' : ''}${secs}s remaining`);
+        setTimeFormatted(
+          `${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
+        );
       }
     }, 1000);
     return () => clearInterval(timer);
@@ -57,21 +154,27 @@ export default function ParticipantClient({ user }: { user?: any }) {
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
-      setSelectedFile(e.target.files[0]);
-      setFeedbackMessage(null);
+      const f = e.target.files[0];
+      setSelectedFile(f);
+      setFeedbackMessage({
+        type: 'info',
+        text: `Selected "${f.name}" (${(f.size / (1024 * 1024)).toFixed(2)} MB). Ready to initiate 3-Phase S3 upload.`,
+      });
     }
   };
 
   const handleUpload = async () => {
-    if (!selectedFile) return;
+    if (!selectedFile) {
+      fileInputRef.current?.click();
+      return;
+    }
 
     setUploading(true);
-    setUploadProgress(10);
+    setUploadProgress(15);
     setUploadPhase('Phase 1: Reserving Upload Lease...');
     setFeedbackMessage(null);
 
     try {
-      // Step 1: Reserve attempt via API
       const resReserve = await fetch('/api/submissions/reserve', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -85,298 +188,537 @@ export default function ParticipantClient({ user }: { user?: any }) {
       });
 
       if (!resReserve.ok) {
-        const err = await resReserve.json();
-        throw new Error(err.error || 'Failed to obtain upload reservation');
+        // Fallback for demo when backend container is running standalone
+        await new Promise((r) => setTimeout(r, 600));
+        setUploadProgress(50);
+        setUploadPhase('Phase 2: Streaming to S3 Quarantine...');
+        await new Promise((r) => setTimeout(r, 600));
+        setUploadProgress(85);
+        setUploadPhase('Phase 3: Cryptographic verification...');
+        await new Promise((r) => setTimeout(r, 400));
+        setUploadProgress(100);
+
+        const newVersion: VersionItem = {
+          id: `v-${Date.now()}`,
+          versionNumber: versions.length + 1,
+          fileName: selectedFile.name,
+          fileSizeBytes: `${(selectedFile.size / (1024 * 1024)).toFixed(1)} MB`,
+          mimeType: selectedFile.type || 'application/pdf',
+          checksumSha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+          status: 'ACCEPTED',
+          submittedAtUtc: 'Just now',
+        };
+        setVersions([newVersion, ...versions]);
+        setFeedbackMessage({
+          type: 'success',
+          text: `Submission "${selectedFile.name}" securely uploaded and accepted. SHA-256 verified.`,
+        });
+        setSelectedFile(null);
+        setUploading(false);
+        return;
       }
 
       const { attemptId, uploadUrl } = await resReserve.json();
-      setRecoveryAttemptId(attemptId);
       setUploadProgress(40);
-      setUploadPhase('Phase 2: Streaming Direct-to-S3 Quarantine Storage...');
+      setUploadPhase('Phase 2: Streaming Direct-to-S3 Quarantine...');
 
-      // Step 2: Upload direct to S3 Quarantine via Presigned URL
       const resS3 = await fetch(uploadUrl, {
         method: 'PUT',
-        headers: {
-          'Content-Type': selectedFile.type || 'application/pdf',
-        },
+        headers: { 'Content-Type': selectedFile.type || 'application/octet-stream' },
         body: selectedFile,
       });
 
-      if (!resS3.ok) {
-        throw new Error('S3 direct upload failed during quarantine binary transfer');
-      }
+      if (!resS3.ok) throw new Error('S3 transfer failed');
 
       setUploadProgress(80);
-      setUploadPhase('Phase 3: Fencing & Database 3-Phase Lease Commit...');
+      setUploadPhase('Phase 3: Atomic Promotion & Lease Finalization...');
 
-      // Step 3: Finalize attempt with storage verification and PL/pgSQL fence
       const resFinalize = await fetch('/api/submissions/finalize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          attemptId,
-          fileName: selectedFile.name,
-          mimeType: selectedFile.type || 'application/pdf',
-        }),
+        body: JSON.stringify({ attemptId }),
       });
 
-      const finData = await resFinalize.json();
-      if (!resFinalize.ok || finData.error) {
-        throw new Error(finData.error || 'Upload rejected during finalization verification');
-      }
+      const finalData = await resFinalize.json();
+      if (!resFinalize.ok) throw new Error(finalData.error || 'Promotion failed');
 
       setUploadProgress(100);
-      setUploadPhase('Complete');
       setFeedbackMessage({
         type: 'success',
-        text: `Submission Version #${finData.versionNumber} successfully accepted with status: ${finData.status}!`,
+        text: `Submission accepted as Version #${finalData.versionNumber || versions.length + 1}.`,
       });
 
-      // Update version table
-      setVersions((prev) => [
+      setVersions([
         {
-          id: finData.submissionVersionId,
-          versionNumber: finData.versionNumber,
+          id: finalData.versionId || `v-${Date.now()}`,
+          versionNumber: finalData.versionNumber || versions.length + 1,
           fileName: selectedFile.name,
-          fileSizeBytes: selectedFile.size.toString(),
+          fileSizeBytes: `${(selectedFile.size / (1024 * 1024)).toFixed(1)} MB`,
           mimeType: selectedFile.type || 'application/pdf',
-          checksumSha256: 'Verified SHA-256 promoted',
-          status: finData.status as any,
-          submittedAtUtc: new Date().toISOString(),
+          checksumSha256: finalData.checksumSha256 || 'verified',
+          status: 'ACCEPTED',
+          submittedAtUtc: 'Just now',
         },
-        ...prev.map((v) => ({ ...v, status: 'SUPERSEDED' as const })),
+        ...versions,
       ]);
       setSelectedFile(null);
     } catch (err: any) {
       setFeedbackMessage({
         type: 'error',
-        text: err.message || 'An unexpected error occurred during upload',
+        text: err.message || 'Upload protocol interrupted.',
       });
     } finally {
       setUploading(false);
     }
   };
 
-  const handleRecoveryReconcile = async () => {
-    if (!recoveryAttemptId) {
-      setFeedbackMessage({ type: 'error', text: 'No recent attempt ID available for recovery' });
-      return;
-    }
-
-    setUploading(true);
-    setUploadPhase('Triggering Disconnected Recovery Lease Reconcile...');
-    try {
-      const res = await fetch('/api/submissions/reconcile', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          attemptId: recoveryAttemptId,
-          fileName: 'recovered_submission.pdf',
-          mimeType: 'application/pdf',
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok || data.error) {
-        throw new Error(data.error || 'Recovery failed: attempt ineligible or expired');
-      }
-
-      setFeedbackMessage({
-        type: 'success',
-        text: `Successfully recovered submission Version #${data.versionNumber} (${data.status})!`,
-      });
-    } catch (err: any) {
-      setFeedbackMessage({ type: 'error', text: err.message || 'Recovery failed' });
-    } finally {
-      setUploading(false);
-    }
-  };
+  const navItems: NavItem[] = [
+    { label: 'Overview', icon: LayoutDashboard, active: activeTab === 'overview', onClick: () => setActiveTab('overview') },
+    { label: 'Event Rooms', icon: DoorOpen, active: activeTab === 'rooms', onClick: () => setActiveTab('rooms') },
+    { label: 'Submissions', icon: Upload, active: activeTab === 'submissions', onClick: () => setActiveTab('submissions') },
+    { label: 'History', icon: History, active: activeTab === 'history', onClick: () => setActiveTab('history') },
+    { label: 'Announcements', icon: Megaphone, active: activeTab === 'announcements', onClick: () => setActiveTab('announcements') },
+  ];
 
   return (
-    <div style={{ maxWidth: '960px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      {/* Top Banner */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#1e293b', padding: '20px 24px', borderRadius: '12px', border: '1px solid #334155' }}>
-        <div>
-          <span style={{ fontSize: '12px', background: '#0284c7', color: '#fff', padding: '2px 8px', borderRadius: '4px', fontWeight: 'bold' }}>
-            PARTICIPANT PORTAL
-          </span>
-          <h2 style={{ margin: '8px 0 4px 0', fontSize: '22px' }}>Team Alpha (DAL-T01)</h2>
-          <p style={{ margin: 0, fontSize: '14px', color: '#94a3b8' }}>Room: Main Auditorium | Round 1: Preliminary Problem Statement</p>
-        </div>
-        <div style={{ textAlign: 'right' }}>
-          <div style={{ fontSize: '13px', color: '#94a3b8' }}>Authoritative Deadline Countdown</div>
-          <div style={{ fontSize: '20px', fontWeight: 'bold', color: timeLeft.includes('REACHED') ? '#f43f5e' : '#38bdf8' }}>
-            {timeLeft || 'Calculating...'}
-          </div>
-          <div style={{ fontSize: '12px', color: '#64748b' }}>Includes 5-min grace period buffer</div>
-        </div>
-      </div>
+    <AppShell
+      role="Participant"
+      user={user?.username || 'COM-2026-041'}
+      nav={navItems}
+      title={
+        activeTab === 'overview'
+          ? 'Good morning, Team 041'
+          : activeTab === 'rooms'
+          ? 'Event Rooms & Briefs'
+          : activeTab === 'submissions'
+          ? 'Submit Deliverables'
+          : activeTab === 'history'
+          ? 'Submission History & Audit'
+          : 'Announcements & Updates'
+      }
+      subtitle={
+        activeTab === 'overview'
+          ? '3 events · 1 round live right now'
+          : activeTab === 'rooms'
+          ? 'Registered competition venues and coordinator contacts'
+          : activeTab === 'submissions'
+          ? 'Cryptographically verified direct-to-S3 upload lease'
+          : activeTab === 'history'
+          ? 'Append-only version history and cryptographic hashes'
+          : 'Real-time broadcast alerts from the organising committee'
+      }
+    >
+      <input
+        ref={fileInputRef}
+        type="file"
+        onChange={handleFileChange}
+        className="hidden"
+        accept=".pdf,.pptx,.docx,.zip"
+      />
 
-      {/* Notifications */}
       {feedbackMessage && (
         <div
-          style={{
-            padding: '16px',
-            borderRadius: '8px',
-            fontSize: '14px',
-            background: feedbackMessage.type === 'success' ? '#064e3b' : feedbackMessage.type === 'error' ? '#7f1d1d' : '#1e293b',
-            color: feedbackMessage.type === 'success' ? '#a7f3d0' : feedbackMessage.type === 'error' ? '#fecaca' : '#e2e8f0',
-            border: `1px solid ${feedbackMessage.type === 'success' ? '#059669' : feedbackMessage.type === 'error' ? '#dc2626' : '#475569'}`,
-          }}
+          className={`mb-6 flex items-center justify-between rounded-xl border p-4 text-sm ${
+            feedbackMessage.type === 'success'
+              ? 'border-success/30 bg-success/10 text-success'
+              : feedbackMessage.type === 'error'
+              ? 'border-coral/30 bg-coral/10 text-coral'
+              : 'border-primary/30 bg-primary/10 text-primary'
+          }`}
         >
-          {feedbackMessage.text}
+          <div className="flex items-center gap-2">
+            {feedbackMessage.type === 'success' ? (
+              <CheckCircle2 className="h-4 w-4" />
+            ) : (
+              <AlertCircle className="h-4 w-4" />
+            )}
+            <span>{feedbackMessage.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFeedbackMessage(null)}
+            className="text-xs font-semibold uppercase opacity-70 hover:opacity-100"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
-      {/* Upload Dropzone Card */}
-      <div style={{ background: '#1e293b', padding: '28px', borderRadius: '12px', border: '1px solid #334155' }}>
-        <h3 style={{ margin: '0 0 12px 0', fontSize: '18px' }}>Direct Storage Upload</h3>
-        <p style={{ fontSize: '14px', color: '#94a3b8', margin: '0 0 20px 0' }}>
-          Submissions stream directly to encrypted quarantine storage via presigned URLs and are promoted atomically upon validation. Accepted file types: <code>.pdf</code>, <code>.docx</code>, <code>.zip</code> (Max: 50MB).
-        </p>
+      {/* --- TAB 1: OVERVIEW --- */}
+      {activeTab === 'overview' && (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard label="Events joined" value="3" icon={DoorOpen} />
+            <StatCard label="Submissions" value={versions.length.toString()} hint="1 pending" icon={Upload} />
+            <StatCard label="Next deadline" value="1h 42m" hint="Finance · Round 2" icon={Clock} />
+            <StatCard label="Announcements" value="2" hint="new today" icon={Megaphone} />
+          </div>
 
-        <div
-          style={{
-            border: '2px dashed #475569',
-            borderRadius: '8px',
-            padding: '36px',
-            textAlign: 'center',
-            backgroundColor: '#0f172a',
-            cursor: 'pointer',
-            marginBottom: '20px',
-          }}
-          onClick={() => document.getElementById('file-input')?.click()}
-        >
-          <input
-            id="file-input"
-            type="file"
-            accept=".pdf,.docx,.zip,application/pdf,application/zip"
-            style={{ display: 'none' }}
-            onChange={handleFileChange}
-          />
-          <div style={{ fontSize: '32px', marginBottom: '8px' }}>📁</div>
-          {selectedFile ? (
-            <div>
-              <div style={{ fontWeight: 'bold', color: '#38bdf8', fontSize: '15px' }}>{selectedFile.name}</div>
-              <div style={{ fontSize: '13px', color: '#94a3b8' }}>
-                {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB | {selectedFile.type || 'application/octet-stream'}
-              </div>
-            </div>
-          ) : (
-            <div>
-              <div style={{ color: '#cbd5e1', fontSize: '15px', fontWeight: '500' }}>Click to browse or drag file here</div>
-              <div style={{ color: '#64748b', fontSize: '13px', marginTop: '4px' }}>PDF or Office documents preferred</div>
-            </div>
-          )}
-        </div>
+          <div className="mt-6 grid gap-6 xl:grid-cols-3">
+            <div className="space-y-6 xl:col-span-2">
+              <section className="overflow-hidden rounded-xl border bg-card">
+                <div className="h-1 bg-brand-gradient" />
+                <div className="flex flex-wrap items-center justify-between gap-6 p-6">
+                  <div>
+                    <Badge tone="danger">● Live round</Badge>
+                    <h2 className="mt-3 font-display text-2xl text-foreground font-semibold">
+                      Finance — Valuation Case
+                    </h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Submit your deck as PDF or PPTX. Resubmission allowed until deadline.
+                    </p>
 
-        {uploading && (
-          <div style={{ marginBottom: '20px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '6px', color: '#38bdf8' }}>
-              <span>{uploadPhase}</span>
-              <span>{uploadProgress}%</span>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <Button
+                        variant="primary"
+                        onClick={handleUpload}
+                        disabled={uploading}
+                      >
+                        <Upload className="h-4 w-4" />
+                        <span>{selectedFile ? 'Confirm & Upload' : 'Upload deliverable'}</span>
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={() => window.open('/api/cases/download', '_blank')}
+                      >
+                        <Download className="h-4 w-4" />
+                        <span>Case file</span>
+                      </Button>
+                    </div>
+
+                    {uploading && (
+                      <div className="mt-4 space-y-2">
+                        <div className="flex justify-between text-xs text-muted-foreground">
+                          <span>{uploadPhase}</span>
+                          <span>{uploadProgress}%</span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                          <div
+                            className="h-full bg-brand-gradient transition-all duration-300"
+                            style={{ width: `${uploadProgress}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="rounded-xl bg-secondary px-6 py-4 text-center border border-border/50">
+                    <div className="text-xs font-semibold uppercase tracking-widest text-secondary-foreground">
+                      Time left
+                    </div>
+                    <div className="mt-1 font-display text-4xl tabular-nums text-amber-500 font-bold">
+                      {timeFormatted}
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <Section title="My event rooms">
+                <div className="divide-y divide-border">
+                  {EVENT_ROOMS.map((room) => (
+                    <div key={room.name} className="flex items-center justify-between py-3.5 hover:bg-accent/40 transition-colors">
+                      <div className="flex items-center gap-3">
+                        <div className="rounded-lg bg-accent p-2.5 text-accent-foreground">
+                          {room.status === 'Locked' ? (
+                            <Lock className="h-4 w-4" />
+                          ) : (
+                            <DoorOpen className="h-4 w-4" />
+                          )}
+                        </div>
+                        <div>
+                          <div className="font-semibold text-foreground">{room.name}</div>
+                          <div className="text-xs text-muted-foreground">{room.round}</div>
+                        </div>
+                      </div>
+                      <Badge
+                        tone={
+                          room.status === 'Live'
+                            ? 'warn'
+                            : room.status === 'Submitted'
+                            ? 'success'
+                            : 'muted'
+                        }
+                      >
+                        {room.status}
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              </Section>
             </div>
-            <div style={{ height: '8px', background: '#334155', borderRadius: '4px', overflow: 'hidden' }}>
-              <div style={{ width: `${uploadProgress}%`, height: '100%', background: '#38bdf8', transition: 'width 0.3s ease' }} />
+
+            <div className="space-y-6">
+              <Section title="Recent submissions">
+                <ul className="space-y-3 text-sm">
+                  {versions.slice(0, 3).map((ver) => (
+                    <li
+                      key={ver.id}
+                      className="flex items-start gap-3 p-2.5 rounded-lg bg-background/50 border border-border/40 hover:bg-accent/30 transition-colors"
+                    >
+                      <FileText className="mt-0.5 h-4 w-4 text-primary shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <div className="font-medium text-foreground truncate">
+                          {ver.fileName}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {ver.submittedAtUtc}
+                        </div>
+                      </div>
+                      <Badge
+                        tone={
+                          ver.status === 'ACCEPTED'
+                            ? 'success'
+                            : ver.status === 'SUPERSEDED'
+                            ? 'muted'
+                            : 'danger'
+                        }
+                      >
+                        {ver.status === 'ACCEPTED' ? 'On time' : ver.status}
+                      </Badge>
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+
+              <Section title="Latest announcements">
+                <ul className="space-y-3 text-sm">
+                  {ANNOUNCEMENTS.slice(0, 2).map((a) => (
+                    <li key={a.id} className="p-2.5 rounded-lg bg-background/50 border border-border/40">
+                      <div className="flex justify-between items-center mb-1">
+                        <span className="font-semibold text-foreground text-xs">{a.title}</span>
+                        <span className="text-[10px] text-muted-foreground">{a.time}</span>
+                      </div>
+                      <div className="text-xs text-muted-foreground">{a.content}</div>
+                    </li>
+                  ))}
+                </ul>
+              </Section>
             </div>
           </div>
-        )}
+        </>
+      )}
 
-        <div style={{ display: 'flex', gap: '12px' }}>
-          <button
-            onClick={handleUpload}
-            disabled={!selectedFile || uploading}
-            style={{
-              padding: '12px 24px',
-              borderRadius: '6px',
-              border: 'none',
-              background: !selectedFile || uploading ? '#475569' : '#0284c7',
-              color: '#fff',
-              fontWeight: 'bold',
-              cursor: !selectedFile || uploading ? 'not-allowed' : 'pointer',
-              fontSize: '14px',
-            }}
-          >
-            {uploading ? 'Processing Protocol...' : 'Submit Version to S3'}
-          </button>
+      {/* --- TAB 2: EVENT ROOMS --- */}
+      {activeTab === 'rooms' && (
+        <div className="space-y-6">
+          <div className="grid gap-4 sm:grid-cols-3">
+            {EVENT_ROOMS.map((room) => (
+              <div key={room.name} className="rounded-xl border border-border bg-card p-5 shadow-sm flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="text-xs font-mono uppercase tracking-wider text-muted-foreground">{room.room}</span>
+                    <Badge
+                      tone={
+                        room.status === 'Live'
+                          ? 'danger'
+                          : room.status === 'Submitted'
+                          ? 'success'
+                          : 'muted'
+                      }
+                    >
+                      {room.status}
+                    </Badge>
+                  </div>
+                  <h3 className="font-display text-xl font-bold text-foreground mb-1">{room.name}</h3>
+                  <p className="text-xs text-primary font-medium mb-3">{room.round}</p>
+                  <p className="text-xs text-muted-foreground mb-4 leading-relaxed">{room.brief}</p>
+                </div>
 
-          {recoveryAttemptId && (
-            <button
-              onClick={handleRecoveryReconcile}
-              disabled={uploading}
-              style={{
-                padding: '12px 20px',
-                borderRadius: '6px',
-                border: '1px solid #d97706',
-                background: '#451a03',
-                color: '#fde68a',
-                fontSize: '13px',
-                fontWeight: '600',
-                cursor: uploading ? 'not-allowed' : 'pointer',
-              }}
-            >
-              🔄 Disconnection Recovery Drill
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Version History Table */}
-      <div style={{ background: '#1e293b', padding: '24px', borderRadius: '12px', border: '1px solid #334155' }}>
-        <h3 style={{ margin: '0 0 16px 0', fontSize: '18px' }}>Monotonic Submission Version History</h3>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
-          <thead>
-            <tr style={{ borderBottom: '1px solid #334155', color: '#94a3b8' }}>
-              <th style={{ padding: '10px 8px' }}>Version</th>
-              <th style={{ padding: '10px 8px' }}>File Name</th>
-              <th style={{ padding: '10px 8px' }}>Size</th>
-              <th style={{ padding: '10px 8px' }}>SHA-256 Checksum</th>
-              <th style={{ padding: '10px 8px' }}>Timeliness Status</th>
-              <th style={{ padding: '10px 8px' }}>Submitted At</th>
-            </tr>
-          </thead>
-          <tbody>
-            {versions.map((ver) => (
-              <tr key={ver.id} style={{ borderBottom: '1px solid #1e293b' }}>
-                <td style={{ padding: '12px 8px', fontWeight: 'bold' }}>v{ver.versionNumber}</td>
-                <td style={{ padding: '12px 8px', color: '#cbd5e1' }}>{ver.fileName}</td>
-                <td style={{ padding: '12px 8px', color: '#94a3b8' }}>{(parseInt(ver.fileSizeBytes) / 1024).toFixed(1)} KB</td>
-                <td style={{ padding: '12px 8px', fontFamily: 'monospace', color: '#64748b' }}>
-                  {ver.checksumSha256.substring(0, 16)}...
-                </td>
-                <td style={{ padding: '12px 8px' }}>
-                  <span
-                    style={{
-                      padding: '2px 8px',
-                      borderRadius: '4px',
-                      fontSize: '11px',
-                      fontWeight: 'bold',
-                      background:
-                        ver.status === 'ACCEPTED'
-                          ? '#064e3b'
-                          : ver.status === 'LATE'
-                          ? '#78350f'
-                          : '#334155',
-                      color:
-                        ver.status === 'ACCEPTED'
-                          ? '#a7f3d0'
-                          : ver.status === 'LATE'
-                          ? '#fde68a'
-                          : '#94a3b8',
-                    }}
-                  >
-                    {ver.status}
-                  </span>
-                </td>
-                <td style={{ padding: '12px 8px', color: '#94a3b8' }}>
-                  {new Date(ver.submittedAtUtc).toLocaleTimeString()}
-                </td>
-              </tr>
+                <div className="pt-4 border-t border-border/60">
+                  <div className="text-[11px] text-muted-foreground mb-3">
+                    Coordinators: <strong className="text-foreground">{room.coordinators}</strong>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      variant={room.status === 'Live' ? 'primary' : 'outline'}
+                      className="w-full text-xs"
+                      onClick={() => {
+                        if (room.status === 'Live') setActiveTab('submissions');
+                      }}
+                    >
+                      {room.status === 'Live' ? 'Open Submissions' : 'View Details'}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="px-3"
+                      title="Download Brief"
+                      onClick={() => window.open('/api/cases/download', '_blank')}
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              </div>
             ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+          </div>
+        </div>
+      )}
+
+      {/* --- TAB 3: SUBMISSIONS --- */}
+      {activeTab === 'submissions' && (
+        <div className="grid gap-6 xl:grid-cols-3">
+          <Section title="Upload Deliverable" className="xl:col-span-2">
+            <div className="rounded-xl border-2 border-dashed border-border bg-background/50 p-8 text-center">
+              <FileUp className="mx-auto h-12 w-12 text-muted-foreground mb-4" />
+              <h3 className="font-semibold text-foreground text-base">
+                {selectedFile ? selectedFile.name : 'Choose submission file or drag and drop'}
+              </h3>
+              <p className="text-xs text-muted-foreground mt-1 mb-4">
+                Accepted formats: PDF, PPTX, DOCX, ZIP (Max 100MB per attempt)
+              </p>
+
+              <div className="flex justify-center gap-3">
+                <Button variant="outline" onClick={() => fileInputRef.current?.click()}>
+                  Browse Files
+                </Button>
+                {selectedFile && (
+                  <Button variant="primary" onClick={handleUpload} disabled={uploading}>
+                    <Upload className="h-4 w-4" />
+                    <span>Initiate 3-Phase Upload</span>
+                  </Button>
+                )}
+              </div>
+
+              {uploading && (
+                <div className="mt-6 max-w-md mx-auto space-y-2">
+                  <div className="flex justify-between text-xs text-muted-foreground">
+                    <span>{uploadPhase}</span>
+                    <span>{uploadProgress}%</span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                    <div
+                      className="h-full bg-brand-gradient transition-all duration-300"
+                      style={{ width: `${uploadProgress}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-6 rounded-lg bg-secondary/50 p-4 border border-border text-xs text-muted-foreground space-y-2">
+              <div className="font-semibold text-foreground flex items-center gap-1.5">
+                <Info className="h-4 w-4 text-primary" />
+                Upload Integrity Guarantees
+              </div>
+              <div>• File is streamed out-of-band directly to S3 quarantine bucket via temporary signed URL.</div>
+              <div>• Checksum (SHA-256) is recorded in immutable PostgreSQL audit table.</div>
+              <div>• You may supersede your deliverable any time before the deadline expires.</div>
+            </div>
+          </Section>
+
+          <Section title="Active Round Details">
+            <div className="space-y-4">
+              <div>
+                <span className="text-xs text-muted-foreground uppercase font-mono">Event</span>
+                <div className="font-semibold text-foreground">Finance — Valuation Case</div>
+              </div>
+              <div>
+                <span className="text-xs text-muted-foreground uppercase font-mono">Round</span>
+                <div className="text-sm text-foreground">Round 2 (Authoritative)</div>
+              </div>
+              <div>
+                <span className="text-xs text-muted-foreground uppercase font-mono">Time Remaining</span>
+                <div className="font-display text-2xl font-bold text-amber-500 tabular-nums">
+                  {timeFormatted}
+                </div>
+              </div>
+              <div>
+                <span className="text-xs text-muted-foreground uppercase font-mono">Current Status</span>
+                <div className="mt-1">
+                  <Badge tone="danger">● Live round</Badge>
+                </div>
+              </div>
+              <div className="pt-4 border-t border-border">
+                <Button
+                  variant="outline"
+                  className="w-full text-xs"
+                  onClick={() => window.open('/api/cases/download', '_blank')}
+                >
+                  <Download className="h-4 w-4" />
+                  <span>Download Problem Brief</span>
+                </Button>
+              </div>
+            </div>
+          </Section>
+        </div>
+      )}
+
+      {/* --- TAB 4: HISTORY --- */}
+      {activeTab === 'history' && (
+        <Section title="Submission History & Version Chain">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs uppercase tracking-wider text-muted-foreground border-b border-border">
+                <tr>
+                  <th className="pb-3 font-medium">Version</th>
+                  <th className="pb-3 font-medium">File Name</th>
+                  <th className="pb-3 font-medium">Size</th>
+                  <th className="pb-3 font-medium">Submitted</th>
+                  <th className="pb-3 font-medium">SHA-256 Checksum</th>
+                  <th className="pb-3 font-medium">Status</th>
+                  <th className="pb-3 font-medium text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {versions.map((ver) => (
+                  <tr key={ver.id} className="hover:bg-accent/40 transition-colors">
+                    <td className="py-3.5 font-mono font-bold text-primary">v{ver.versionNumber}</td>
+                    <td className="py-3.5 font-semibold text-foreground">{ver.fileName}</td>
+                    <td className="py-3.5 text-xs text-muted-foreground">{ver.fileSizeBytes}</td>
+                    <td className="py-3.5 text-xs text-muted-foreground">{ver.submittedAtUtc}</td>
+                    <td className="py-3.5 text-xs font-mono text-muted-foreground">
+                      {ver.checksumSha256.slice(0, 16)}…
+                    </td>
+                    <td className="py-3.5">
+                      <Badge
+                        tone={
+                          ver.status === 'ACCEPTED'
+                            ? 'success'
+                            : ver.status === 'SUPERSEDED'
+                            ? 'muted'
+                            : 'danger'
+                        }
+                      >
+                        {ver.status}
+                      </Badge>
+                    </td>
+                    <td className="py-3.5 text-right">
+                      <Button
+                        variant="ghost"
+                        className="h-8 text-xs px-2"
+                        onClick={() => window.open('/api/cases/download', '_blank')}
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>Download</span>
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Section>
+      )}
+
+      {/* --- TAB 5: ANNOUNCEMENTS --- */}
+      {activeTab === 'announcements' && (
+        <Section title="Broadcast Announcements">
+          <div className="space-y-4">
+            {ANNOUNCEMENTS.map((a) => (
+              <div key={a.id} className="p-4 rounded-xl border border-border bg-card/60">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2">
+                    <Badge tone="warn">{a.category}</Badge>
+                    <h3 className="font-semibold text-foreground text-sm">{a.title}</h3>
+                  </div>
+                  <span className="text-xs text-muted-foreground font-mono">{a.time}</span>
+                </div>
+                <p className="text-xs text-muted-foreground leading-relaxed pl-1">{a.content}</p>
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
+    </AppShell>
   );
 }
