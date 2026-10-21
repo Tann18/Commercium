@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "prisma generate && next build",
     "start": "next start",
     "worker:cases": "npx tsx scripts/case-worker-runner.ts",
     "backup:db": "npx tsx scripts/backup-db.ts",
