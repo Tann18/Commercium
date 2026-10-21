@@ -44,10 +44,9 @@ export class SessionResolver {
         };
       } else if (process.env.NODE_ENV === 'production') {
         throw new AuthenticationError('Mock session tokens are strictly forbidden in production');
+      } else {
+        throw new AuthenticationError('Mock session tokens are disabled');
       }
-    }
-
-      throw new AuthenticationError('Mock session tokens are disabled');
     }
 
     const tokenHash = this.hashToken(rawToken);
