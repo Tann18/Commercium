@@ -228,15 +228,17 @@ export function AppShell({
 
           <div className="flex items-center gap-3">
             {/* Search Bar & Dropdown Container */}
-            <div ref={searchContainerRef} className="relative">
-              {/* Desktop Search input */}
+            <div ref={searchContainerRef} className="relative flex items-center">
+              {/* Responsive Search Input */}
               <div
                 onClick={() => {
                   setSearchOpen(true);
                   searchInputRef.current?.focus();
                 }}
-                className={`hidden items-center gap-2 rounded-lg border bg-background px-3 py-2 text-sm transition-all lg:flex cursor-text ${
-                  searchOpen ? 'border-primary ring-2 ring-primary/20 w-72' : 'w-56 text-muted-foreground hover:border-border/80'
+                className={`flex items-center gap-2 rounded-lg border bg-background px-3 py-1.5 text-sm transition-all cursor-text ${
+                  searchOpen
+                    ? 'border-primary ring-2 ring-primary/20 w-56 sm:w-72 shadow-sm'
+                    : 'w-36 sm:w-56 text-muted-foreground hover:border-border/80'
                 }`}
               >
                 <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -250,7 +252,7 @@ export function AppShell({
                   }}
                   onFocus={() => setSearchOpen(true)}
                   placeholder="Search… (Ctrl+K)"
-                  className="w-full bg-transparent outline-none text-foreground placeholder:text-muted-foreground text-sm"
+                  className="w-full bg-transparent outline-none text-foreground placeholder:text-muted-foreground text-xs sm:text-sm"
                 />
                 {searchQuery ? (
                   <button
@@ -265,47 +267,15 @@ export function AppShell({
                     <X className="h-3.5 w-3.5" />
                   </button>
                 ) : (
-                  <kbd className="hidden sm:inline-flex select-none items-center gap-1 rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-mono font-medium text-muted-foreground">
+                  <kbd className="hidden sm:inline-flex select-none items-center rounded border border-border bg-muted/60 px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground">
                     Ctrl K
                   </kbd>
                 )}
               </div>
 
-              {/* Mobile Search Toggle Button */}
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchOpen(!searchOpen);
-                  if (!searchOpen) setTimeout(() => searchInputRef.current?.focus(), 50);
-                }}
-                className="lg:hidden relative rounded-lg border p-2 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
-                aria-label="Search"
-              >
-                <Search className="h-4 w-4" />
-              </button>
-
               {/* Live Search Results Dropdown */}
               {searchOpen && (
-                <div className="absolute right-0 lg:left-0 top-full mt-2 w-80 sm:w-96 rounded-xl border border-border bg-card shadow-2xl p-2 z-50 animate-in fade-in-0 zoom-in-95">
-                  <div className="lg:hidden mb-2 px-1">
-                    <div className="flex items-center gap-2 rounded-lg border bg-background px-3 py-2 text-sm">
-                      <Search className="h-4 w-4 text-muted-foreground" />
-                      <input
-                        type="text"
-                        autoFocus
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Search tabs, portals…"
-                        className="w-full bg-transparent outline-none text-foreground text-sm"
-                      />
-                      {searchQuery && (
-                        <button type="button" onClick={() => setSearchQuery('')}>
-                          <X className="h-3.5 w-3.5 text-muted-foreground" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
+                <div className="absolute right-0 sm:left-0 top-full mt-2 w-72 sm:w-96 max-w-[calc(100vw-32px)] rounded-xl border border-border bg-card shadow-2xl p-2 z-50 animate-in fade-in-0 zoom-in-95">
                   <div className="max-h-80 overflow-y-auto space-y-3 p-1">
                     {/* Navigation Tabs */}
                     {filteredNav.length > 0 && (
@@ -380,7 +350,7 @@ export function AppShell({
             </div>
 
             {/* Notification Bell & Dropdown */}
-            <div ref={notifContainerRef} className="relative">
+            <div ref={notifContainerRef} className="relative flex items-center">
               <button
                 type="button"
                 onClick={() => setShowNotifications(!showNotifications)}
@@ -398,12 +368,13 @@ export function AppShell({
 
               {/* Notification Popover */}
               {showNotifications && (
-                <div className="absolute right-0 top-full mt-2 w-80 sm:w-96 rounded-xl border border-border bg-card shadow-2xl p-0 z-50 animate-in fade-in-0 zoom-in-95">
-                  <div className="flex items-center justify-between border-b border-border px-4 py-3 bg-muted/30">
-                    <div className="flex items-center gap-2">
+                <div className="absolute right-0 top-full mt-2 w-[340px] sm:w-[380px] max-w-[calc(100vw-32px)] rounded-xl border border-border bg-card shadow-2xl p-0 z-50 animate-in fade-in-0 zoom-in-95">
+                  {/* Popover Header */}
+                  <div className="flex items-center justify-between border-b border-border px-4 py-3 bg-muted/20">
+                    <div className="flex items-center gap-2 min-w-0">
                       <span className="font-semibold text-sm text-foreground">Notifications</span>
                       {unreadCount > 0 && (
-                        <span className="rounded-full bg-primary/20 text-primary text-[11px] font-semibold px-2 py-0.5">
+                        <span className="inline-flex items-center rounded-full bg-primary/15 text-primary text-[11px] font-semibold px-2 py-0.5 whitespace-nowrap">
                           {unreadCount} new
                         </span>
                       )}
@@ -414,14 +385,15 @@ export function AppShell({
                         onClick={() => {
                           setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
                         }}
-                        className="text-xs text-primary hover:underline font-medium cursor-pointer"
+                        className="text-xs text-primary hover:underline font-medium cursor-pointer whitespace-nowrap shrink-0 ml-2"
                       >
                         Mark all as read
                       </button>
                     )}
                   </div>
 
-                  <div className="max-h-80 overflow-y-auto divide-y divide-border/60">
+                  {/* Popover Body */}
+                  <div className="max-h-[360px] overflow-y-auto divide-y divide-border/40">
                     {notifications.length > 0 ? (
                       notifications.map((n) => (
                         <div
@@ -435,19 +407,21 @@ export function AppShell({
                             n.unread ? 'bg-primary/5' : ''
                           }`}
                         >
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                              {n.unread && <span className="h-1.5 w-1.5 rounded-full bg-coral shrink-0" />}
-                              {n.title}
-                            </span>
-                            <span className="text-[10px] text-muted-foreground whitespace-nowrap">{n.time}</span>
-                          </div>
-                          <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{n.description}</p>
-                          <div className="mt-2 flex items-center justify-between">
-                            <span className="text-[10px] font-medium text-primary uppercase tracking-wider">
+                          <div className="flex items-center justify-between gap-2 mb-1.5">
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tracking-wider uppercase bg-primary/10 text-primary">
                               {n.category}
                             </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span className="text-[11px] text-muted-foreground">{n.time}</span>
+                              {n.unread && <span className="h-2 w-2 rounded-full bg-coral shrink-0" />}
+                            </div>
                           </div>
+                          <div className="text-xs font-semibold text-foreground group-hover:text-primary transition-colors">
+                            {n.title}
+                          </div>
+                          <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
+                            {n.description}
+                          </p>
                         </div>
                       ))
                     ) : (
@@ -458,15 +432,18 @@ export function AppShell({
                     )}
                   </div>
 
-                  <div className="border-t border-border p-2 bg-muted/20 flex justify-between items-center text-xs text-muted-foreground px-3">
-                    <span>MICFE Commercium 3.0</span>
-                    <button
-                      type="button"
-                      onClick={() => setNotifications([])}
-                      className="hover:text-foreground text-[11px] transition-colors cursor-pointer"
-                    >
-                      Clear all
-                    </button>
+                  {/* Popover Footer */}
+                  <div className="border-t border-border px-4 py-2.5 bg-muted/20 flex items-center justify-between text-xs text-muted-foreground">
+                    <span className="text-[11px] font-medium opacity-80">Commercium Platform</span>
+                    {notifications.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setNotifications([])}
+                        className="text-[11px] hover:text-coral transition-colors cursor-pointer font-medium"
+                      >
+                        Clear all
+                      </button>
+                    )}
                   </div>
                 </div>
               )}
