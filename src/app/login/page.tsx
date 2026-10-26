@@ -272,16 +272,16 @@ export default function LoginPage() {
           </form>
 
           {/* Direct Portal Access */}
-          <div className="mt-8 pt-6 border-t border-border">
-            <div className="flex items-center justify-center gap-3 mb-4">
-              <div className="h-px flex-1 bg-border" />
+          <div className="mt-8">
+            <div className="flex items-center justify-center gap-3.5 mb-5">
+              <div className="h-px flex-1 bg-border/80" />
               <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
                 Direct Portal Access
               </span>
-              <div className="h-px flex-1 bg-border" />
+              <div className="h-px flex-1 bg-border/80" />
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 gap-3">
               {[
                 {
                   role: 'Participant',
