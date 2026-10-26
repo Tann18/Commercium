@@ -4,6 +4,11 @@ import './globals.css';
 export const metadata = {
   title: 'Commercium 3.0 — Collegiate Competition Platform',
   description: 'High-concurrency competition platform with blind judging, two-stage scoring, and resilient S3 uploads.',
+  icons: {
+    icon: '/mice-emblem.png',
+    shortcut: '/favicon.ico',
+    apple: '/mice-emblem.png',
+  },
 };
 
 export default function RootLayout({
@@ -22,7 +27,9 @@ export default function RootLayout({
           rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Manrope:wght@400;500;600;700&display=swap"
         />
-        <link rel="icon" type="image/png" href="/mice-logo-transparent.png" />
+        <link rel="icon" href="/favicon.ico" sizes="any" />
+        <link rel="icon" type="image/png" href="/mice-emblem.png" />
+        <link rel="apple-touch-icon" href="/mice-emblem.png" />
       </head>
       <body className="min-h-screen bg-background text-foreground antialiased selection:bg-primary/20 selection:text-primary">
         {children}

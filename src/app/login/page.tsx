@@ -176,17 +176,19 @@ export default function LoginPage() {
       <div className="flex items-center justify-center p-6">
         <div className="w-full max-w-md">
           {/* Logo & Header */}
-          <img
-            src="/mice-logo-transparent.png"
-            alt="Manipal Institute of Commerce Finance & Economics"
-            className="mx-auto mb-10 h-20 object-contain"
-          />
-          <h2 className="font-display text-3xl text-foreground">
-            Welcome back
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Choose your role and sign in to continue.
-          </p>
+          <div className="flex flex-col items-center mb-8 text-center">
+            <img
+              src="/mice-emblem.png"
+              alt="MICFE Bengaluru"
+              className="h-16 w-16 object-contain mb-3 drop-shadow-sm"
+            />
+            <h2 className="font-display text-3xl text-foreground">
+              Welcome back
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Choose your role and sign in to continue.
+            </p>
+          </div>
 
           {/* Role selector tabs */}
           <div className="mt-6 grid grid-cols-4 gap-2 rounded-xl bg-muted p-1">

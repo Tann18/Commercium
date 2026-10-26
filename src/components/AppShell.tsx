@@ -217,12 +217,20 @@ export function AppShell({
         {/* Top Header */}
         <header className="flex h-16 items-center justify-between border-b bg-card px-6">
           <div className="flex items-center gap-4">
-            <Link href="/">
+            <Link href="/" className="flex items-center gap-3 hover:opacity-90 transition-opacity">
               <img
-                src="/mice-logo-transparent.png"
+                src="/mice-emblem.png"
                 alt="MICFE Bengaluru"
-                className="h-10 object-contain object-left"
+                className="h-9 w-9 object-contain shrink-0"
               />
+              <div className="hidden sm:flex flex-col">
+                <span className="font-display text-base font-semibold tracking-tight text-foreground leading-none">
+                  MICFE
+                </span>
+                <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium mt-0.5">
+                  Bengaluru
+                </span>
+              </div>
             </Link>
           </div>
 
