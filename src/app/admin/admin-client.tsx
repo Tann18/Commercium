@@ -812,159 +812,162 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
       {/* --- STATS EDIT MODAL (SYNCED TO HOME PAGE) --- */}
       {showStatsModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in-0 duration-200"
+          className="fixed inset-0 z-50 overflow-y-auto bg-black/75 backdrop-blur-sm p-4 sm:p-6 md:p-8 animate-in fade-in-0 duration-200"
           onClick={() => setShowStatsModal(false)}
         >
-          <div
-            className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-2xl relative"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-4 border-b border-border">
-              <div>
-                <h3 className="font-display text-xl font-bold text-foreground">
-                  Edit Competition Statistics
-                </h3>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Values entered here will immediately update this dashboard and reflect on the public Home page.
-                </p>
+          <div className="min-h-full flex items-center justify-center py-8">
+            <div
+              className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-2xl relative my-auto"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header with Sticky Close Button */}
+              <div className="flex items-start justify-between pb-4 border-b border-border">
+                <div className="pr-4">
+                  <h3 className="font-display text-xl font-bold text-foreground">
+                    Edit Competition Statistics
+                  </h3>
+                  <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                    Values entered here will immediately update this dashboard and reflect on the public Home page.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowStatsModal(false)}
+                  className="shrink-0 flex items-center justify-center h-8 w-8 rounded-lg bg-muted text-muted-foreground hover:bg-accent hover:text-foreground transition-all cursor-pointer border border-border"
+                  aria-label="Close modal"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowStatsModal(false)}
-                className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
-                aria-label="Close modal"
-              >
-                <X className="h-5 w-5" />
-              </button>
+
+              <form onSubmit={handleSaveStats} className="mt-5 space-y-4 max-h-[70vh] overflow-y-auto pr-1">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-foreground mb-1">
+                      Event Rooms
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={editingStats.eventRooms}
+                      onChange={(e) => setEditingStats({ ...editingStats, eventRooms: parseInt(e.target.value) || 0 })}
+                      className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+                    />
+                    <span className="text-[11px] text-muted-foreground">Syncs as "Events" on Home</span>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-foreground mb-1">
+                      Rooms Live Now
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={editingStats.liveRooms}
+                      onChange={(e) => setEditingStats({ ...editingStats, liveRooms: parseInt(e.target.value) || 0 })}
+                      className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+                    />
+                    <span className="text-[11px] text-muted-foreground">Shown in stat hint</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-foreground mb-1">
+                      Registered Teams
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={editingStats.teams}
+                      onChange={(e) => setEditingStats({ ...editingStats, teams: parseInt(e.target.value) || 0 })}
+                      className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+                    />
+                    <span className="text-[11px] text-muted-foreground">Syncs as "Teams" on Home</span>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-foreground mb-1">
+                      Assigned Judges
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={editingStats.judges}
+                      onChange={(e) => setEditingStats({ ...editingStats, judges: parseInt(e.target.value) || 0 })}
+                      className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+                    />
+                    <span className="text-[11px] text-muted-foreground">Syncs as "Judges" on Home</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-foreground mb-1">
+                      Evaluations Done
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={editingStats.evaluationsDone}
+                      onChange={(e) => setEditingStats({ ...editingStats, evaluationsDone: parseInt(e.target.value) || 0 })}
+                      className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-foreground mb-1">
+                      Evaluations Total
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={editingStats.evaluationsTotal}
+                      onChange={(e) => setEditingStats({ ...editingStats, evaluationsTotal: parseInt(e.target.value) || 0 })}
+                      className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-foreground mb-1">
+                      Results Published
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={editingStats.resultsPublished}
+                      onChange={(e) => setEditingStats({ ...editingStats, resultsPublished: parseInt(e.target.value) || 0 })}
+                      className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-foreground mb-1">
+                      Total Events Scope
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={editingStats.totalEvents}
+                      onChange={(e) => setEditingStats({ ...editingStats, totalEvents: parseInt(e.target.value) || 0 })}
+                      className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-4 border-t border-border mt-6">
+                  <Button type="button" variant="ghost" onClick={() => setShowStatsModal(false)}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" variant="primary">
+                    <Sparkles className="h-4 w-4" />
+                    <span>Save & Sync to Home Page</span>
+                  </Button>
+                </div>
+              </form>
             </div>
-
-            <form onSubmit={handleSaveStats} className="mt-4 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-foreground mb-1">
-                    Event Rooms
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={editingStats.eventRooms}
-                    onChange={(e) => setEditingStats({ ...editingStats, eventRooms: parseInt(e.target.value) || 0 })}
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-                  />
-                  <span className="text-[11px] text-muted-foreground">Syncs as "Events" on Home</span>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-foreground mb-1">
-                    Rooms Live Now
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={editingStats.liveRooms}
-                    onChange={(e) => setEditingStats({ ...editingStats, liveRooms: parseInt(e.target.value) || 0 })}
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-                  />
-                  <span className="text-[11px] text-muted-foreground">Shown in stat hint</span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-foreground mb-1">
-                    Registered Teams
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={editingStats.teams}
-                    onChange={(e) => setEditingStats({ ...editingStats, teams: parseInt(e.target.value) || 0 })}
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-                  />
-                  <span className="text-[11px] text-muted-foreground">Syncs as "Teams" on Home</span>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-foreground mb-1">
-                    Assigned Judges
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={editingStats.judges}
-                    onChange={(e) => setEditingStats({ ...editingStats, judges: parseInt(e.target.value) || 0 })}
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-                  />
-                  <span className="text-[11px] text-muted-foreground">Syncs as "Judges" on Home</span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-foreground mb-1">
-                    Evaluations Done
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={editingStats.evaluationsDone}
-                    onChange={(e) => setEditingStats({ ...editingStats, evaluationsDone: parseInt(e.target.value) || 0 })}
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-foreground mb-1">
-                    Evaluations Total
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={editingStats.evaluationsTotal}
-                    onChange={(e) => setEditingStats({ ...editingStats, evaluationsTotal: parseInt(e.target.value) || 0 })}
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-foreground mb-1">
-                    Results Published
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={editingStats.resultsPublished}
-                    onChange={(e) => setEditingStats({ ...editingStats, resultsPublished: parseInt(e.target.value) || 0 })}
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-foreground mb-1">
-                    Total Events Scope
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={editingStats.totalEvents}
-                    onChange={(e) => setEditingStats({ ...editingStats, totalEvents: parseInt(e.target.value) || 0 })}
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-4 border-t border-border mt-6">
-                <Button type="button" variant="ghost" onClick={() => setShowStatsModal(false)}>
-                  Cancel
-                </Button>
-                <Button type="submit" variant="primary">
-                  <Sparkles className="h-4 w-4" />
-                  <span>Save & Sync to Home Page</span>
-                </Button>
-              </div>
-            </form>
           </div>
         </div>
       )}
