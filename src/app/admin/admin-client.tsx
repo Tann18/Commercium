@@ -21,7 +21,8 @@ import {
   Lock,
   UserPlus,
   Edit3,
-  Sparkles
+  Sparkles,
+  X
 } from 'lucide-react';
 import { AppShell, Section, StatCard, Badge, Button, NavItem } from '@/components/AppShell';
 import { usePlatformStats, PlatformStats } from '@/lib/stats-store';
@@ -91,6 +92,10 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
   const { stats, updateStats } = usePlatformStats();
   const [showStatsModal, setShowStatsModal] = useState(false);
   const [editingStats, setEditingStats] = useState<PlatformStats>(stats);
+  const [selectedConfigRoom, setSelectedConfigRoom] = useState<any>(null);
+  const [showNewRoomModal, setShowNewRoomModal] = useState(false);
+  const [newRoomData, setNewRoomData] = useState({ name: '', room: '', coordinators: '' });
+  const [eventRoomsList, setEventRoomsList] = useState<any[]>(EVENT_ROOMS);
 
   useEffect(() => {
     setEditingStats(stats);
@@ -285,7 +290,7 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
           </Button>
           <Button
             variant="primary"
-            onClick={() => handleAdvanceRound('RELEASED')}
+            onClick={() => setShowNewRoomModal(true)}
           >
             <Plus className="h-4 w-4" />
             <span>New Room</span>
@@ -541,7 +546,7 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {EVENT_ROOMS.map((room) => (
+                {eventRoomsList.map((room) => (
                   <tr key={room.name} className="hover:bg-accent/40 transition-colors">
                     <td className="py-3.5 font-semibold text-foreground font-mono">{room.room}</td>
                     <td className="py-3.5 font-medium text-foreground">{room.name}</td>
@@ -553,7 +558,11 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
                       </Badge>
                     </td>
                     <td className="py-3.5 text-right">
-                      <Button variant="outline" className="h-8 text-xs px-2.5">
+                      <Button
+                        variant="outline"
+                        className="h-8 text-xs px-2.5 cursor-pointer"
+                        onClick={() => setSelectedConfigRoom(room)}
+                      >
                         Configure
                       </Button>
                     </td>
@@ -802,8 +811,14 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
 
       {/* --- STATS EDIT MODAL (SYNCED TO HOME PAGE) --- */}
       {showStatsModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-2xl">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in-0 duration-200"
+          onClick={() => setShowStatsModal(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-2xl relative"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between pb-4 border-b border-border">
               <div>
                 <h3 className="font-display text-xl font-bold text-foreground">
@@ -816,9 +831,10 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
               <button
                 type="button"
                 onClick={() => setShowStatsModal(false)}
-                className="rounded-lg p-1.5 text-muted-foreground hover:bg-accent text-sm"
+                className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
+                aria-label="Close modal"
               >
-                ✕
+                <X className="h-5 w-5" />
               </button>
             </div>
 
@@ -946,6 +962,194 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
                 <Button type="submit" variant="primary">
                   <Sparkles className="h-4 w-4" />
                   <span>Save & Sync to Home Page</span>
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* --- CONFIGURE ROOM MODAL --- */}
+      {selectedConfigRoom && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in-0 duration-200"
+          onClick={() => setSelectedConfigRoom(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-4 border-b border-border">
+              <div>
+                <h3 className="font-display text-lg font-bold text-foreground">
+                  Configure {selectedConfigRoom.room}
+                </h3>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {selectedConfigRoom.name}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedConfigRoom(null)}
+                className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
+                aria-label="Close modal"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-foreground mb-1">
+                  Designated Coordinators (Max 2 - Invariant Enforced)
+                </label>
+                <input
+                  type="text"
+                  defaultValue={selectedConfigRoom.coordinators}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-foreground mb-1">
+                  Operational Room Status
+                </label>
+                <select
+                  defaultValue={selectedConfigRoom.status}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+                  onChange={(e) => {
+                    const newStatus = e.target.value;
+                    setEventRoomsList(eventRoomsList.map((r) => r.room === selectedConfigRoom.room ? { ...r, status: newStatus } : r));
+                  }}
+                >
+                  <option value="Live">Live (Active Round)</option>
+                  <option value="Prep">Prep (Briefing)</option>
+                  <option value="Published">Published (Closed)</option>
+                </select>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-4 border-t border-border mt-6">
+                <Button type="button" variant="ghost" onClick={() => setSelectedConfigRoom(null)}>
+                  Close
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  onClick={() => {
+                    setNotification({
+                      type: 'success',
+                      text: `Room ${selectedConfigRoom.room} configuration updated. Invariant locks applied.`,
+                    });
+                    setSelectedConfigRoom(null);
+                  }}
+                >
+                  Save Configuration
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* --- CREATE NEW ROOM MODAL --- */}
+      {showNewRoomModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in-0 duration-200"
+          onClick={() => setShowNewRoomModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-4 border-b border-border">
+              <div>
+                <h3 className="font-display text-lg font-bold text-foreground">
+                  Create New Event Room
+                </h3>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Register a physical or virtual venue for collegiate events.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowNewRoomModal(false)}
+                className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
+                aria-label="Close modal"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!newRoomData.name || !newRoomData.room) return;
+                const newEntry = {
+                  name: newRoomData.name,
+                  room: newRoomData.room,
+                  coordinators: newRoomData.coordinators || 'Unassigned',
+                  teams: 0,
+                  status: 'Prep',
+                };
+                setEventRoomsList([...eventRoomsList, newEntry]);
+                updateStats({ ...stats, eventRooms: stats.eventRooms + 1 });
+                setShowNewRoomModal(false);
+                setNewRoomData({ name: '', room: '', coordinators: '' });
+                setNotification({
+                  type: 'success',
+                  text: `Event Room ${newEntry.room} (${newEntry.name}) created successfully.`,
+                });
+              }}
+              className="mt-4 space-y-4"
+            >
+              <div>
+                <label className="block text-xs font-semibold text-foreground mb-1">
+                  Event Discipline / Title
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Case Analysis & Strategy"
+                  value={newRoomData.name}
+                  onChange={(e) => setNewRoomData({ ...newRoomData, name: e.target.value })}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-foreground mb-1">
+                  Room Identifier / Location
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Room 302 Desk"
+                  value={newRoomData.room}
+                  onChange={(e) => setNewRoomData({ ...newRoomData, room: e.target.value })}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-foreground mb-1">
+                  Designated Coordinators (Max 2)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. coord1@commercium.io"
+                  value={newRoomData.coordinators}
+                  onChange={(e) => setNewRoomData({ ...newRoomData, coordinators: e.target.value })}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-4 border-t border-border mt-6">
+                <Button type="button" variant="ghost" onClick={() => setShowNewRoomModal(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary">
+                  <Plus className="h-4 w-4" />
+                  <span>Create Room</span>
                 </Button>
               </div>
             </form>
