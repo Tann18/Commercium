@@ -51,6 +51,8 @@ export interface ParticipantOverview {
     allowLateSubmissions: boolean;
     maxFileSizeBytes: string;
     allowedMimeTypes: string[];
+    monitoringEnabled: boolean;
+    monitoringThreshold: number;
   } | null;
   releasedCases: Array<{
     id: string;
@@ -226,6 +228,8 @@ export class ParticipantDAL {
             allowLateSubmissions: activeRound.allowLateSubmissions,
             maxFileSizeBytes: activeRound.maxFileSizeBytes.toString(),
             allowedMimeTypes: activeRound.allowedMimeTypes,
+            monitoringEnabled: activeRound.monitoringEnabled,
+            monitoringThreshold: activeRound.monitoringThreshold,
           }
         : null,
       releasedCases,
@@ -266,6 +270,8 @@ export class ParticipantDAL {
           allowLateSubmissions: round.allowLateSubmissions,
           maxFileSizeBytes: round.maxFileSizeBytes.toString(),
           allowedMimeTypes: round.allowedMimeTypes,
+          monitoringEnabled: round.monitoringEnabled,
+          monitoringThreshold: round.monitoringThreshold,
           caseDocuments: cases.map((c) => ({
             id: c.id,
             roundId: c.roundId,

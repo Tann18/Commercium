@@ -385,4 +385,117 @@ export class CaseDAL {
 
     return updated;
   }
+
+  /**
+   * Replaces an existing case document by revoking the old document and registering the replacement (Admin or room coordinator only).
+   * Preserves historical records without silent deletion.
+   */
+  static async replaceCaseDocument(
+    ctx: SessionContext,
+    input: {
+      oldCaseDocumentId: string;
+      title: string;
+      fileBuffer: Buffer;
+      fileName: string;
+      mimeType: string;
+      scheduledReleaseUtc: Date;
+      reason?: string;
+    },
+    storageDriver?: S3StorageDriver
+  ) {
+    const { oldCaseDocumentId, title, fileBuffer, fileName, mimeType, scheduledReleaseUtc, reason } = input;
+
+    const oldDoc = await prisma.caseDocument.findUnique({
+      where: { id: oldCaseDocumentId },
+      include: { round: true },
+    });
+    if (!oldDoc) {
+      throw new NotFoundError('Case document to replace not found');
+    }
+
+    await AuthDAL.requireCoordinatorRoom(ctx, oldDoc.round.roomId);
+
+    if (oldDoc.isRevoked) {
+      throw new ValidationError('Cannot replace an already revoked case document');
+    }
+
+    if (!title || title.trim().length === 0) {
+      throw new ValidationError('Case document title cannot be empty');
+    }
+    if (!fileBuffer || fileBuffer.length === 0) {
+      throw new ValidationError('File buffer cannot be empty');
+    }
+
+    const releaseTime = new Date(scheduledReleaseUtc);
+    if (isNaN(releaseTime.getTime())) {
+      throw new ValidationError('scheduledReleaseUtc must be a valid date');
+    }
+
+    const checksumSha256 = createHash('sha256').update(fileBuffer).digest('hex');
+    const fileSizeBytes = BigInt(fileBuffer.length);
+
+    const driver = storageDriver || new S3StorageDriver();
+    const bucket = process.env.CASES_BUCKET || process.env.ACCEPTED_BUCKET || 'commercium-accepted';
+    const safeName = this.sanitizeFileName(fileName || 'case.pdf');
+    const objectKey = `cases/${oldDoc.roundId}/${randomUUID()}_${safeName}`;
+
+    await driver.putObject(bucket, objectKey, fileBuffer, mimeType || 'application/pdf');
+
+    const ip = ctx.session?.ipAddress || '127.0.0.1';
+
+    const result = await prisma.$transaction(async (tx) => {
+      // 1. Revoke the old document
+      const revokedOld = await tx.caseDocument.update({
+        where: { id: oldCaseDocumentId },
+        data: { isRevoked: true },
+      });
+
+      // 2. Create replacement document
+      const createdNew = await tx.caseDocument.create({
+        data: {
+          roundId: oldDoc.roundId,
+          title: title.trim(),
+          objectKey,
+          fileSizeBytes,
+          checksumSha256,
+          scheduledReleaseUtc: releaseTime,
+          isRevoked: false,
+        },
+      });
+
+      // 3. Append cryptographic audit log linking the replacement
+      await tx.$queryRaw`
+        SELECT * FROM append_audit_log_entry(
+          ${ctx.user.id},
+          ${ctx.user.username},
+          ${ctx.user.role}::"Role",
+          'REPLACE_CASE_DOCUMENT',
+          'CaseDocument',
+          ${createdNew.id},
+          ${JSON.stringify({ replacedDocumentId: oldCaseDocumentId, oldTitle: oldDoc.title })}::JSONB,
+          ${JSON.stringify({
+            newDocumentId: createdNew.id,
+            title: createdNew.title,
+            objectKey,
+            fileSizeBytes: fileSizeBytes.toString(),
+            checksumSha256,
+            scheduledReleaseUtc: releaseTime.toISOString(),
+            reason: reason || 'Document replaced with updated version',
+          })}::JSONB,
+          'Replaced case document with updated deliverable',
+          ${ip}
+        );
+      `;
+
+      return {
+        replacedDocument: revokedOld,
+        newDocument: createdNew,
+      };
+    });
+
+    // Schedule release for new document
+    await CaseScheduler.scheduleCaseRelease(result.newDocument.id, releaseTime, oldDoc.roundId);
+
+    return result.newDocument;
+  }
 }

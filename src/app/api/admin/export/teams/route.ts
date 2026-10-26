@@ -37,6 +37,18 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
 
     const roomId = searchParams.get('roomId') || undefined;
+    const format = (searchParams.get('format') || 'csv').toLowerCase();
+
+    if (format === 'xlsx') {
+      const buffer = await AdminDAL.exportTeamsWorkbook(ctx, roomId);
+      return new NextResponse(new Uint8Array(buffer), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'Content-Disposition': `attachment; filename="teams${roomId ? `-${roomId}` : ''}.xlsx"`,
+        },
+      });
+    }
 
     const csvContent = await AdminDAL.exportTeamsCsv(ctx, roomId);
 
@@ -44,10 +56,10 @@ export async function GET(req: NextRequest) {
       status: 200,
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': 'attachment; filename="teams.csv"',
+        'Content-Disposition': `attachment; filename="teams${roomId ? `-${roomId}` : ''}.csv"`,
       },
     });
   } catch (err: any) {
-    return getErrorResponse(err, 'Failed to export teams CSV');
+    return getErrorResponse(err, 'Failed to export teams');
   }
 }

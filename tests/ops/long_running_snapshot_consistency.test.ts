@@ -28,6 +28,7 @@ import { restoreDatabase } from '../../scripts/restore-db';
 import { restoreStorage } from '../../scripts/restore-storage';
 import { verifyDatabaseInvariants } from '../../scripts/verify-migrations';
 import { S3StorageDriver } from '../../src/server/storage/s3-driver';
+import { assertApprovedDisposableDatabase } from '../../src/server/db/test-db-guard';
 import { UploadStateMachine } from '../../src/server/upload/state-machine';
 import { UploadQueueWorker } from '../../src/server/queue/upload-worker';
 import { CaseReleaseWorker } from '../../src/server/queue/case-worker';
@@ -74,6 +75,10 @@ describe('OPS-03CLOSE-FINAL: Snapshot Consistency Under Long-Running Backups', (
   let testSubmissionId: string;
 
   function executePsql(sql: string) {
+    const dbMatch = sql.match(/(?:DROP|CREATE|TRUNCATE)\s+DATABASE\s+(?:IF\s+EXISTS\s+)?["']?([a-zA-Z0-9_-]+)["']?/i);
+    if (dbMatch) {
+      assertApprovedDisposableDatabase(dbMatch[1]);
+    }
     execSync(`docker exec ledgermind-postgres psql -U ledgermind -d postgres -c "${sql.replace(/"/g, '\\"')}"`, {
       stdio: 'pipe',
     });

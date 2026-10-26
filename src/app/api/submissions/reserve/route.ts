@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { resolveRouteSession } from '@/server/dal/route-auth';
 import { UploadReservationDAL } from '@/server/upload/reservation';
+import { defaultStorageDriver } from '@/server/storage/s3-driver';
 
 export async function POST(request: NextRequest) {
   try {
@@ -15,13 +16,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const result = await UploadReservationDAL.reserveAttempt(ctx, {
-      roundId,
-      teamId,
-      expectedMimeType,
-      fileName,
-      fileSizeBytes,
-    });
+    const result = await UploadReservationDAL.reserveAttempt(
+      ctx,
+      {
+        roundId,
+        teamId,
+        expectedMimeType,
+        fileName,
+        fileSizeBytes,
+      },
+      defaultStorageDriver
+    );
 
     return NextResponse.json({
       attemptId: result.attemptId,

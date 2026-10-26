@@ -127,9 +127,7 @@ export class SnapshotCoordinator {
         WHERE "leaseExpiresAtUtc" > NOW()
         LIMIT 1;
       `;
-      if (rows.length > 0) {
-        return true;
-      }
+      return rows.length > 0;
     } catch {
       // Table may not exist yet during early migrations or unit tests
     }

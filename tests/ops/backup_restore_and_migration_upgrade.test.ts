@@ -29,6 +29,7 @@ import { SnapshotCoordinator, QuiescenceActiveError } from '../../src/server/bac
 import { signManifest, verifyManifestSignature } from '../../src/server/backup/manifest-auth';
 import { UploadReservationDAL } from '../../src/server/upload/reservation';
 import { UploadStateMachine } from '../../src/server/upload/state-machine';
+import { assertApprovedDisposableDatabase } from '../../src/server/db/test-db-guard';
 
 describe('OPS-03: Backup, Restore and Migration-Upgrade Verification Suite', () => {
   const S3_ENDPOINT = process.env.S3_ENDPOINT || 'http://localhost:9000';
@@ -93,6 +94,10 @@ describe('OPS-03: Backup, Restore and Migration-Upgrade Verification Suite', () 
   const sampleCaseSha256 = createHash('sha256').update(sampleCaseBytes).digest('hex');
 
   function executePsql(sql: string) {
+    const dbMatch = sql.match(/(?:DROP|CREATE|TRUNCATE)\s+DATABASE\s+(?:IF\s+EXISTS\s+)?["']?([a-zA-Z0-9_-]+)["']?/i);
+    if (dbMatch) {
+      assertApprovedDisposableDatabase(dbMatch[1]);
+    }
     execSync(`docker exec ledgermind-postgres psql -U ledgermind -d postgres -c "${sql.replace(/"/g, '\\"')}"`, {
       stdio: 'pipe',
     });

@@ -132,11 +132,27 @@ export class UploadStateMachine {
     const claimedAttempt = leaseClaimRows[0];
 
     // Fetch submission, round, and team metadata
-    const submission = await this.db.teamSubmission.findUniqueOrThrow({
-      where: { id: claimedAttempt.submissionId },
-      include: { round: true },
-    });
-    const round = submission.round;
+    let round: {
+      maxFileSizeBytes: bigint;
+      deadlineUtc: Date;
+      gracePeriodSeconds: number;
+      allowLateSubmissions: boolean;
+    };
+    const submissionId = claimedAttempt.submissionId;
+
+    if (
+      input.prefetchedSubmission &&
+      input.prefetchedSubmission.id === claimedAttempt.submissionId &&
+      input.prefetchedSubmission.round
+    ) {
+      round = input.prefetchedSubmission.round;
+    } else {
+      const submission = await this.db.teamSubmission.findUniqueOrThrow({
+        where: { id: claimedAttempt.submissionId },
+        include: { round: true },
+      });
+      round = submission.round;
+    }
 
     // =========================================================================
     // Phase 2: Storage I/O Outside Database Transaction
@@ -191,9 +207,24 @@ export class UploadStateMachine {
         return { status: 'REJECTED', rejectionReason: 'MAX_FILE_SIZE_EXCEEDED' };
       }
 
-      // Trustworthy SHA-256 Checksum Verification
+      // Trustworthy SHA-256 Checksum Verification & Magic Bytes Inspection
       let verifiedSha256 = storageObj.sha256;
-      if (!verifiedSha256 && typeof this.storageDriver.computeObjectSha256 === 'function') {
+      let headerBytes: Buffer | null = null;
+
+      if (!verifiedSha256 && typeof this.storageDriver.inspectObject === 'function') {
+        try {
+          const inspected = await this.storageDriver.inspectObject(
+            quarantineBucket,
+            claimedAttempt.quarantineKey,
+            storageObj.versionId,
+            8
+          );
+          verifiedSha256 = inspected.sha256;
+          headerBytes = inspected.headerBytes;
+        } catch {
+          verifiedSha256 = null;
+        }
+      } else if (!verifiedSha256 && typeof this.storageDriver.computeObjectSha256 === 'function') {
         try {
           verifiedSha256 = await this.storageDriver.computeObjectSha256(
             quarantineBucket,
@@ -221,14 +252,16 @@ export class UploadStateMachine {
         }
       }
 
-      // Verify magic bytes (PDF or OOXML/ZIP)
-      const headerBytes = await this.storageDriver.getRangedBytes(
-        quarantineBucket,
-        claimedAttempt.quarantineKey,
-        storageObj.versionId,
-        0,
-        7
-      );
+      // Verify magic bytes (PDF or OOXML/ZIP) - only perform separate range-GET if not captured during inspectObject
+      if (!headerBytes || headerBytes.length < 8) {
+        headerBytes = await this.storageDriver.getRangedBytes(
+          quarantineBucket,
+          claimedAttempt.quarantineKey,
+          storageObj.versionId,
+          0,
+          7
+        );
+      }
 
       const isPdf = headerBytes.subarray(0, 5).toString('utf-8') === '%PDF-';
       const isZip =
@@ -265,7 +298,7 @@ export class UploadStateMachine {
 
       // Distinct version identifiers: source quarantine vs accepted promoted version
       const quarantineSourceVersionId = storageObj.versionId;
-      const destKey = `accepted/submissions/${submission.id}/${attemptId}_${verifiedSha256}.bin`;
+      const destKey = `accepted/submissions/${submissionId}/${attemptId}_${verifiedSha256}.bin`;
 
       const copyResult = await this.storageDriver.copyObject({
         sourceBucket: quarantineBucket,
@@ -303,7 +336,7 @@ export class UploadStateMachine {
         FROM finalize_submission_attempt(
           ${attemptId},
           ${leaseToken},
-          ${submission.id},
+          ${submissionId},
           ${destKey},
           ${acceptedDestinationVersionId},
           ${fileName},

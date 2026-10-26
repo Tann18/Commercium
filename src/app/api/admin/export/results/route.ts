@@ -41,8 +41,32 @@ export async function GET(req: NextRequest) {
       throw new ValidationError('roundId query parameter is required');
     }
 
-    const csvContent = await AdminDAL.exportResultsCsv(ctx, roundId);
+    const format = (searchParams.get('format') || 'csv').toLowerCase();
 
+    if (format === 'xlsx') {
+      const buffer = await AdminDAL.exportResultsWorkbook(ctx, roundId);
+      return new NextResponse(new Uint8Array(buffer), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'Content-Disposition': `attachment; filename="results-${roundId}.xlsx"`,
+        },
+      });
+    }
+
+    if (format === 'pdf') {
+      const buffer = await AdminDAL.exportResultsPdf(ctx, roundId);
+      return new NextResponse(new Uint8Array(buffer), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/pdf',
+          'Content-Disposition': `attachment; filename="results-${roundId}.pdf"`,
+        },
+      });
+    }
+
+    // Default to CSV
+    const csvContent = await AdminDAL.exportResultsCsv(ctx, roundId);
     return new NextResponse(csvContent, {
       status: 200,
       headers: {
@@ -51,6 +75,6 @@ export async function GET(req: NextRequest) {
       },
     });
   } catch (err: any) {
-    return getErrorResponse(err, 'Failed to export results CSV');
+    return getErrorResponse(err, 'Failed to export results');
   }
 }

@@ -143,10 +143,15 @@ export class S3StorageDriver implements StorageDriver {
   }
 
   /**
-   * Authoritatively computes full-object SHA-256 digest by streaming the object from storage.
-   * Used when the storage provider does not provide native ChecksumSHA256 in HeadObject.
+   * Concurrently computes full-object SHA-256 digest and extracts leading header bytes
+   * in a single streaming pass, eliminating redundant range-GET requests.
    */
-  async computeObjectSha256(bucket: string, key: string, versionId?: string): Promise<string> {
+  async inspectObject(
+    bucket: string,
+    key: string,
+    versionId?: string,
+    headerByteCount: number = 8
+  ): Promise<{ sha256: string; headerBytes: Buffer }> {
     const hasValidVersion =
       versionId && versionId !== 'default_version' && versionId !== 'null';
 
@@ -164,15 +169,38 @@ export class S3StorageDriver implements StorageDriver {
 
     const hash = createHash('sha256');
     const stream = res.Body as any;
+    let headerBytes = Buffer.alloc(0);
+
     if (typeof stream.transformToByteArray === 'function') {
       const bytes = await stream.transformToByteArray();
       hash.update(bytes);
+      headerBytes = Buffer.from(bytes.subarray(0, headerByteCount));
     } else {
       for await (const chunk of stream) {
         hash.update(chunk);
+        if (headerBytes.length < headerByteCount) {
+          const needed = headerByteCount - headerBytes.length;
+          const slice = Buffer.isBuffer(chunk)
+            ? chunk.subarray(0, needed)
+            : Buffer.from(chunk).subarray(0, needed);
+          headerBytes = Buffer.concat([headerBytes, slice]);
+        }
       }
     }
-    return hash.digest('hex');
+
+    return {
+      sha256: hash.digest('hex'),
+      headerBytes,
+    };
+  }
+
+  /**
+   * Authoritatively computes full-object SHA-256 digest by streaming the object from storage.
+   * Used when the storage provider does not provide native ChecksumSHA256 in HeadObject.
+   */
+  async computeObjectSha256(bucket: string, key: string, versionId?: string): Promise<string> {
+    const { sha256 } = await this.inspectObject(bucket, key, versionId, 0);
+    return sha256;
   }
 
   /**
@@ -274,3 +302,5 @@ export class S3StorageDriver implements StorageDriver {
     return getSignedUrl(this.client, command, { expiresIn: expiresInSeconds });
   }
 }
+
+export const defaultStorageDriver = new S3StorageDriver();

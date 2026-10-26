@@ -1,5 +1,5 @@
 import { execSync } from 'child_process';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../src/server/db/client';
 
 async function verifySchema() {
   console.log('--- Verifying Prisma Schema & Client Generation ---');
@@ -9,7 +9,6 @@ async function verifySchema() {
   console.log('✅ Prisma schema validation passed.');
 
   // 2. Validate Prisma client reflection
-  const prisma = new PrismaClient();
   const models = [
     'user',
     'teamMember',
@@ -36,6 +35,12 @@ async function verifySchema() {
     'activityFlag',
     'securityRateLimit',
     'backupQuiescenceLease',
+    'roundQualificationPolicy',
+    'roundQualificationDecision',
+    'teamQualificationRecord',
+    'announcement',
+    'scoreDiscrepancyReview',
+    'activityIncidentReview',
   ];
 
   for (const model of models) {

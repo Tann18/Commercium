@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { validateTestDatabaseUrl, assertNotProtectedDatabase } from '../src/server/db/test-db-guard';
 
 // 17 Required Triggers
 export const expectedTriggers = [
@@ -24,7 +25,7 @@ export const expectedTriggers = [
 // 3 Required Stored Procedures
 export const expectedProcs = ['round_half_even', 'finalize_submission_attempt', 'append_audit_log_entry'];
 
-// 13 Named CHECK Constraints
+// 28 Named CHECK Constraints across full migration chain
 export const expectedConstraints = [
   'check_attempt_max_bytes_positive',
   'check_criterion_max_marks_positive',
@@ -39,6 +40,21 @@ export const expectedConstraints = [
   'check_rounding_decimals_range',
   'check_score_non_negative',
   'check_singleton_head_id',
+  'check_round_required_judges_positive',
+  'check_round_weight_non_negative',
+  'check_rule_required_judges_positive',
+  'check_judge_assignment_weight_positive',
+  'check_top_n_positive',
+  'check_percentage_threshold_range',
+  'check_score_threshold_non_negative',
+  'check_announcement_round_requires_room',
+  'check_announcement_title_length',
+  'check_announcement_body_length',
+  'check_announcement_published_details',
+  'check_announcement_archived_details',
+  'check_discrepancy_review_reason_length',
+  'check_round_monitoring_threshold',
+  'check_activity_incident_review_reason_length',
 ];
 
 export async function verifyDatabaseInvariants(prisma: PrismaClient, label: string) {
@@ -137,12 +153,24 @@ function sanitizeUrl(url: string): string {
 }
 
 async function main() {
-  const primaryUrl = process.env.DATABASE_URL;
+  const isTest = process.env.NODE_ENV === 'test' || process.env.VITEST === 'true' || process.env.PLAYWRIGHT === 'true';
+  const primaryUrl = isTest
+    ? (process.env.TEST_DATABASE_URL || process.env.DATABASE_URL)
+    : process.env.DATABASE_URL;
+
   if (!primaryUrl) {
     throw new Error('DATABASE_URL environment variable is required.');
   }
 
   const secondaryUrl = process.env.SECONDARY_DATABASE_URL || process.env.SHADOW_DATABASE_URL;
+
+  if (isTest) {
+    validateTestDatabaseUrl(primaryUrl);
+    if (secondaryUrl) {
+      validateTestDatabaseUrl(secondaryUrl);
+    }
+  }
+
   const isDualMode = Boolean(secondaryUrl && secondaryUrl !== primaryUrl);
 
   console.log('================================================================');
@@ -171,7 +199,7 @@ async function main() {
     }
     console.log('\n🎉 DUAL-DATABASE VERIFICATION PASSED: All invariants verified across both independent databases.');
   } else {
-    console.log(`\n🎉 TARGET DATABASE VERIFICATION PASSED: All ${expectedTriggers.length} triggers, 3 routines, 13 check constraints, and audit invariants verified.`);
+    console.log(`\n🎉 TARGET DATABASE VERIFICATION PASSED: All ${expectedTriggers.length} triggers, 3 routines, ${expectedConstraints.length} check constraints, and audit invariants verified.`);
     console.log('ℹ️  Note: Executed in single-database mode. For dual-database parity checks, provide SECONDARY_DATABASE_URL.');
   }
 }

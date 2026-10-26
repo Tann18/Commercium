@@ -353,7 +353,10 @@ export class PublicationDAL {
   }
 
   /**
-   * Public Leaderboard Getter
+   * Public Leaderboard Getter.
+   * Enforces that a published results snapshot is only returned if it remains strictly valid.
+   * If any evaluation in the round has been reopened or corrected after this publication was released,
+   * the snapshot is marked stale and withheld from the public leaderboard until a new revision is published.
    */
   static async getPublishedLeaderboard(roundId: string) {
     const pub = await prisma.resultPublication.findFirst({
@@ -365,6 +368,100 @@ export class PublicationDAL {
     });
 
     if (!pub) return null;
+
+    // Check if the publication is stale due to reopened evaluations
+    const pubTimestamp = pub.publishedAtUtc || pub.createdAtUtc;
+    const staleOrReopenedEvaluation = await prisma.evaluation.findFirst({
+      where: {
+        submissionVersion: {
+          submission: { roundId },
+        },
+        OR: [
+          { status: 'REOPENED' },
+          {
+            reopenedAtUtc: {
+              gt: pubTimestamp,
+            },
+          },
+        ],
+      },
+      select: { id: true, status: true, reopenedAtUtc: true },
+    });
+
+    if (staleOrReopenedEvaluation) {
+      // Outdated results: do not serve stale snapshot as current official results
+      return null;
+    }
+
     return pub.resultsSnapshot;
+  }
+
+  /**
+   * Retrieves comprehensive publication status for a round.
+   * Indicates whether results are published, verified, drafted, or outdated due to evaluation reopening.
+   */
+  static async getPublicationStatus(roundId: string) {
+    const publications = await prisma.resultPublication.findMany({
+      where: { roundId },
+      orderBy: { revisionNumber: 'desc' },
+    });
+
+    const latestPublished = publications.find((p) => p.status === ResultPublicationStatus.PUBLISHED);
+    const latestDraftOrVerified = publications.find(
+      (p) => p.status === ResultPublicationStatus.DRAFT || p.status === ResultPublicationStatus.VERIFIED
+    );
+
+    const pubTimestamp = latestPublished?.publishedAtUtc || latestPublished?.createdAtUtc;
+
+    const reopenedEvaluation = await prisma.evaluation.findFirst({
+      where: {
+        submissionVersion: {
+          submission: { roundId },
+        },
+        OR: [
+          { status: 'REOPENED' },
+          ...(latestPublished
+            ? [
+                {
+                  reopenedAtUtc: {
+                    gt: pubTimestamp!,
+                  },
+                },
+              ]
+            : []),
+        ],
+      },
+      select: {
+        id: true,
+        status: true,
+        reopenedAtUtc: true,
+        reopenedReason: true,
+      },
+    });
+
+    const isOutdated = !!(latestPublished && reopenedEvaluation);
+
+    return {
+      roundId,
+      hasPublishedResults: !!latestPublished,
+      latestPublishedRevision: latestPublished?.revisionNumber ?? null,
+      publishedAtUtc: latestPublished?.publishedAtUtc ?? null,
+      isOutdated,
+      outdatedReason: isOutdated
+        ? reopenedEvaluation?.status === 'REOPENED'
+          ? `An evaluation is currently reopened for correction (${reopenedEvaluation.reopenedReason || 'Correction in progress'})`
+          : `An evaluation was corrected after Revision #${latestPublished?.revisionNumber} was published. A new draft publication is required to update official results.`
+        : null,
+      latestDraftRevision: latestDraftOrVerified?.revisionNumber ?? null,
+      latestDraftStatus: latestDraftOrVerified?.status ?? null,
+      publications: publications.map((p) => ({
+        id: p.id,
+        revisionNumber: p.revisionNumber,
+        status: p.status,
+        verifiedAtUtc: p.verifiedAtUtc,
+        publishedAtUtc: p.publishedAtUtc,
+        createdAtUtc: p.createdAtUtc,
+      })),
+    };
   }
 }

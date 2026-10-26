@@ -6,6 +6,7 @@ import { PrismaClient } from '@prisma/client';
 import { verifyDatabaseInvariants } from './verify-migrations';
 import { DatabaseBackupManifest, parseDatabaseUrl, sanitizeDatabaseUrl } from './backup-db';
 import { verifyManifestSignature } from '../src/server/backup/manifest-auth';
+import { assertNotProtectedDatabase, assertApprovedDisposableDatabase } from '../src/server/db/test-db-guard';
 
 export interface RestoreDatabaseOptions {
   dumpFilePath: string;
@@ -24,20 +25,17 @@ export async function restoreDatabase(options: RestoreDatabaseOptions): Promise<
 }> {
   const { dumpFilePath, targetDatabaseUrl, allowOverwrite = false, signingKey } = options;
 
-  if (!fs.existsSync(dumpFilePath)) {
-    throw new Error(`Dump archive file does not exist: ${dumpFilePath}`);
-  }
-
   const { user, database } = parseDatabaseUrl(targetDatabaseUrl);
   const container = options.containerName || process.env.POSTGRES_CONTAINER || 'ledgermind-postgres';
 
-  // 1. SAFETY GUARD: Prevent accidental restore over default production/development database
-  const protectedDatabases = ['commercium', 'commercium_clean', 'commercium_test'];
-  if (protectedDatabases.includes(database) && !allowOverwrite) {
-    throw new Error(
-      `SAFETY VIOLATION: Target database '${database}' is a protected persistent database. ` +
-        `Refusing to restore over it without explicit allowOverwrite=true.`
-    );
+  // 1. SAFETY GUARD: Unconditionally prevent restore into protected persistent databases (MUST RUN FIRST)
+  assertNotProtectedDatabase(database);
+  if (process.env.NODE_ENV === 'test' || process.env.VITEST === 'true') {
+    assertApprovedDisposableDatabase(database);
+  }
+
+  if (!fs.existsSync(dumpFilePath)) {
+    throw new Error(`Dump archive file does not exist: ${dumpFilePath}`);
   }
 
   // 2. SAFETY GUARD: Reject restoration into non-empty target database unless allowOverwrite is true

@@ -17,6 +17,7 @@ function serializeRound(round: any) {
   if (!round) return round;
   return {
     ...round,
+    weight: round.weight !== undefined && round.weight !== null ? Number(round.weight) : 1.0,
     maxFileSizeBytes: round.maxFileSizeBytes ? round.maxFileSizeBytes.toString() : '52428800',
     caseDocuments: round.caseDocuments?.map((cd: any) => ({
       ...cd,

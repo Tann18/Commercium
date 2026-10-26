@@ -14,6 +14,7 @@ import { PrismaClient } from '@prisma/client';
 import { S3StorageDriver } from '../src/server/storage/s3-driver';
 import { StorageBackupManifest, StorageObjectBackupEntry } from './backup-storage';
 import { verifyManifestSignature } from '../src/server/backup/manifest-auth';
+import { assertNotProtectedDatabase, validateTestDatabaseUrl } from '../src/server/db/test-db-guard';
 
 export interface RestoreStorageOptions {
   backupDir: string;
@@ -41,6 +42,16 @@ export interface StorageReconciliationReport {
 
 export async function restoreStorage(options: RestoreStorageOptions): Promise<StorageReconciliationReport> {
   const { backupDir, bucketMapping = {}, allowOverwrite = false, signingKey } = options;
+
+  // 0. SAFETY GUARD: Unconditionally validate databaseUrl upfront if supplied
+  if (options.databaseUrl) {
+    if (process.env.NODE_ENV === 'test' || process.env.VITEST === 'true') {
+      validateTestDatabaseUrl(options.databaseUrl);
+    } else {
+      assertNotProtectedDatabase(options.databaseUrl);
+    }
+  }
+
   const manifestPath = path.join(backupDir, 'storage_manifest.json');
 
   if (!fs.existsSync(manifestPath)) {
@@ -262,6 +273,11 @@ export async function restoreStorage(options: RestoreStorageOptions): Promise<St
   const referencedKeys = new Set<string>();
 
   if (options.databaseUrl) {
+    if (process.env.NODE_ENV === 'test' || process.env.VITEST === 'true') {
+      validateTestDatabaseUrl(options.databaseUrl);
+    } else {
+      assertNotProtectedDatabase(options.databaseUrl);
+    }
     console.log(`[Restore-Storage] Running Cross-Service Database Reconciliation...`);
     const prisma = new PrismaClient({ datasources: { db: { url: options.databaseUrl } } });
 

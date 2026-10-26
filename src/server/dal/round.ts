@@ -20,6 +20,8 @@ export interface CreateRoundInput {
   allowLateSubmissions?: boolean;
   maxFileSizeBytes?: bigint | number;
   allowedMimeTypes?: string[];
+  monitoringEnabled?: boolean;
+  monitoringThreshold?: number;
 }
 
 export interface ConfigureRoundInput {
@@ -32,6 +34,8 @@ export interface ConfigureRoundInput {
   maxFileSizeBytes?: bigint | number;
   allowedMimeTypes?: string[];
   status?: RoundStatus;
+  monitoringEnabled?: boolean;
+  monitoringThreshold?: number;
 }
 
 const MIME_TYPE_REGEX = /^[a-zA-Z0-9!#$&^_.+-]+\/[a-zA-Z0-9!#$&^_.+-]+$/;
@@ -137,6 +141,8 @@ export class RoundDAL {
           maxFileSizeBytes: maxBytes,
           allowedMimeTypes,
           status: RoundStatus.DRAFT,
+          monitoringEnabled: input.monitoringEnabled ?? false,
+          monitoringThreshold: input.monitoringThreshold ?? 3,
         },
       });
 
@@ -227,6 +233,19 @@ export class RoundDAL {
       newMimes = input.allowedMimeTypes;
     }
 
+    let newMonitoringEnabled = existing.monitoringEnabled;
+    if (input.monitoringEnabled !== undefined) {
+      newMonitoringEnabled = input.monitoringEnabled;
+    }
+
+    let newMonitoringThreshold = existing.monitoringThreshold;
+    if (input.monitoringThreshold !== undefined) {
+      if (typeof input.monitoringThreshold !== 'number' || !Number.isInteger(input.monitoringThreshold) || input.monitoringThreshold < 1 || input.monitoringThreshold > 100) {
+        throw new ValidationError('monitoringThreshold must be an integer between 1 and 100');
+      }
+      newMonitoringThreshold = input.monitoringThreshold;
+    }
+
     const ip = ctx.session?.ipAddress || '127.0.0.1';
 
     return await prisma.$transaction(async (tx) => {
@@ -242,6 +261,8 @@ export class RoundDAL {
           maxFileSizeBytes: newMaxBytes,
           allowedMimeTypes: newMimes,
           status: input.status ?? existing.status,
+          monitoringEnabled: newMonitoringEnabled,
+          monitoringThreshold: newMonitoringThreshold,
         },
       });
 

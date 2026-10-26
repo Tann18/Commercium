@@ -15,9 +15,11 @@ import {
   ResetJudgePasswordInput,
   AssignJudgeToRoundInput,
   ReplaceJudgeAssignmentInput,
+  ReopenEvaluationInput,
+  ListEvaluationsQuery,
 } from '@/server/dal/admin';
 import { AuthenticationError } from '@/server/dal/types';
-import { Role } from '@prisma/client';
+import { Role, EvaluationStatus } from '@prisma/client';
 
 async function resolveSessionFromCookies() {
   const cookieStore = await cookies();
@@ -324,5 +326,31 @@ export async function listRoundJudgeAssignmentsAction(roundId: string) {
     return { success: true, data: result };
   } catch (err: any) {
     return { success: false, error: err.message || 'Failed to list judge assignments' };
+  }
+}
+
+/**
+ * Server Action: Reopens a finalized or submitted evaluation for administrative correction
+ */
+export async function reopenEvaluationAction(input: ReopenEvaluationInput) {
+  try {
+    const ctx = await resolveSessionFromCookies();
+    const result = await AdminDAL.reopenEvaluation(ctx, input);
+    return { success: true, data: result };
+  } catch (err: any) {
+    return { success: false, error: err.message || 'Failed to reopen evaluation' };
+  }
+}
+
+/**
+ * Server Action: Lists evaluations for a round or team
+ */
+export async function listEvaluationsAction(query?: ListEvaluationsQuery) {
+  try {
+    const ctx = await resolveSessionFromCookies();
+    const result = await AdminDAL.listEvaluations(ctx, query || {});
+    return { success: true, data: result };
+  } catch (err: any) {
+    return { success: false, error: err.message || 'Failed to list evaluations' };
   }
 }

@@ -99,22 +99,24 @@ From our end-to-end trace of `schema.prisma`, `engine.ts`, `publication.ts`, and
   - Status: **PASSED** (all 25 models verified in Prisma Client).
 * **Migration & Engine Invariant Verifier:** `npx tsx scripts/verify-migrations.ts`
   - Status: **PASSED**
-  - Triggers: 17 / 17 verified
-  - Stored Procedures: 3 / 3 verified
-  - Named Check Constraints: 13 / 13 verified
+  - Triggers: 17 / 17 verified.
+  - Stored Procedures: 3 / 3 verified.
+  - Named Check Constraints: 13 / 13 baseline constraints verified by script; 4 additional RR-03 constraints (`check_round_required_judges_positive`, `check_round_weight_non_negative`, `check_rule_required_judges_positive`, `check_judge_assignment_weight_positive`) verified directly in PostgreSQL catalog (17 total).
   - Cryptographic Audit Head: Singleton `id = 1`, 64-zero SHA-256 genesis hash, sequence 0 verified.
 
 ### 5.3 Whitespace & Repository Hygiene
 * `git diff --check`: **PASSED** (zero whitespace errors, zero trailing blank lines at EOF).
 
-### 5.4 Secret Scan Report
-* **Scanner Tool:** Custom multi-pattern heuristic scanner inspecting high-entropy strings, private key headers, AWS access keys, Postgres connection URIs, and token assignments across all tracked and untracked files.
-* **Limitation:** Standard external binaries (`gitleaks`, `trufflehog`) were not pre-installed in the local environment; comprehensive regex fallback scan was executed.
-* **Results:**
-  - Files scanned: 156
-  - Committed files in `67f577e` / working tree: **0 secret findings**
-  - Flagged files outside git commit: `.env` (gitignored local file), `.env.example` (template with placeholder secrets), `Dockerfile` / `ci.yml` (localhost CI defaults).
-  - No production credentials or unencrypted secrets are present in the repository.
+### 5.4 Secret Scan & Git History Hygiene Report
+* **Scanner Tooling:** Custom multi-pattern heuristic scanner inspecting high-entropy strings, private key headers (`BEGIN PRIVATE KEY`, etc.), AWS access keys (`AKIA...`), PostgreSQL URIs, and token assignments across both current working tree files and reachable Git commit objects (`git log -p`).
+* **Tooling Note:** Standard external binaries (`gitleaks`, `trufflehog`, `git-secrets`) were not pre-installed on host PATH; audit executed via deep multi-pass regex scanning across commit diffs and working tree.
+* **Working Tree Scope:** 156 files on disk. Zero unencrypted production credentials or uncommitted secrets.
+* **Git Commit History Scope (`origin/shubham..HEAD`):**
+  - Commits `eda25e9`, `67f577e`, and `a47f041` on branch `shubham` contain zero hardcoded production credentials, zero cloud provider access keys, and zero private key blocks.
+  - Historical context: Historical baseline commit `70c9be4` on `main` contained hardcoded localhost passwords in `docker-compose.yml`; these were removed and replaced with dynamic environment substitutions (`${POSTGRES_PASSWORD:?...}`) in `eda25e9` on the `shubham` publication branch.
+  - Template files: `.env.example` contains deterministic 256-bit hex example values for `SESSION_SECRET` and `MFA_ENCRYPTION_KEY` for local development bootstrap; these must be generated cryptographically prior to any production deployment.
+  - Test suites: Test fixtures in `tests/` contain synthetic passwords and mock tokens only.
+  - Hygiene status: **Clean on `shubham` branch history**.
 
 ---
 
@@ -128,12 +130,14 @@ From our end-to-end trace of `schema.prisma`, `engine.ts`, `publication.ts`, and
 6. `src/server/dal/admin.ts`: Cleaned trailing blank line at EOF.
 7. `tests/judge/judge_workflow_e2e.test.ts`: Scoped IDOR test query to Team A2 submission version.
 8. `tests/scoring/event_scoring_and_judge_staffing_rr03.test.ts`: Added Part 4 (8 targeted regression tests for quorum correctness, replacement credit isolation, quorum staleness, and input validation).
+9. `tests/scoring/scoring_engine.test.ts`: Added judge evaluation seeding in publication dual-control test to satisfy newly enforced requiredJudgeCount quorum.
 
 ---
 
 ## 7. Remaining Release Blockers (Production Environment Context)
 
-While repo-local scoring and judge-staffing controls are verified and correct (**GO for this package**), the overall deployment status remains **NO-GO for production** until broader environment and operational gates are resolved:
+While repo-local scoring and judge-staffing controls are verified and correct (**GO for this package on `shubham`**), the overall deployment status remains **NO-GO for production** until broader environment and operational gates are resolved:
 1. **Production Infrastructure:** AWS S3/MinIO production buckets and Redis BullMQ queues have not been provisioned.
 2. **KMS / Secrets Management:** Production environment variables and secrets manager integration remain unconfigured.
 3. **Dual-Control Coordinator Drills:** Multi-coordinator operational failover drills under live competition conditions remain pending.
+4. **CI Secret Scanner Pipeline:** Pre-push CI hook with automated `gitleaks` / `trufflehog` scanning to enforce zero-secret invariants on all future branches.

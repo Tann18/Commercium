@@ -12,5 +12,7 @@ export default defineConfig({
     environment: 'node',
     testTimeout: 30000,
     fileParallelism: false,
+    setupFiles: ['./tests/helpers/test-setup.ts'],
+    exclude: ['**/node_modules/**', '**/tests/e2e/**', '**/tests/load/**'],
   },
 });

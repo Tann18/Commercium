@@ -10,6 +10,12 @@ export interface StorageDriver {
   headObject(bucket: string, key: string, versionId?: string): Promise<StorageObjectMetadata | null>;
   getRangedBytes(bucket: string, key: string, versionId: string, start: number, end: number): Promise<Buffer>;
   computeObjectSha256?(bucket: string, key: string, versionId?: string): Promise<string>;
+  inspectObject?(
+    bucket: string,
+    key: string,
+    versionId?: string,
+    headerByteCount?: number
+  ): Promise<{ sha256: string; headerBytes: Buffer }>;
   copyObject(params: {
     sourceBucket: string;
     sourceKey: string;
@@ -29,6 +35,15 @@ export interface FinalizeUploadInput {
   mimeType: string;
   isRecovery?: boolean;
   expectedChecksumSha256?: string;
+  prefetchedSubmission?: {
+    id: string;
+    round: {
+      maxFileSizeBytes: bigint;
+      deadlineUtc: Date;
+      gracePeriodSeconds: number;
+      allowLateSubmissions: boolean;
+    };
+  };
 }
 
 export interface FinalizeUploadResult {

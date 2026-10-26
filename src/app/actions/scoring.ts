@@ -285,3 +285,18 @@ export async function getCumulativeStandingsAction(roomId: string) {
     };
   }
 }
+
+/**
+ * Server Action: Retrieves publication status and freshness/outdated info for a round
+ */
+export async function getPublicationStatusAction(roundId: string) {
+  try {
+    const result = await PublicationDAL.getPublicationStatus(roundId);
+    return { success: true, data: result };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err.message || 'Failed to get publication status',
+    };
+  }
+}

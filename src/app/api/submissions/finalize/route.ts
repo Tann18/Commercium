@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { resolveRouteSession } from '@/server/dal/route-auth';
 import { SubmissionDAL } from '@/server/dal/submission';
 import { UploadStateMachine } from '@/server/upload/state-machine';
-import { S3StorageDriver } from '@/server/storage/s3-driver';
+import { defaultStorageDriver } from '@/server/storage/s3-driver';
 
 export async function POST(request: NextRequest) {
   try {
@@ -18,13 +18,12 @@ export async function POST(request: NextRequest) {
     }
 
     // SEC-01B: Enforce server-side attempt ownership and room boundaries BEFORE lease or storage
-    await SubmissionDAL.requireAttemptAccess(ctx, attemptId);
+    const auth = await SubmissionDAL.requireAttemptAccess(ctx, attemptId);
 
     const quarantineBucket = process.env.S3_QUARANTINE_BUCKET || 'commercium-quarantine';
     const acceptedBucket = process.env.S3_ACCEPTED_BUCKET || 'commercium-accepted';
 
-    const driver = new S3StorageDriver();
-    const stateMachine = new UploadStateMachine(driver);
+    const stateMachine = new UploadStateMachine(defaultStorageDriver);
 
     const result = await stateMachine.finalizeAttempt({
       attemptId,
@@ -34,6 +33,7 @@ export async function POST(request: NextRequest) {
       mimeType,
       isRecovery,
       expectedChecksumSha256,
+      prefetchedSubmission: auth.submission,
     });
 
     return NextResponse.json(result);

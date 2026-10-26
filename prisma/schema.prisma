@@ -77,6 +77,52 @@ enum JudgeAssignmentStatus {
   RECUSED
 }
 
+enum AdvancementPolicyType {
+  TOP_N
+  SCORE_THRESHOLD
+  PERCENTAGE_THRESHOLD
+  MANUAL_REVIEW
+  NO_AUTOMATIC_ADVANCEMENT
+}
+
+enum CutoffTiePolicy {
+  TIE_BREAKER_STRICT
+  ADVANCE_ALL_TIED
+  ELIMINATE_ALL_TIED
+}
+
+enum QualificationDecisionStatus {
+  PROVISIONAL
+  APPROVED
+  SUPERSEDED
+  OUTDATED
+}
+
+enum TeamQualificationStatus {
+  QUALIFIED
+  ELIMINATED
+  RECUSED_INELIGIBLE
+  DISQUALIFIED
+}
+
+enum AnnouncementStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum DiscrepancyReviewStatus {
+  PENDING
+  REVIEWED
+  DISMISSED
+}
+
+enum IncidentReviewStatus {
+  PENDING
+  REVIEWED
+  DISMISSED
+}
+
 model User {
   id               String    @id @default(uuid())
   username         String    @unique // Unique username or institutional email
@@ -97,6 +143,13 @@ model User {
   reopenedEvaluations    Evaluation[]            @relation("ReopenedBy")
   publishedResults       ResultPublication[]     @relation("PublishedBy")
   verifiedResults        ResultPublication[]     @relation("VerifiedBy")
+  approvedQualifications RoundQualificationDecision[] @relation("ApprovedQualificationDecisions")
+  authoredAnnouncements  Announcement[]          @relation("AuthoredAnnouncements")
+  publishedAnnouncements Announcement[]          @relation("PublishedAnnouncements")
+  archivedAnnouncements  Announcement[]          @relation("ArchivedAnnouncements")
+  reviewedScoreDiscrepancies ScoreDiscrepancyReview[] @relation("ReviewedScoreDiscrepancies")
+  activityFlags          ActivityFlag[]          @relation("UserActivityFlags")
+  reviewedActivityIncidents ActivityIncidentReview[] @relation("ReviewedActivityIncidents")
   auditLogs              AuditLog[]
   sessions               Session[]
 }
@@ -156,6 +209,7 @@ model EventRoom {
   coordinators  CoordinatorAssignment[]
   rounds        Round[]
   teams         Team[]
+  announcements Announcement[]
 
   @@unique([eventId, name])
 }
@@ -182,9 +236,12 @@ model Team {
   createdAtUtc  DateTime              @default(now()) @db.Timestamptz
 
   members       TeamMember[]
-  submissions   TeamSubmission[]
-  judgeTeams    JudgeTeamAssignment[]
-  flags         ActivityFlag[]
+  submissions          TeamSubmission[]
+  judgeTeams           JudgeTeamAssignment[]
+  qualificationRecords TeamQualificationRecord[]
+  flags                ActivityFlag[]
+  discrepancyReviews   ScoreDiscrepancyReview[]
+  incidentReviews      ActivityIncidentReview[]
 
   @@unique([id, roomId]) // Composite key for cross-record room matching
   @@index([roomId])
@@ -206,14 +263,24 @@ model Round {
   weight               Decimal               @default(1.0) @db.Decimal(5, 2)
   maxFileSizeBytes     BigInt                @default(52428800) // 50MB (52,428,800 bytes)
   allowedMimeTypes     String[]
+  monitoringEnabled    Boolean               @default(false)
+  monitoringThreshold  Int                   @default(3)
   createdAtUtc         DateTime              @default(now()) @db.Timestamptz
   updatedAtUtc         DateTime              @updatedAt @db.Timestamptz
 
   caseDocuments        CaseDocument[]
   submissions          TeamSubmission[]
   judgeAssignments     JudgeAssignment[]
-  scoringRuleVersions  ScoringRuleVersion[]
-  resultPublications   ResultPublication[]
+  scoringRuleVersions    ScoringRuleVersion[]
+  resultPublications     ResultPublication[]
+  qualificationPolicy    RoundQualificationPolicy?    @relation("SourceRoundPolicy")
+  destinationForPolicies RoundQualificationPolicy[]   @relation("DestinationRoundPolicy")
+  sourceDecisions        RoundQualificationDecision[] @relation("SourceRoundDecisions")
+  destinationDecisions   RoundQualificationDecision[] @relation("DestinationRoundDecisions")
+  announcements          Announcement[]
+  discrepancyReviews     ScoreDiscrepancyReview[]
+  activityFlags          ActivityFlag[]
+  incidentReviews        ActivityIncidentReview[]
 
   @@unique([id, roomId]) // Composite key for cross-record room matching
   @@unique([roomId, roundNumber])
@@ -370,6 +437,7 @@ model EvaluationCriterion {
   orderIndex           Int
 
   scores               EvaluationCriterionScore[]
+  discrepancyReviews   ScoreDiscrepancyReview[]
 
   @@unique([scoringRuleVersionId, orderIndex])
 }
@@ -475,14 +543,41 @@ model AuditChainHead {
 }
 
 model ActivityFlag {
-  id           String   @id @default(uuid())
-  teamId       String
-  team         Team     @relation(fields: [teamId], references: [id], onDelete: Restrict)
-  eventType    String
-  durationMs   Int?
-  createdAtUtc DateTime @default(now()) @db.Timestamptz
+  id              String   @id @default(uuid())
+  teamId          String
+  team            Team     @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  roundId         String?
+  round           Round?   @relation(fields: [roundId], references: [id], onDelete: Restrict)
+  userId          String?
+  user            User?    @relation("UserActivityFlags", fields: [userId], references: [id], onDelete: Restrict)
+  eventType       String
+  durationMs      Int?
+  clientTimestamp DateTime? @db.Timestamptz
+  clientNonce     String?
+  metadata        Json?
+  createdAtUtc    DateTime @default(now()) @db.Timestamptz
 
   @@index([teamId, createdAtUtc])
+  @@index([roundId, teamId, createdAtUtc])
+}
+
+model ActivityIncidentReview {
+  id               String               @id @default(uuid())
+  roundId          String
+  round            Round                @relation(fields: [roundId], references: [id], onDelete: Restrict)
+  teamId           String
+  team             Team                 @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  status           IncidentReviewStatus @default(PENDING)
+  reviewedByUserId String
+  reviewedBy       User                 @relation("ReviewedActivityIncidents", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+  reason           String
+  reviewedAtUtc    DateTime             @default(now()) @db.Timestamptz
+  createdAtUtc     DateTime             @default(now()) @db.Timestamptz
+  updatedAtUtc     DateTime             @updatedAt @db.Timestamptz
+
+  @@unique([roundId, teamId])
+  @@index([roundId, status])
+  @@index([reviewedByUserId])
 }
 
 model SecurityRateLimit {
@@ -506,4 +601,109 @@ model BackupQuiescenceLease {
 
   @@index([leaseExpiresAtUtc])
   @@map("_backup_quiescence_lease")
+}
+
+model RoundQualificationPolicy {
+  id                  String                @id @default(uuid())
+  roundId             String                @unique
+  round               Round                 @relation("SourceRoundPolicy", fields: [roundId], references: [id], onDelete: Cascade)
+  policyType          AdvancementPolicyType @default(NO_AUTOMATIC_ADVANCEMENT)
+  topN                Int?
+  scoreThreshold      Decimal?              @db.Decimal(8, 4)
+  percentageThreshold Decimal?              @db.Decimal(5, 2)
+  cutoffTiePolicy     CutoffTiePolicy       @default(TIE_BREAKER_STRICT)
+  destinationRoundId  String?
+  destinationRound    Round?                @relation("DestinationRoundPolicy", fields: [destinationRoundId], references: [id], onDelete: SetNull)
+  createdAtUtc        DateTime              @default(now()) @db.Timestamptz
+  updatedAtUtc        DateTime              @updatedAt @db.Timestamptz
+
+  @@index([destinationRoundId])
+}
+
+model RoundQualificationDecision {
+  id                        String                      @id @default(uuid())
+  sourceRoundId             String
+  sourceRound               Round                       @relation("SourceRoundDecisions", fields: [sourceRoundId], references: [id], onDelete: Restrict)
+  destinationRoundId        String?
+  destinationRound          Round?                      @relation("DestinationRoundDecisions", fields: [destinationRoundId], references: [id], onDelete: SetNull)
+  publicationRevisionNumber Int
+  status                    QualificationDecisionStatus @default(PROVISIONAL)
+  policySnapshot            Json
+  standingsSnapshot         Json
+  approvedByUserId          String?
+  approvedBy                User?                       @relation("ApprovedQualificationDecisions", fields: [approvedByUserId], references: [id])
+  approvedAtUtc             DateTime?                   @db.Timestamptz
+  createdAtUtc              DateTime                    @default(now()) @db.Timestamptz
+
+  records                   TeamQualificationRecord[]
+
+  @@index([sourceRoundId, status])
+  @@index([destinationRoundId])
+}
+
+model TeamQualificationRecord {
+  id                String                     @id @default(uuid())
+  decisionId        String
+  decision          RoundQualificationDecision @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  teamId            String
+  team              Team                       @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  rank              Int
+  score             Decimal?                   @db.Decimal(8, 4)
+  status            TeamQualificationStatus
+  isCutoffTied      Boolean                    @default(false)
+  advancedToRoundId String?
+  advancedAtUtc     DateTime?                  @db.Timestamptz
+  notes             String?
+
+  @@unique([decisionId, teamId])
+  @@index([teamId])
+}
+
+model Announcement {
+  id                String             @id @default(uuid())
+  title             String
+  body              String
+  status            AnnouncementStatus @default(DRAFT)
+  authorUserId      String
+  author            User               @relation("AuthoredAnnouncements", fields: [authorUserId], references: [id], onDelete: Restrict)
+  roomId            String?
+  room              EventRoom?         @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  roundId           String?
+  round             Round?             @relation(fields: [roundId], references: [id], onDelete: Restrict)
+  publishedAtUtc    DateTime?          @db.Timestamptz
+  publishedByUserId String?
+  publishedBy       User?              @relation("PublishedAnnouncements", fields: [publishedByUserId], references: [id], onDelete: Restrict)
+  scheduledForUtc   DateTime?          @db.Timestamptz
+  archivedAtUtc     DateTime?          @db.Timestamptz
+  archivedByUserId  String?
+  archivedBy        User?              @relation("ArchivedAnnouncements", fields: [archivedByUserId], references: [id], onDelete: Restrict)
+  createdAtUtc      DateTime           @default(now()) @db.Timestamptz
+  updatedAtUtc      DateTime           @updatedAt @db.Timestamptz
+
+  @@index([status, publishedAtUtc])
+  @@index([roomId, roundId, status])
+  @@index([scheduledForUtc, status])
+}
+
+model ScoreDiscrepancyReview {
+  id                         String                  @id @default(uuid())
+  roundId                    String
+  round                      Round                   @relation(fields: [roundId], references: [id], onDelete: Restrict)
+  teamId                     String
+  team                       Team                    @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  criterionId                String?
+  criterion                  EvaluationCriterion?    @relation(fields: [criterionId], references: [id], onDelete: Restrict)
+  status                     DiscrepancyReviewStatus @default(PENDING)
+  reviewedByUserId           String
+  reviewedBy                 User                    @relation("ReviewedScoreDiscrepancies", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+  reason                     String
+  reviewedAtUtc              DateTime                @default(now()) @db.Timestamptz
+  ruleVersionId              String
+  evaluationRevisionSnapshot String                  @default("{}")
+  createdAtUtc               DateTime                @default(now()) @db.Timestamptz
+  updatedAtUtc               DateTime                @updatedAt @db.Timestamptz
+
+  @@index([roundId, teamId])
+  @@index([reviewedByUserId])
+  @@index([roundId, status])
 }

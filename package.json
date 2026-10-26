@@ -13,14 +13,21 @@
     "backup:storage": "npx tsx scripts/backup-storage.ts",
     "restore:storage": "npx tsx scripts/restore-storage.ts",
     "backup:snapshot": "npx tsx scripts/backup-coordinated.ts",
-    "test": "vitest run"
+    "prisma:safe": "npx tsx scripts/guarded-prisma.ts",
+    "migrate:deploy": "npx tsx scripts/guarded-prisma.ts migrate deploy",
+    "migrate:status": "npx tsx scripts/guarded-prisma.ts migrate status",
+    "migrate:reset": "npx tsx scripts/guarded-prisma.ts migrate reset",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "devDependencies": {
+    "@playwright/test": "^1.64.1",
     "@prisma/client": "^6.19.3",
     "@types/node": "^26.6.5",
+    "@types/pdfkit": "^0.17.7",
     "@types/react": "^18.3.31",
     "@types/react-dom": "^18.3.7",
     "prisma": "^6.19.3",
@@ -33,7 +40,9 @@
     "@aws-sdk/s3-request-presigner": "^3.1149.0",
     "@node-rs/argon2": "^2.2.2",
     "dotenv": "^18.0.7",
+    "exceljs": "^4.4.0",
     "next": "^14.2.35",
+    "pdfkit": "^0.20.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   }

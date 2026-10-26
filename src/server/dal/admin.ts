@@ -10,9 +10,15 @@ import {
 import { AuthDAL } from './auth';
 import { CredentialService } from '../auth/credentials';
 import { ScoringEngine } from '../scoring/engine';
-import { Role, RoundStatus, JudgeAssignmentStatus } from '@prisma/client';
+import { Role, RoundStatus, JudgeAssignmentStatus, EvaluationStatus, ResultPublicationStatus, UploadAttemptStatus } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 import crypto from 'crypto';
+import { PublicationDAL } from '../scoring/publication';
+import { ExcelGenerator } from '../export/excel-generator';
+import { PdfGenerator } from '../export/pdf-generator';
+import ExcelJS from 'exceljs';
+import { ExportEvaluationsOptions, ExportSubmissionsOptions, ExportOverviewOptions, sanitizeCellValue } from '../export/types';
+import { SubmissionDAL } from './submission';
 
 export interface CreateJudgeAccountInput {
   username: string;
@@ -35,6 +41,31 @@ export interface AssignJudgeToRoundInput {
 export interface ReplaceJudgeAssignmentInput {
   assignmentId: string;
   newJudgeId: string;
+  reason?: string;
+}
+
+export interface ReopenEvaluationInput {
+  evaluationId: string;
+  reason: string;
+}
+
+export interface ReopenEvaluationResult {
+  evaluationId: string;
+  roundId: string;
+  teamId: string;
+  previousStatus: EvaluationStatus;
+  status: EvaluationStatus;
+  reopenedAtUtc: Date;
+  reopenedByUserId: string;
+  reopenedReason: string;
+  affectedPublicationsCount: number;
+}
+
+export interface ListEvaluationsQuery {
+  roundId?: string;
+  teamId?: string;
+  judgeId?: string;
+  status?: EvaluationStatus;
 }
 
 /**
@@ -794,72 +825,196 @@ export class AdminDAL {
   // =========================================================================
 
   /**
-   * Returns authoritative persisted event oversight state (Admin only).
+   * Authoritative platform-wide operational dashboard query (Admin only).
+   * Aggregates real-time health across users, rooms, teams, deliverables, evaluations,
+   * publications, upcoming milestones, and actionable operational alerts.
    */
-  static async getEventOverview(ctx: SessionContext, eventId?: string) {
+  static async getOperationsDashboard(ctx: SessionContext, eventId?: string) {
     this.validateSession(ctx);
     AuthDAL.requireRole(ctx, [Role.ADMIN]);
 
+    const now = new Date();
+
     const [
       totalUsers,
+      adminsCount,
+      coordinatorsCount,
+      judgesCount,
+      participantsCount,
       totalTeams,
+      totalTeamMembers,
       totalRooms,
       activeRooms,
+      archivedRooms,
       totalRounds,
       totalSubmissions,
+      onTimeSubmissions,
+      lateSubmissions,
+      pendingUploadAttempts,
       totalEvaluations,
+      finalizedEvaluations,
+      submittedEvaluations,
+      draftEvaluations,
+      reopenedEvaluations,
+      recusedEvaluations,
       rooms,
+      reopenedEvaluationsList,
+      upcomingCaseDocs,
+      upcomingDeadlines,
     ] = await Promise.all([
       prisma.user.count(),
+      prisma.user.count({ where: { role: Role.ADMIN } }),
+      prisma.user.count({ where: { role: Role.COORDINATOR } }),
+      prisma.user.count({ where: { role: Role.JUDGE } }),
+      prisma.user.count({ where: { role: Role.PARTICIPANT } }),
       prisma.team.count(),
+      prisma.teamMember.count(),
       prisma.eventRoom.count(),
       prisma.eventRoom.count({ where: { isActive: true } }),
+      prisma.eventRoom.count({ where: { isArchived: true } }),
       prisma.round.count(),
       prisma.teamSubmission.count({ where: { currentVersionId: { not: null } } }),
-      prisma.evaluation.count({ where: { status: 'FINALIZED' } }),
+      prisma.submissionVersion.count({ where: { timelinessStatus: 'ACCEPTED' } }),
+      prisma.submissionVersion.count({ where: { timelinessStatus: 'LATE' } }),
+      prisma.uploadAttempt.count({ where: { status: UploadAttemptStatus.RESERVED, expiresAtUtc: { gt: now } } }),
+      prisma.evaluation.count(),
+      prisma.evaluation.count({ where: { status: EvaluationStatus.FINALIZED } }),
+      prisma.evaluation.count({ where: { status: EvaluationStatus.SUBMITTED } }),
+      prisma.evaluation.count({ where: { status: EvaluationStatus.DRAFT } }),
+      prisma.evaluation.count({ where: { status: EvaluationStatus.REOPENED } }),
+      prisma.judgeTeamAssignment.count({ where: { status: JudgeAssignmentStatus.RECUSED } }),
       prisma.eventRoom.findMany({
         where: eventId ? { eventId } : undefined,
         include: {
           coordinators: {
-            include: {
-              user: { select: SAFE_USER_SELECT },
-            },
+            include: { user: { select: SAFE_USER_SELECT } },
           },
           rounds: {
             include: {
               judgeAssignments: {
-                include: {
-                  judge: { select: SAFE_USER_SELECT },
-                },
+                include: { judge: { select: SAFE_USER_SELECT } },
               },
               resultPublications: {
                 orderBy: { revisionNumber: 'desc' },
-                take: 1,
+              },
+              submissions: {
+                where: { currentVersionId: { not: null } },
               },
             },
             orderBy: { roundNumber: 'asc' },
           },
+          teams: {
+            select: { id: true, teamCode: true, teamName: true },
+          },
           _count: {
+            select: { teams: true, coordinators: true },
+          },
+        },
+      }),
+      prisma.evaluation.findMany({
+        where: {
+          OR: [
+            { status: EvaluationStatus.REOPENED },
+            { reopenedAtUtc: { not: null } },
+          ],
+        },
+        select: {
+          id: true,
+          status: true,
+          reopenedAtUtc: true,
+          reopenedReason: true,
+          submissionVersion: {
             select: {
-              teams: true,
-              coordinators: true,
+              submission: { select: { roundId: true } },
             },
           },
         },
       }),
+      prisma.caseDocument.findMany({
+        where: {
+          scheduledReleaseUtc: { gt: now },
+          isRevoked: false,
+        },
+        include: {
+          round: {
+            select: { id: true, roundNumber: true, title: true, room: { select: { name: true } } },
+          },
+        },
+        orderBy: { scheduledReleaseUtc: 'asc' },
+        take: 5,
+      }),
+      prisma.round.findMany({
+        where: {
+          deadlineUtc: { gt: now },
+          status: RoundStatus.RELEASED,
+        },
+        include: {
+          room: { select: { id: true, name: true } },
+        },
+        orderBy: { deadlineUtc: 'asc' },
+        take: 5,
+      }),
     ]);
 
-    return {
-      metrics: {
-        totalUsers,
-        totalTeams,
-        totalRooms,
-        activeRooms,
-        totalRounds,
-        totalSubmissions,
-        totalEvaluations,
-      },
-      rooms: rooms.map((r) => ({
+    // Build map of reopened evaluations per round to detect publication invalidation without N+1
+    const reopenedByRound = new Map<string, typeof reopenedEvaluationsList>();
+    for (const re of reopenedEvaluationsList) {
+      const rId = re.submissionVersion?.submission?.roundId;
+      if (rId) {
+        if (!reopenedByRound.has(rId)) reopenedByRound.set(rId, []);
+        reopenedByRound.get(rId)!.push(re);
+      }
+    }
+
+    // Publication counts
+    let publishedCount = 0;
+    let outdatedCount = 0;
+    let verifiedCount = 0;
+    let draftCount = 0;
+    let noneCount = 0;
+
+    // Calculate missing submissions across released rounds
+    let missingSubmissions = 0;
+    for (const room of rooms) {
+      for (const rnd of room.rounds) {
+        if (
+          rnd.status === RoundStatus.RELEASED ||
+          rnd.status === RoundStatus.SUBMISSIONS_CLOSED ||
+          rnd.status === RoundStatus.FINALIZED
+        ) {
+          const expected = room.teams.length;
+          const actual = rnd.submissions.length;
+          if (expected > actual) {
+            missingSubmissions += expected - actual;
+          }
+        }
+      }
+    }
+
+    // Operational alerts
+    const alerts: Array<{
+      id: string;
+      severity: 'error' | 'warning' | 'info';
+      title: string;
+      message: string;
+      roomId?: string;
+      roundId?: string;
+    }> = [];
+
+    // Map rooms and determine round publication status
+    const mappedRooms = rooms.map((r) => {
+      // Check room staffing
+      if (!r.isArchived && r._count.coordinators < 2) {
+        alerts.push({
+          id: `room-staffing-${r.id}`,
+          severity: 'warning',
+          title: `Understaffed Room: ${r.name}`,
+          message: `Room has ${r._count.coordinators}/2 designated coordinators. Canonical room activation requires exactly 2 coordinators.`,
+          roomId: r.id,
+        });
+      }
+
+      return {
         id: r.id,
         name: r.name,
         isActive: r.isActive,
@@ -871,16 +1026,162 @@ export class AdminDAL {
           username: c.user.username,
           fullName: c.user.fullName,
         })),
-        rounds: r.rounds.map((rnd) => ({
-          id: rnd.id,
-          roundNumber: rnd.roundNumber,
-          title: rnd.title,
-          status: rnd.status,
-          judgeCount: rnd.judgeAssignments.length,
-          latestPublicationStatus: rnd.resultPublications[0]?.status || 'NONE',
+        rounds: r.rounds.map((rnd) => {
+          const latestPublished = rnd.resultPublications.find(
+            (p) => p.status === ResultPublicationStatus.PUBLISHED
+          );
+          const roundReopened = reopenedByRound.get(rnd.id) || [];
+          const pubTimestamp = latestPublished?.publishedAtUtc || latestPublished?.createdAtUtc;
+
+          const isOutdated = !!(
+            latestPublished &&
+            roundReopened.some(
+              (e) =>
+                e.status === EvaluationStatus.REOPENED ||
+                (pubTimestamp && e.reopenedAtUtc && new Date(e.reopenedAtUtc).getTime() > new Date(pubTimestamp).getTime())
+            )
+          );
+
+          let roundPubStatus = 'NONE';
+          if (latestPublished) {
+            if (isOutdated) {
+              roundPubStatus = 'OUTDATED';
+              outdatedCount++;
+              alerts.push({
+                id: `pub-outdated-${rnd.id}`,
+                severity: 'error',
+                title: `Invalidated Standings: Round #${rnd.roundNumber}`,
+                message: `Published results for "${rnd.title}" in room "${r.name}" were invalidated due to reopened evaluation(s). Revised publication required.`,
+                roomId: r.id,
+                roundId: rnd.id,
+              });
+            } else {
+              roundPubStatus = 'PUBLISHED';
+              publishedCount++;
+            }
+          } else if (rnd.resultPublications.some((p) => p.status === ResultPublicationStatus.VERIFIED)) {
+            roundPubStatus = 'VERIFIED';
+            verifiedCount++;
+          } else if (rnd.resultPublications.some((p) => p.status === ResultPublicationStatus.DRAFT)) {
+            roundPubStatus = 'DRAFT';
+            draftCount++;
+          } else {
+            noneCount++;
+          }
+
+          // Check quorum staffing
+          if (rnd.status === RoundStatus.RELEASED && rnd.judgeAssignments.length < rnd.requiredJudgeCount) {
+            alerts.push({
+              id: `quorum-deficit-${rnd.id}`,
+              severity: 'error',
+              title: `Quorum Deficit: Round #${rnd.roundNumber}`,
+              message: `Round "${rnd.title}" has ${rnd.judgeAssignments.length} judges assigned, but requires ${rnd.requiredJudgeCount} to satisfy quorum rules.`,
+              roomId: r.id,
+              roundId: rnd.id,
+            });
+          }
+
+          return {
+            id: rnd.id,
+            roundNumber: rnd.roundNumber,
+            title: rnd.title,
+            status: rnd.status,
+            judgeCount: rnd.judgeAssignments.length,
+            requiredJudgeCount: rnd.requiredJudgeCount,
+            submissionsCount: rnd.submissions.length,
+            latestPublicationStatus: roundPubStatus,
+            isOutdated,
+          };
+        }),
+      };
+    });
+
+    if (reopenedEvaluations > 0) {
+      alerts.push({
+        id: 'evals-reopened-pending',
+        severity: 'info',
+        title: `${reopenedEvaluations} Evaluation(s) Awaiting Resubmission`,
+        message: 'Evaluations have been reopened for administrative correction and require assigned judges to resubmit marks.',
+      });
+    }
+
+    const fullyStaffedRooms = rooms.filter((r) => !r.isArchived && r._count.coordinators === 2).length;
+    const understaffedRooms = rooms.filter((r) => !r.isArchived && r._count.coordinators < 2).length;
+
+    return {
+      metrics: {
+        totalUsers,
+        totalTeams,
+        totalRooms,
+        activeRooms,
+        totalRounds,
+        totalSubmissions,
+        totalEvaluations,
+        usersByRole: {
+          admin: adminsCount,
+          coordinator: coordinatorsCount,
+          judge: judgesCount,
+          participant: participantsCount,
+        },
+        deliverables: {
+          submitted: totalSubmissions,
+          onTime: onTimeSubmissions,
+          late: lateSubmissions,
+          pendingAttempts: pendingUploadAttempts,
+          missing: missingSubmissions,
+        },
+        evaluationsSummary: {
+          total: totalEvaluations,
+          finalized: finalizedEvaluations,
+          submitted: submittedEvaluations,
+          draft: draftEvaluations,
+          reopened: reopenedEvaluations,
+          recused: recusedEvaluations,
+        },
+        publications: {
+          published: publishedCount,
+          outdated: outdatedCount,
+          verified: verifiedCount,
+          draft: draftCount,
+          none: noneCount,
+        },
+        staffing: {
+          fullyStaffedRooms,
+          understaffedRooms,
+        },
+      },
+      rooms: mappedRooms,
+      upcomingMilestones: {
+        caseReleases: upcomingCaseDocs.map((cd) => ({
+          id: cd.id,
+          title: cd.title,
+          scheduledReleaseUtc: cd.scheduledReleaseUtc,
+          roundId: cd.round.id,
+          roundTitle: cd.round.title,
+          roundNumber: cd.round.roundNumber,
+          roomName: cd.round.room.name,
         })),
-      })),
+        deadlines: upcomingDeadlines.map((rd) => ({
+          id: rd.id,
+          title: rd.title,
+          roundNumber: rd.roundNumber,
+          deadlineUtc: rd.deadlineUtc,
+          roomName: rd.room.name,
+          roomId: rd.roomId,
+        })),
+      },
+      operationalAlerts: alerts,
+      alerts,
+      generatedAtUtc: now.toISOString(),
     };
+  }
+
+  /**
+   * Returns authoritative persisted event oversight state (Admin only).
+   * Forwards to getOperationsDashboard for consistency across the console.
+   */
+  static async getEventOverview(ctx: SessionContext, eventId?: string) {
+    return this.getOperationsDashboard(ctx, eventId);
   }
 
   // =========================================================================
@@ -1691,5 +1992,806 @@ export class AdminDAL {
         status: ta.status,
       })),
     }));
+  }
+
+  /**
+   * Reopens an already SUBMITTED or FINALIZED evaluation for administrative correction.
+   * - Strictly requires Role.ADMIN.
+   * - Enforces non-empty, bounded correction reason (5 to 500 characters).
+   * - Atomically locks Evaluation row and parent Round row for concurrency safety.
+   * - Sets status to REOPENED, updates reopenedAtUtc, reopenedByUserId, and reopenedReason.
+   * - Atomically resets any unfinalized VERIFIED publications for the round to DRAFT.
+   * - Appends a tamper-evident audit log entry via append_audit_log_entry.
+   */
+  static async reopenEvaluation(
+    ctx: SessionContext,
+    input: ReopenEvaluationInput
+  ): Promise<ReopenEvaluationResult> {
+    this.validateSession(ctx);
+    AuthDAL.requireRole(ctx, [Role.ADMIN]);
+
+    if (!input.evaluationId || typeof input.evaluationId !== 'string' || input.evaluationId.trim() === '') {
+      throw new ValidationError('Missing or invalid evaluation identifier');
+    }
+
+    if (!input.reason || typeof input.reason !== 'string') {
+      throw new ValidationError('Correction reason is required');
+    }
+
+    const trimmedReason = input.reason.trim();
+    if (trimmedReason.length < 5 || trimmedReason.length > 500) {
+      throw new ValidationError(
+        'Correction reason must be between 5 and 500 characters'
+      );
+    }
+
+    return await prisma.$transaction(async (tx) => {
+      // 1. Lock Evaluation row for update
+      const lockedEvals = await tx.$queryRawUnsafe<Array<{
+        id: string;
+        status: EvaluationStatus;
+        totalScore: any;
+        submissionVersionId: string;
+        scoringRuleVersionId: string;
+      }>>(
+        `SELECT id, status, "totalScore", "submissionVersionId", "scoringRuleVersionId" FROM "Evaluation" WHERE id = $1 FOR UPDATE`,
+        input.evaluationId
+      );
+
+      if (!lockedEvals || lockedEvals.length === 0) {
+        throw new NotFoundError('Evaluation not found');
+      }
+
+      const lockedEval = lockedEvals[0];
+
+      // 2. Validate current status: only SUBMITTED or FINALIZED evaluations can be reopened
+      if (lockedEval.status === EvaluationStatus.REOPENED) {
+        throw new ConflictError('Evaluation is already in REOPENED status');
+      }
+
+      if (lockedEval.status === EvaluationStatus.DRAFT) {
+        throw new ValidationError('Cannot reopen an evaluation in DRAFT status');
+      }
+
+      if (
+        lockedEval.status !== EvaluationStatus.FINALIZED &&
+        lockedEval.status !== EvaluationStatus.SUBMITTED
+      ) {
+        throw new ValidationError(
+          `Cannot reopen evaluation in ${lockedEval.status} status; only SUBMITTED or FINALIZED evaluations can be reopened`
+        );
+      }
+
+      // 3. Resolve submission, team, and round, and lock parent Round
+      const subVersion = await tx.submissionVersion.findUnique({
+        where: { id: lockedEval.submissionVersionId },
+        select: {
+          submission: {
+            select: { roundId: true, teamId: true },
+          },
+        },
+      });
+
+      if (!subVersion) {
+        throw new NotFoundError('Submission version not found for evaluation');
+      }
+
+      const { roundId, teamId } = subVersion.submission;
+
+      // Lock parent Round for concurrency serialization
+      await tx.$queryRaw`SELECT id FROM "Round" WHERE id = ${roundId} FOR UPDATE;`;
+
+      // 4. Identify affected publications for this round.
+      // Reset any pending VERIFIED publications to DRAFT since underlying score data changed.
+      const publications = await tx.resultPublication.findMany({
+        where: { roundId },
+      });
+
+      for (const pub of publications) {
+        if (pub.status === ResultPublicationStatus.VERIFIED) {
+          await tx.resultPublication.update({
+            where: { id: pub.id },
+            data: {
+              status: ResultPublicationStatus.DRAFT,
+              verifiedByUserId: null,
+              verifiedAtUtc: null,
+            },
+          });
+        }
+      }
+
+      // 5. Update Evaluation to REOPENED
+      const reopenedAtUtc = new Date();
+      const updated = await tx.evaluation.update({
+        where: { id: input.evaluationId },
+        data: {
+          status: EvaluationStatus.REOPENED,
+          reopenedAtUtc,
+          reopenedByUserId: ctx.user.id,
+          reopenedReason: trimmedReason,
+        },
+      });
+
+      // 6. Append tamper-evident audit log entry
+      await tx.$queryRaw`
+        SELECT * FROM append_audit_log_entry(
+          ${ctx.user.id},
+          ${ctx.user.username},
+          ${ctx.user.role}::"Role",
+          'REOPEN_EVALUATION',
+          'Evaluation',
+          ${input.evaluationId},
+          ${JSON.stringify({
+            status: lockedEval.status,
+            totalScore: lockedEval.totalScore ? Number(lockedEval.totalScore) : null,
+          })}::JSONB,
+          ${JSON.stringify({
+            status: EvaluationStatus.REOPENED,
+            reopenedReason: trimmedReason,
+            reopenedByUserId: ctx.user.id,
+            reopenedAtUtc: reopenedAtUtc.toISOString(),
+            affectedRoundId: roundId,
+            affectedPublicationsCount: publications.length,
+          })}::JSONB,
+          ${`Administrative evaluation reopening: ${trimmedReason}`},
+          ${ctx.session?.ipAddress || '127.0.0.1'}
+        );
+      `;
+
+      return {
+        evaluationId: updated.id,
+        roundId,
+        teamId,
+        previousStatus: lockedEval.status,
+        status: updated.status,
+        reopenedAtUtc: updated.reopenedAtUtc!,
+        reopenedByUserId: ctx.user.id,
+        reopenedReason: updated.reopenedReason!,
+        affectedPublicationsCount: publications.length,
+      };
+    });
+  }
+
+  /**
+   * Lists evaluations with full context (team, judge, criteria scores, round, reopening info).
+   * - Accessible to ADMIN (all rounds) or COORDINATOR (assigned rooms only).
+   */
+  static async listEvaluations(ctx: SessionContext, query: ListEvaluationsQuery = {}) {
+    this.validateSession(ctx);
+    AuthDAL.requireRole(ctx, [Role.ADMIN, Role.COORDINATOR]);
+
+    if (ctx.user.role === Role.COORDINATOR) {
+      if (!query.roundId) {
+        throw new ValidationError('Coordinators must specify a roundId to list evaluations');
+      }
+      const round = await prisma.round.findUnique({
+        where: { id: query.roundId },
+        select: { roomId: true },
+      });
+      if (!round) throw new NotFoundError('Round not found');
+      await AuthDAL.requireCoordinatorRoom(ctx, round.roomId);
+    }
+
+    const whereClause: any = {};
+    if (query.status) {
+      whereClause.status = query.status;
+    }
+    if (query.judgeId) {
+      whereClause.judgeId = query.judgeId;
+    }
+    if (query.roundId || query.teamId) {
+      whereClause.submissionVersion = {
+        submission: {
+          ...(query.roundId ? { roundId: query.roundId } : {}),
+          ...(query.teamId ? { teamId: query.teamId } : {}),
+        },
+      };
+    }
+
+    const evaluations = await prisma.evaluation.findMany({
+      where: whereClause,
+      include: {
+        judge: {
+          select: {
+            id: true,
+            username: true,
+            fullName: true,
+          },
+        },
+        reopenedBy: {
+          select: {
+            id: true,
+            username: true,
+            fullName: true,
+          },
+        },
+        submissionVersion: {
+          include: {
+            submission: {
+              include: {
+                team: {
+                  select: {
+                    id: true,
+                    teamCode: true,
+                    teamName: true,
+                  },
+                },
+                round: {
+                  select: {
+                    id: true,
+                    title: true,
+                    roundNumber: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        criterionScores: {
+          include: {
+            criterion: {
+              select: {
+                id: true,
+                name: true,
+                maxMarks: true,
+                weight: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: { updatedAtUtc: 'desc' },
+    });
+
+    return evaluations.map((e) => ({
+      id: e.id,
+      submissionVersionId: e.submissionVersionId,
+      roundId: e.submissionVersion.submission.round.id,
+      roundTitle: e.submissionVersion.submission.round.title,
+      roundNumber: e.submissionVersion.submission.round.roundNumber,
+      teamId: e.submissionVersion.submission.team.id,
+      teamCode: e.submissionVersion.submission.team.teamCode,
+      teamName: e.submissionVersion.submission.team.teamName,
+      judgeId: e.judge.id,
+      judgeName: e.judge.fullName,
+      judgeUsername: e.judge.username,
+      status: e.status,
+      currentRevision: e.currentRevision,
+      totalScore: e.totalScore ? Number(e.totalScore) : null,
+      judgeFeedback: e.judgeFeedback,
+      finalizedAtUtc: e.finalizedAtUtc,
+      reopenedAtUtc: e.reopenedAtUtc,
+      reopenedReason: e.reopenedReason,
+      reopenedBy: e.reopenedBy
+        ? {
+            id: e.reopenedBy.id,
+            fullName: e.reopenedBy.fullName,
+            username: e.reopenedBy.username,
+          }
+        : null,
+      createdAtUtc: e.createdAtUtc,
+      updatedAtUtc: e.updatedAtUtc,
+      criterionScores: e.criterionScores.map((cs) => ({
+        criterionId: cs.criterionId,
+        criterionName: cs.criterion.name,
+        maxMarks: Number(cs.criterion.maxMarks),
+        weight: Number(cs.criterion.weight),
+        scoreAwarded: Number(cs.scoreAwarded),
+        notes: cs.notes,
+      })),
+    }));
+  }
+
+  // =========================================================================
+  // EXPORT ENGINE: EXCEL (.xlsx) & PDF (.pdf)
+  // =========================================================================
+
+  /**
+   * Helper to retrieve validated round and result snapshot for export
+   */
+  private static async getExportResultsData(ctx: SessionContext, roundId: string) {
+    this.validateSession(ctx);
+    AuthDAL.requireRole(ctx, [Role.ADMIN, Role.COORDINATOR]);
+
+    if (!roundId || roundId.trim() === '') {
+      throw new ValidationError('roundId is required');
+    }
+
+    const round = await prisma.round.findUnique({
+      where: { id: roundId },
+      include: {
+        room: { select: { id: true, name: true } },
+        resultPublications: {
+          where: { status: ResultPublicationStatus.PUBLISHED },
+          orderBy: { revisionNumber: 'desc' },
+          take: 1,
+          include: {
+            verifiedBy: { select: { fullName: true } },
+            publishedBy: { select: { fullName: true } },
+          },
+        },
+      },
+    });
+
+    if (!round) {
+      throw new NotFoundError(`Round ${roundId} not found`);
+    }
+
+    if (ctx.user.role === Role.COORDINATOR) {
+      await AuthDAL.requireCoordinatorRoom(ctx, round.roomId);
+    }
+
+    const pubStatus = await PublicationDAL.getPublicationStatus(roundId);
+
+    let rankings: Array<{
+      rank: number;
+      teamCode: string;
+      teamName: string;
+      finalScore: number;
+      evaluationsCount: number;
+    }> = [];
+
+    const latestPub = round.resultPublications[0];
+
+    if (latestPub && latestPub.resultsSnapshot) {
+      const snap = latestPub.resultsSnapshot as any;
+      rankings = snap.rankings || [];
+    } else {
+      const snap = await ScoringEngine.calculateRoundSnapshot(roundId);
+      rankings = snap.rankings || [];
+    }
+
+    // Fetch active scoring rule for this round
+    const activeRule = await prisma.scoringRuleVersion.findFirst({
+      where: { roundId, isActive: true },
+      include: {
+        criteria: {
+          orderBy: { orderIndex: 'asc' },
+        },
+      },
+    });
+
+    return {
+      round: {
+        id: round.id,
+        roundNumber: round.roundNumber,
+        title: round.title,
+        roomName: round.room.name,
+      },
+      publicationStatus: pubStatus,
+      publishedMeta: latestPub
+        ? {
+            verifiedBy: latestPub.verifiedBy?.fullName || undefined,
+            publishedBy: latestPub.publishedBy?.fullName || undefined,
+          }
+        : null,
+      rankings,
+      scoringRule: activeRule
+        ? {
+            rubricName: activeRule.rubricName,
+            criterionAggregation: activeRule.criterionAggregation,
+            judgeAggregation: activeRule.judgeAggregation,
+            tieBreakerPolicy: activeRule.tieBreakerPolicy,
+            requiredJudgeCount: activeRule.requiredJudgeCount,
+            criteria: activeRule.criteria.map((c) => ({
+              name: c.name,
+              maxMarks: Number(c.maxMarks),
+              weight: Number(c.weight),
+              description: c.description,
+            })),
+          }
+        : null,
+    };
+  }
+
+  /**
+   * Generates a genuine .xlsx workbook containing round results, rankings, and metadata.
+   */
+  static async exportResultsWorkbook(ctx: SessionContext, roundId: string): Promise<Buffer> {
+    const data = await this.getExportResultsData(ctx, roundId);
+    return ExcelGenerator.generateResultsWorkbook(data);
+  }
+
+  /**
+   * Generates a genuine .pdf document containing round results and standings.
+   */
+  static async exportResultsPdf(ctx: SessionContext, roundId: string): Promise<Buffer> {
+    const data = await this.getExportResultsData(ctx, roundId);
+    return PdfGenerator.generateResultsPdf(data);
+  }
+
+  /**
+   * Generates a genuine .xlsx workbook of evaluations and marking sheets.
+   */
+  static async exportEvaluationsWorkbook(ctx: SessionContext, options: ExportEvaluationsOptions): Promise<Buffer> {
+    this.validateSession(ctx);
+    AuthDAL.requireRole(ctx, [Role.ADMIN, Role.COORDINATOR]);
+
+    const evaluations = await this.listEvaluations(ctx, { roundId: options.roundId });
+
+    let title = 'Platform Evaluations';
+    if (options.roundId) {
+      const rd = await prisma.round.findUnique({
+        where: { id: options.roundId },
+        select: { roundNumber: true, title: true, room: { select: { name: true } } },
+      });
+      if (rd) title = `Room "${rd.room.name}" - Round #${rd.roundNumber}: ${rd.title}`;
+    }
+
+    return ExcelGenerator.generateEvaluationsWorkbook({
+      title,
+      evaluations: evaluations.map((e) => ({
+        id: e.id,
+        roundNumber: e.roundNumber,
+        roundTitle: e.roundTitle,
+        teamCode: e.teamCode,
+        teamName: e.teamName,
+        judgeUsername: e.judgeUsername,
+        judgeName: e.judgeName,
+        status: e.status,
+        totalScore: e.totalScore,
+        judgeFeedback: e.judgeFeedback,
+        reopenedReason: e.reopenedReason,
+        finalizedAtUtc: e.finalizedAtUtc,
+        criterionScores: e.criterionScores,
+      })),
+      includeCriteria: options.includeCriteria ?? true,
+    });
+  }
+
+  /**
+   * Generates a genuine .pdf document of evaluations and marking sheets.
+   */
+  static async exportEvaluationsPdf(ctx: SessionContext, options: ExportEvaluationsOptions): Promise<Buffer> {
+    this.validateSession(ctx);
+    AuthDAL.requireRole(ctx, [Role.ADMIN, Role.COORDINATOR]);
+
+    const evaluations = await this.listEvaluations(ctx, { roundId: options.roundId });
+
+    let title = 'Platform Evaluations';
+    if (options.roundId) {
+      const rd = await prisma.round.findUnique({
+        where: { id: options.roundId },
+        select: { roundNumber: true, title: true, room: { select: { name: true } } },
+      });
+      if (rd) title = `Room "${rd.room.name}" - Round #${rd.roundNumber}: ${rd.title}`;
+    }
+
+    return PdfGenerator.generateEvaluationsPdf({
+      title,
+      evaluations: evaluations.map((e) => ({
+        id: e.id,
+        roundNumber: e.roundNumber,
+        roundTitle: e.roundTitle,
+        teamCode: e.teamCode,
+        teamName: e.teamName,
+        judgeName: e.judgeName,
+        status: e.status,
+        totalScore: e.totalScore,
+        judgeFeedback: e.judgeFeedback,
+        reopenedReason: e.reopenedReason,
+        criterionScores: e.criterionScores,
+      })),
+      includeCriteria: options.includeCriteria ?? false,
+    });
+  }
+
+  /**
+   * Helper to retrieve validated submissions and version history
+   */
+  private static async getExportSubmissionsData(ctx: SessionContext, options: ExportSubmissionsOptions) {
+    this.validateSession(ctx);
+    AuthDAL.requireRole(ctx, [Role.ADMIN, Role.COORDINATOR]);
+
+    let title = 'Deliverable Submissions';
+    let submissionsList: any[] = [];
+    let versionsHistoryList: any[] = [];
+
+    if (options.roundId) {
+      const round = await prisma.round.findUnique({
+        where: { id: options.roundId },
+        include: { room: true },
+      });
+      if (!round) {
+        throw new NotFoundError(`Round ${options.roundId} not found`);
+      }
+      if (ctx.user.role === Role.COORDINATOR) {
+        await AuthDAL.requireCoordinatorRoom(ctx, round.roomId);
+      }
+
+      title = `Room "${round.room.name}" - Round #${round.roundNumber}: ${round.title}`;
+
+      // Get all teams in this room to accurately show MISSING deliverables
+      const teams = await prisma.team.findMany({
+        where: { roomId: round.roomId, isArchived: false },
+        include: {
+          submissions: {
+            where: { roundId: round.id },
+            include: { currentVersion: true },
+          },
+        },
+        orderBy: { teamCode: 'asc' },
+      });
+
+      submissionsList = teams.map((t) => {
+        const sub = t.submissions[0];
+        const ver = sub?.currentVersion;
+        let status: 'ACCEPTED' | 'LATE' | 'MISSING' = 'MISSING';
+        if (ver) {
+          status = ver.timelinessStatus === 'LATE' ? 'LATE' : 'ACCEPTED';
+        }
+
+        return {
+          teamCode: t.teamCode,
+          teamName: t.teamName,
+          roomName: round.room.name,
+          roundNumber: round.roundNumber,
+          roundTitle: round.title,
+          currentVersionNumber: ver ? ver.versionNumber : null,
+          status,
+          submittedAtUtc: ver ? ver.submittedAtUtc : null,
+          fileName: ver ? ver.fileName : null,
+          fileSizeBytes: ver ? ver.fileSizeBytes : null,
+          checksumSha256: ver ? ver.checksumSha256 : null,
+        };
+      });
+
+      if (options.includeHistory) {
+        const versions = await prisma.submissionVersion.findMany({
+          where: {
+            submission: { roundId: options.roundId },
+          },
+          include: {
+            submission: {
+              include: { team: true, round: true },
+            },
+          },
+          orderBy: [{ submissionId: 'asc' }, { versionNumber: 'asc' }],
+        });
+
+        versionsHistoryList = versions.map((v) => ({
+          teamCode: v.submission.team.teamCode,
+          teamName: v.submission.team.teamName,
+          roundNumber: v.submission.round.roundNumber,
+          versionNumber: v.versionNumber,
+          status: v.status,
+          isLate: v.timelinessStatus === 'LATE',
+          fileSizeBytes: v.fileSizeBytes,
+          checksumSha256: v.checksumSha256,
+          createdAtUtc: v.submittedAtUtc,
+        }));
+      }
+    } else {
+      // Global / Room-scoped submissions query
+      if (options.roomId && ctx.user.role === Role.COORDINATOR) {
+        await AuthDAL.requireCoordinatorRoom(ctx, options.roomId);
+      }
+
+      const submissions = await prisma.teamSubmission.findMany({
+        where: options.roomId ? { roomId: options.roomId } : undefined,
+        include: {
+          team: true,
+          round: { include: { room: true } },
+          currentVersion: true,
+        },
+        orderBy: [{ roomId: 'asc' }, { roundId: 'asc' }],
+        take: 1000,
+      });
+
+      submissionsList = submissions.map((s) => ({
+        teamCode: s.team.teamCode,
+        teamName: s.team.teamName,
+        roomName: s.round.room.name,
+        roundNumber: s.round.roundNumber,
+        roundTitle: s.round.title,
+        currentVersionNumber: s.currentVersion ? s.currentVersion.versionNumber : null,
+        status: s.currentVersion ? (s.currentVersion.timelinessStatus === 'LATE' ? 'LATE' : 'ACCEPTED') : 'MISSING',
+        submittedAtUtc: s.currentVersion ? s.currentVersion.submittedAtUtc : null,
+        fileName: s.currentVersion ? s.currentVersion.fileName : null,
+        fileSizeBytes: s.currentVersion ? s.currentVersion.fileSizeBytes : null,
+        checksumSha256: s.currentVersion ? s.currentVersion.checksumSha256 : null,
+      }));
+    }
+
+    return { title, submissionsList, versionsHistoryList };
+  }
+
+  /**
+   * Generates a genuine .xlsx workbook of submissions and deliverable history.
+   */
+  static async exportSubmissionsWorkbook(ctx: SessionContext, options: ExportSubmissionsOptions): Promise<Buffer> {
+    const { title, submissionsList, versionsHistoryList } = await this.getExportSubmissionsData(ctx, options);
+    return ExcelGenerator.generateSubmissionsWorkbook({
+      title,
+      submissions: submissionsList,
+      versionsHistory: versionsHistoryList,
+    });
+  }
+
+  /**
+   * Generates a genuine .pdf document of submissions and deliverable history.
+   */
+  static async exportSubmissionsPdf(ctx: SessionContext, options: ExportSubmissionsOptions): Promise<Buffer> {
+    const { title, submissionsList } = await this.getExportSubmissionsData(ctx, options);
+    return PdfGenerator.generateSubmissionsPdf({
+      title,
+      submissions: submissionsList,
+    });
+  }
+
+  /**
+   * Generates a genuine .xlsx workbook of platform operations and health overview.
+   */
+  static async exportOverviewWorkbook(ctx: SessionContext, options: ExportOverviewOptions = { format: 'xlsx' }): Promise<Buffer> {
+    this.validateSession(ctx);
+    AuthDAL.requireRole(ctx, [Role.ADMIN]);
+
+    const dashboard = await this.getOperationsDashboard(ctx, options.eventId);
+    return ExcelGenerator.generateOverviewWorkbook({ dashboard });
+  }
+
+  /**
+   * Generates a genuine .pdf document of platform operations and health overview.
+   */
+  static async exportOverviewPdf(ctx: SessionContext, options: ExportOverviewOptions = { format: 'pdf' }): Promise<Buffer> {
+    this.validateSession(ctx);
+    AuthDAL.requireRole(ctx, [Role.ADMIN]);
+
+    const dashboard = await this.getOperationsDashboard(ctx, options.eventId);
+    return PdfGenerator.generateOverviewPdf({ dashboard });
+  }
+
+  /**
+   * Generates a genuine .xlsx workbook of cryptographic audit logs.
+   */
+  static async exportAuditLogsWorkbook(
+    ctx: SessionContext,
+    query: { limit?: number; targetEntity?: string; action?: string } = {}
+  ): Promise<Buffer> {
+    this.validateSession(ctx);
+    AuthDAL.requireRole(ctx, [Role.ADMIN]);
+
+    const limit = Math.min(5000, Math.max(1, query.limit || 1000));
+    const where: any = {};
+    if (query.targetEntity) where.targetEntity = query.targetEntity;
+    if (query.action) where.action = query.action;
+
+    const logs = await prisma.auditLog.findMany({
+      where,
+      orderBy: { sequenceNumber: 'asc' },
+      take: limit,
+    });
+
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = 'Commercium v2.0';
+    workbook.created = new Date();
+
+    const sheet = workbook.addWorksheet('Cryptographic Audit Trail');
+    sheet.addRow(['COMMERCIUM v2.0 — CRYPTOGRAPHIC AUDIT LOGS (SHA-256)']);
+    sheet.getRow(1).font = { bold: true, size: 14, color: { argb: 'FF0284C7' } };
+    sheet.addRow([`Exported: ${new Date().toISOString()} | Total Records: ${logs.length}`]);
+    sheet.getRow(2).font = { italic: true, size: 10, color: { argb: 'FF64748B' } };
+    sheet.addRow([]);
+
+    const header = sheet.addRow([
+      'Sequence #',
+      'Timestamp (UTC)',
+      'Actor Username',
+      'Actor Role',
+      'Action',
+      'Target Entity',
+      'Target ID',
+      'Reason',
+      'IP Address',
+      'Previous Hash',
+      'Entry Hash',
+    ]);
+    sheet.getRow(4).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    sheet.getRow(4).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+
+    for (const log of logs) {
+      sheet.addRow([
+        Number(log.sequenceNumber),
+        log.createdAtUtc.toISOString(),
+        sanitizeCellValue(log.actorUsername),
+        log.actorRole,
+        sanitizeCellValue(log.action),
+        sanitizeCellValue(log.targetEntity),
+        sanitizeCellValue(log.targetId),
+        sanitizeCellValue(log.reason || ''),
+        sanitizeCellValue(log.ipAddress),
+        sanitizeCellValue(log.previousLogHash || ''),
+        sanitizeCellValue(log.entryHash),
+      ]);
+    }
+
+    sheet.columns = [
+      { width: 14 },
+      { width: 24 },
+      { width: 20 },
+      { width: 14 },
+      { width: 26 },
+      { width: 18 },
+      { width: 36 },
+      { width: 30 },
+      { width: 16 },
+      { width: 35 },
+      { width: 35 },
+    ];
+
+    const uint8 = await workbook.xlsx.writeBuffer();
+    return Buffer.from(uint8);
+  }
+
+  /**
+   * Generates a genuine .xlsx workbook of teams and membership.
+   */
+  static async exportTeamsWorkbook(ctx: SessionContext, roomId?: string): Promise<Buffer> {
+    this.validateSession(ctx);
+    AuthDAL.requireRole(ctx, [Role.ADMIN, Role.COORDINATOR]);
+
+    if (roomId && ctx.user.role === Role.COORDINATOR) {
+      await AuthDAL.requireCoordinatorRoom(ctx, roomId);
+    }
+
+    const teams = await prisma.team.findMany({
+      where: roomId ? { roomId } : undefined,
+      include: {
+        room: { select: { name: true } },
+        members: {
+          include: {
+            user: { select: { fullName: true, username: true } },
+          },
+        },
+      },
+      orderBy: { teamCode: 'asc' },
+      take: 2000,
+    });
+
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = 'Commercium v2.0';
+    workbook.created = new Date();
+
+    const sheet = workbook.addWorksheet('Participating Teams');
+    sheet.addRow(['COMMERCIUM v2.0 — REGISTERED TEAMS & ROSTERS']);
+    sheet.getRow(1).font = { bold: true, size: 14, color: { argb: 'FF0284C7' } };
+    sheet.addRow([`Total Teams: ${teams.length} | Exported: ${new Date().toISOString()}`]);
+    sheet.getRow(2).font = { italic: true, size: 10, color: { argb: 'FF64748B' } };
+    sheet.addRow([]);
+
+    const header = sheet.addRow([
+      'Team Code',
+      'Team Name',
+      'Room Name',
+      'Institution',
+      'Member Count',
+      'Member Names',
+    ]);
+    sheet.getRow(4).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    sheet.getRow(4).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+
+    for (const t of teams) {
+      const memberNames = t.members.map((m) => `${m.user.fullName} (@${m.user.username})`).join('; ');
+      sheet.addRow([
+        sanitizeCellValue(t.teamCode),
+        sanitizeCellValue(t.teamName),
+        sanitizeCellValue(t.room.name),
+        sanitizeCellValue(t.institution || '-'),
+        t.members.length,
+        sanitizeCellValue(memberNames || 'None'),
+      ]);
+    }
+
+    sheet.columns = [
+      { width: 16 },
+      { width: 30 },
+      { width: 22 },
+      { width: 24 },
+      { width: 14 },
+      { width: 50 },
+    ];
+
+    const uint8 = await workbook.xlsx.writeBuffer();
+    return Buffer.from(uint8);
   }
 }

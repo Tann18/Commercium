@@ -39,7 +39,24 @@ export async function GET(req: NextRequest) {
     const limit = searchParams.get('limit') ? parseInt(searchParams.get('limit')!, 10) : undefined;
     const targetEntity = searchParams.get('targetEntity') || undefined;
     const action = searchParams.get('action') || undefined;
+    const format = (searchParams.get('format') || 'csv').toLowerCase();
 
+    if (format === 'xlsx') {
+      const buffer = await AdminDAL.exportAuditLogsWorkbook(ctx, {
+        limit,
+        targetEntity,
+        action,
+      });
+      return new NextResponse(new Uint8Array(buffer), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'Content-Disposition': 'attachment; filename="audit-logs.xlsx"',
+        },
+      });
+    }
+
+    // Default CSV
     const csvContent = await AdminDAL.exportAuditLogsCsv(ctx, {
       limit,
       targetEntity,
@@ -54,6 +71,6 @@ export async function GET(req: NextRequest) {
       },
     });
   } catch (err: any) {
-    return getErrorResponse(err, 'Failed to export audit logs CSV');
+    return getErrorResponse(err, 'Failed to export audit logs');
   }
 }

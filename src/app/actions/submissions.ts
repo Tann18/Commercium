@@ -3,7 +3,11 @@
 import { cookies } from 'next/headers';
 import { SessionResolver } from '@/server/dal/session-resolver';
 import { UploadReservationDAL, ReserveUploadInput } from '@/server/upload/reservation';
-import { SubmissionDAL } from '@/server/dal/submission';
+import {
+  SubmissionDAL,
+  ListRoundSubmissionsQuery,
+  ListRoundSubmissionsResult,
+} from '@/server/dal/submission';
 import { UploadStateMachine } from '@/server/upload/state-machine';
 import { S3StorageDriver } from '@/server/storage/s3-driver';
 import { FinalizeUploadResult } from '@/server/upload/types';
@@ -124,6 +128,28 @@ export async function getSubmissionVersionDownloadUrlAction(versionId: string) {
     return {
       success: false,
       error: err.message || 'Failed to generate download URL for submission version',
+    };
+  }
+}
+
+/**
+ * Server Action: Lists submissions for an event room round with room-scoped coordinator
+ * or platform-scoped admin authorization.
+ */
+export async function listRoundSubmissionsAction(
+  query: ListRoundSubmissionsQuery
+): Promise<{ success: boolean; data?: ListRoundSubmissionsResult; error?: string }> {
+  try {
+    const ctx = await resolveSessionFromCookies();
+    const data = await SubmissionDAL.listRoundSubmissions(ctx, query);
+    return {
+      success: true,
+      data,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err.message || 'Failed to list round submissions',
     };
   }
 }

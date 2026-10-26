@@ -97,3 +97,46 @@ export async function revokeCaseDocumentAction(caseDocumentId: string, reason?: 
     return { success: false, error: err.message || 'Failed to revoke case document' };
   }
 }
+
+export async function updateCaseScheduledReleaseAction(caseDocumentId: string, scheduledReleaseUtc: string) {
+  try {
+    const ctx = await resolveSessionFromCookies();
+    const doc = await CaseDAL.updateScheduledRelease(ctx, caseDocumentId, new Date(scheduledReleaseUtc));
+    return { success: true, data: serializeCase(doc) };
+  } catch (err: any) {
+    return { success: false, error: err.message || 'Failed to update scheduled release' };
+  }
+}
+
+export async function replaceCaseDocumentAction(formData: FormData) {
+  try {
+    const ctx = await resolveSessionFromCookies();
+
+    const oldCaseDocumentId = formData.get('oldCaseDocumentId') as string;
+    const title = formData.get('title') as string;
+    const scheduledReleaseUtc = formData.get('scheduledReleaseUtc') as string;
+    const file = formData.get('file') as File;
+    const reason = (formData.get('reason') as string) || undefined;
+
+    if (!oldCaseDocumentId || !title || !scheduledReleaseUtc || !file) {
+      return { success: false, error: 'oldCaseDocumentId, title, scheduledReleaseUtc, and file are required' };
+    }
+
+    const arrayBuffer = await file.arrayBuffer();
+    const fileBuffer = Buffer.from(arrayBuffer);
+
+    const doc = await CaseDAL.replaceCaseDocument(ctx, {
+      oldCaseDocumentId,
+      title,
+      fileBuffer,
+      fileName: file.name,
+      mimeType: file.type || 'application/pdf',
+      scheduledReleaseUtc: new Date(scheduledReleaseUtc),
+      reason,
+    });
+
+    return { success: true, data: serializeCase(doc) };
+  } catch (err: any) {
+    return { success: false, error: err.message || 'Failed to replace case document' };
+  }
+}
