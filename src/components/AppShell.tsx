@@ -1,12 +1,15 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import {
   Bell,
   Search,
   LogOut,
-  LucideIcon
+  LucideIcon,
+  X,
+  ArrowRight,
+  Inbox
 } from 'lucide-react';
 
 export interface NavItem {
@@ -37,6 +40,103 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const userInitials = (user || 'US').slice(0, 2).toUpperCase();
+
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [notifications, setNotifications] = useState([
+    {
+      id: '1',
+      title: 'Round 2 Case Release',
+      description: 'Case documents published and released for active rooms.',
+      time: '12m ago',
+      unread: true,
+      category: 'Announcements',
+    },
+    {
+      id: '2',
+      title: 'Scoring Criteria Locked',
+      description: 'Round 1 scoring criteria frozen. Banker\'s Rounding verification complete.',
+      time: '35m ago',
+      unread: true,
+      category: 'System',
+    },
+    {
+      id: '3',
+      title: 'Audit Chain Head Verified',
+      description: 'Append-only cryptographic hash validation passed for block #147.',
+      time: '2h ago',
+      unread: true,
+      category: 'Security',
+    },
+    {
+      id: '4',
+      title: 'Platform Concurrency Normal',
+      description: 'S3 presigned upload leases performing at <40ms latency.',
+      time: '5h ago',
+      unread: false,
+      category: 'Telemetry',
+    },
+  ]);
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchContainerRef = useRef<HTMLDivElement>(null);
+  const notifContainerRef = useRef<HTMLDivElement>(null);
+
+  const unreadCount = notifications.filter((n) => n.unread).length;
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen(true);
+        setTimeout(() => searchInputRef.current?.focus(), 50);
+      }
+      if (e.key === 'Escape') {
+        setSearchOpen(false);
+        setShowNotifications(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  // Click outside listener
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(e.target as Node)
+      ) {
+        setSearchOpen(false);
+      }
+      if (
+        notifContainerRef.current &&
+        !notifContainerRef.current.contains(e.target as Node)
+      ) {
+        setShowNotifications(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const quickLinks = [
+    { label: 'Admin Console', category: 'Portal', href: '/admin' },
+    { label: 'Coordinator Hub', category: 'Portal', href: '/coordinator' },
+    { label: 'Judge Panel', category: 'Portal', href: '/judge' },
+    { label: 'Participant Dashboard', category: 'Portal', href: '/participant' },
+    { label: 'Home Page', category: 'Navigation', href: '/' },
+    { label: 'Switch Portal / Role', category: 'Navigation', href: '/login' },
+  ];
+
+  const filteredNav = nav.filter((item) =>
+    item.label.toLowerCase().includes(searchQuery.toLowerCase().trim())
+  );
+
+  const filteredQuickLinks = quickLinks.filter((link) =>
+    link.label.toLowerCase().includes(searchQuery.toLowerCase().trim())
+  );
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
@@ -127,22 +227,250 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="hidden items-center gap-2 rounded-lg border bg-background px-3 py-2 text-sm text-muted-foreground lg:flex">
-              <Search className="h-4 w-4" />
-              <input
-                type="text"
-                placeholder="Search…"
-                className="w-48 bg-transparent outline-none text-foreground placeholder:text-muted-foreground text-sm"
-              />
+            {/* Search Bar & Dropdown Container */}
+            <div ref={searchContainerRef} className="relative">
+              {/* Desktop Search input */}
+              <div
+                onClick={() => {
+                  setSearchOpen(true);
+                  searchInputRef.current?.focus();
+                }}
+                className={`hidden items-center gap-2 rounded-lg border bg-background px-3 py-2 text-sm transition-all lg:flex cursor-text ${
+                  searchOpen ? 'border-primary ring-2 ring-primary/20 w-72' : 'w-56 text-muted-foreground hover:border-border/80'
+                }`}
+              >
+                <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    if (!searchOpen) setSearchOpen(true);
+                  }}
+                  onFocus={() => setSearchOpen(true)}
+                  placeholder="Search… (Ctrl+K)"
+                  className="w-full bg-transparent outline-none text-foreground placeholder:text-muted-foreground text-sm"
+                />
+                {searchQuery ? (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSearchQuery('');
+                      searchInputRef.current?.focus();
+                    }}
+                    className="p-0.5 hover:text-foreground text-muted-foreground cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                ) : (
+                  <kbd className="hidden sm:inline-flex select-none items-center gap-1 rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-mono font-medium text-muted-foreground">
+                    Ctrl K
+                  </kbd>
+                )}
+              </div>
+
+              {/* Mobile Search Toggle Button */}
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchOpen(!searchOpen);
+                  if (!searchOpen) setTimeout(() => searchInputRef.current?.focus(), 50);
+                }}
+                className="lg:hidden relative rounded-lg border p-2 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
+                aria-label="Search"
+              >
+                <Search className="h-4 w-4" />
+              </button>
+
+              {/* Live Search Results Dropdown */}
+              {searchOpen && (
+                <div className="absolute right-0 lg:left-0 top-full mt-2 w-80 sm:w-96 rounded-xl border border-border bg-card shadow-2xl p-2 z-50 animate-in fade-in-0 zoom-in-95">
+                  <div className="lg:hidden mb-2 px-1">
+                    <div className="flex items-center gap-2 rounded-lg border bg-background px-3 py-2 text-sm">
+                      <Search className="h-4 w-4 text-muted-foreground" />
+                      <input
+                        type="text"
+                        autoFocus
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search tabs, portals…"
+                        className="w-full bg-transparent outline-none text-foreground text-sm"
+                      />
+                      {searchQuery && (
+                        <button type="button" onClick={() => setSearchQuery('')}>
+                          <X className="h-3.5 w-3.5 text-muted-foreground" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="max-h-80 overflow-y-auto space-y-3 p-1">
+                    {/* Navigation Tabs */}
+                    {filteredNav.length > 0 && (
+                      <div>
+                        <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                          Tabs in {title}
+                        </div>
+                        <div className="space-y-0.5 mt-1">
+                          {filteredNav.map((item) => {
+                            const Icon = item.icon;
+                            return (
+                              <button
+                                key={item.label}
+                                type="button"
+                                onClick={() => {
+                                  if (item.onClick) item.onClick();
+                                  setSearchOpen(false);
+                                  setSearchQuery('');
+                                }}
+                                className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-sm text-foreground hover:bg-accent/60 transition-colors text-left cursor-pointer"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className="flex h-7 w-7 items-center justify-center rounded-md bg-secondary text-secondary-foreground shrink-0">
+                                    <Icon className="h-3.5 w-3.5" />
+                                  </div>
+                                  <span className="truncate font-medium">{item.label}</span>
+                                </div>
+                                <span className="text-[11px] text-muted-foreground font-mono">Current Page</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Quick Portals & Links */}
+                    {filteredQuickLinks.length > 0 && (
+                      <div>
+                        <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                          Quick Navigation
+                        </div>
+                        <div className="space-y-0.5 mt-1">
+                          {filteredQuickLinks.map((link) => (
+                            <Link
+                              key={link.label}
+                              href={link.href}
+                              onClick={() => {
+                                setSearchOpen(false);
+                                setSearchQuery('');
+                              }}
+                              className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-sm text-foreground hover:bg-accent/60 transition-colors"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <ArrowRight className="h-3.5 w-3.5 text-primary shrink-0" />
+                                <span className="truncate font-medium">{link.label}</span>
+                              </div>
+                              <span className="text-[11px] text-muted-foreground">{link.category}</span>
+                            </Link>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {filteredNav.length === 0 && filteredQuickLinks.length === 0 && (
+                      <div className="py-8 text-center text-sm text-muted-foreground">
+                        No matches found for &ldquo;{searchQuery}&rdquo;
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
-            <button
-              type="button"
-              className="relative rounded-lg border p-2 text-muted-foreground hover:bg-accent transition-colors"
-              aria-label="Notifications"
-            >
-              <Bell className="h-4 w-4" />
-              <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-coral" />
-            </button>
+
+            {/* Notification Bell & Dropdown */}
+            <div ref={notifContainerRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setShowNotifications(!showNotifications)}
+                className={`relative rounded-lg border p-2 transition-colors cursor-pointer ${
+                  showNotifications ? 'bg-accent text-foreground border-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+                }`}
+                aria-label="Notifications"
+                title="Notifications"
+              >
+                <Bell className="h-4 w-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-coral animate-pulse" />
+                )}
+              </button>
+
+              {/* Notification Popover */}
+              {showNotifications && (
+                <div className="absolute right-0 top-full mt-2 w-80 sm:w-96 rounded-xl border border-border bg-card shadow-2xl p-0 z-50 animate-in fade-in-0 zoom-in-95">
+                  <div className="flex items-center justify-between border-b border-border px-4 py-3 bg-muted/30">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-sm text-foreground">Notifications</span>
+                      {unreadCount > 0 && (
+                        <span className="rounded-full bg-primary/20 text-primary text-[11px] font-semibold px-2 py-0.5">
+                          {unreadCount} new
+                        </span>
+                      )}
+                    </div>
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
+                        }}
+                        className="text-xs text-primary hover:underline font-medium cursor-pointer"
+                      >
+                        Mark all as read
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="max-h-80 overflow-y-auto divide-y divide-border/60">
+                    {notifications.length > 0 ? (
+                      notifications.map((n) => (
+                        <div
+                          key={n.id}
+                          onClick={() => {
+                            setNotifications((prev) =>
+                              prev.map((item) => (item.id === n.id ? { ...item, unread: false } : item))
+                            );
+                          }}
+                          className={`p-3.5 transition-colors cursor-pointer hover:bg-accent/40 ${
+                            n.unread ? 'bg-primary/5' : ''
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                              {n.unread && <span className="h-1.5 w-1.5 rounded-full bg-coral shrink-0" />}
+                              {n.title}
+                            </span>
+                            <span className="text-[10px] text-muted-foreground whitespace-nowrap">{n.time}</span>
+                          </div>
+                          <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{n.description}</p>
+                          <div className="mt-2 flex items-center justify-between">
+                            <span className="text-[10px] font-medium text-primary uppercase tracking-wider">
+                              {n.category}
+                            </span>
+                          </div>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="py-10 text-center text-sm text-muted-foreground flex flex-col items-center justify-center gap-2">
+                        <Inbox className="h-8 w-8 opacity-40" />
+                        <span>No notifications right now</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="border-t border-border p-2 bg-muted/20 flex justify-between items-center text-xs text-muted-foreground px-3">
+                    <span>MICFE Commercium 3.0</span>
+                    <button
+                      type="button"
+                      onClick={() => setNotifications([])}
+                      className="hover:text-foreground text-[11px] transition-colors cursor-pointer"
+                    >
+                      Clear all
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
