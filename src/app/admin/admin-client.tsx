@@ -21,7 +21,6 @@ import {
   Lock,
   UserPlus,
   Edit3,
-  Sparkles,
   X
 } from 'lucide-react';
 import { AppShell, Section, StatCard, Badge, Button, NavItem } from '@/components/AppShell';
@@ -962,8 +961,7 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
                     Cancel
                   </Button>
                   <Button type="submit" variant="primary">
-                    <Sparkles className="h-4 w-4" />
-                    <span>Save & Sync to Home Page</span>
+                    Save & Sync to Home Page
                   </Button>
                 </div>
               </form>
