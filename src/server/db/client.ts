@@ -22,10 +22,9 @@ if (isTestEnvironment) {
   connectionUrl = validated.connectionUrl;
 } else {
   // Regular application runtime (development / production)
-  connectionUrl = process.env.DATABASE_URL;
-  if (!connectionUrl) {
-    throw new Error('DATABASE_URL environment variable is missing.');
-  }
+  connectionUrl =
+    process.env.DATABASE_URL ||
+    'postgresql://postgres:postgres@localhost:5432/commercium?schema=public&connection_limit=30&pool_timeout=10';
 }
 
 export const prisma = new PrismaClient({

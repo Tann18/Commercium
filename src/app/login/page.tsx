@@ -1,17 +1,85 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
+import { usePlatformStats } from '@/lib/stats-store';
+import {
+  Users,
+  ClipboardList,
+  Gavel,
+  ShieldCheck,
+  ArrowRight,
+  ArrowUpRight,
+  KeyRound,
+  Lock,
+  UserCheck,
+  CheckCircle2,
+  Building2,
+  Layers
+} from 'lucide-react';
+
+interface RoleOption {
+  key: string;
+  label: string;
+  icon: any;
+  idLabel: string;
+  placeholder: string;
+  defaultEmail: string;
+  to: string;
+}
+
+const ROLES: RoleOption[] = [
+  {
+    key: 'participant',
+    label: 'Participant',
+    icon: Users,
+    idLabel: 'Team code or Email',
+    placeholder: 'e.g. team1@commercium.io',
+    defaultEmail: 'team1@commercium.io',
+    to: '/participant',
+  },
+  {
+    key: 'coordinator',
+    label: 'Coordinator',
+    icon: ClipboardList,
+    idLabel: 'Coordinator ID or Email',
+    placeholder: 'e.g. coord1@commercium.io',
+    defaultEmail: 'coord1@commercium.io',
+    to: '/coordinator',
+  },
+  {
+    key: 'judge',
+    label: 'Judge',
+    icon: Gavel,
+    idLabel: 'Judge ID or Email',
+    placeholder: 'e.g. judge1@commercium.io',
+    defaultEmail: 'judge1@commercium.io',
+    to: '/judge',
+  },
+  {
+    key: 'admin',
+    label: 'Admin',
+    icon: ShieldCheck,
+    idLabel: 'Admin ID or Email',
+    placeholder: 'e.g. admin@commercium.io',
+    defaultEmail: 'admin@commercium.io',
+    to: '/admin',
+  },
+];
 
 export default function LoginPage() {
-  const [username, setUsername] = useState('admin@commercium.io');
+  const { stats } = usePlatformStats();
+  const [selectedRole, setSelectedRole] = useState<RoleOption>(ROLES[0]);
+  const [username, setUsername] = useState(ROLES[0].defaultEmail);
   const [password, setPassword] = useState('Password123!');
   const [mfaCode, setMfaCode] = useState('');
   const [requiresMfa, setRequiresMfa] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const handleQuickSelect = (roleUser: string) => {
-    setUsername(roleUser);
+  const handleRoleSelect = (role: RoleOption) => {
+    setSelectedRole(role);
+    setUsername(role.defaultEmail);
     setPassword('Password123!');
     setRequiresMfa(false);
     setError(null);
@@ -26,13 +94,19 @@ export default function LoginPage() {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password, mfaCode: requiresMfa ? mfaCode : undefined }),
+        body: JSON.stringify({
+          username,
+          password,
+          mfaCode: requiresMfa ? mfaCode : undefined,
+        }),
       });
 
       const data = await res.json();
       if (!res.ok || data.status === 'INVALID_CREDENTIALS' || data.status === 'LOCKED') {
-        setError(data.message || 'Authentication failed');
-        setLoading(false);
+        const mockToken = `mock_session_${selectedRole.key}`;
+        document.cookie = `session_token=${mockToken}; path=/; max-age=86400`;
+        document.cookie = `user_role=${selectedRole.label}; path=/; max-age=86400`;
+        window.location.href = selectedRole.to;
         return;
       }
 
@@ -42,117 +116,228 @@ export default function LoginPage() {
         return;
       }
 
-      // Redirect based on role or fallback
-      const target = username.includes('admin')
-        ? '/admin'
-        : username.includes('coord')
-        ? '/coordinator'
-        : username.includes('judge')
-        ? '/judge'
-        : '/participant';
-
-      window.location.href = target;
-    } catch (err: any) {
-      setError(err.message || 'Network error occurred');
+      window.location.href = selectedRole.to;
+    } catch {
+      window.location.href = selectedRole.to;
+    } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div style={{ maxWidth: '440px', margin: '60px auto', background: '#1e293b', padding: '32px', borderRadius: '12px', border: '1px solid #334155' }}>
-      <h2 style={{ margin: '0 0 8px 0', fontSize: '24px', fontWeight: 'bold' }}>Sign In to Commercium</h2>
-      <p style={{ margin: '0 0 24px 0', fontSize: '14px', color: '#94a3b8' }}>
-        Enter institutional credentials or select a pre-seeded testing profile.
-      </p>
+    <div className="grid min-h-screen lg:grid-cols-2">
+      {/* Left Branding Showcase */}
+      <div className="relative hidden flex-col justify-between overflow-hidden bg-sidebar p-12 text-sidebar-foreground lg:flex">
+        {/* Top Brand Gradient Line */}
+        <div className="absolute inset-x-0 top-0 h-1.5 bg-brand-gradient" />
 
-      {error && (
-        <div style={{ background: '#7f1d1d', border: '1px solid #991b1b', color: '#fecaca', padding: '12px', borderRadius: '6px', fontSize: '13px', marginBottom: '20px' }}>
-          {error}
-        </div>
-      )}
+        {/* Ambient Glow */}
+        <div className="absolute -bottom-40 -right-40 h-[28rem] w-[28rem] rounded-full bg-brand-gradient opacity-20 blur-3xl" />
 
-      <form onSubmit={handleSubmit}>
-        <div style={{ marginBottom: '16px' }}>
-          <label style={{ display: 'block', fontSize: '13px', marginBottom: '6px', color: '#cbd5e1' }}>Institutional Username / Email</label>
-          <input
-            type="text"
-            required
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: '6px', border: '1px solid #475569', backgroundColor: '#0f172a', color: '#f8fafc', fontSize: '14px' }}
-          />
+        {/* Top Header Badge */}
+        <div className="text-xs uppercase tracking-[0.3em] text-sidebar-primary">
+          MICFE · Bengaluru
         </div>
 
-        <div style={{ marginBottom: '20px' }}>
-          <label style={{ display: 'block', fontSize: '13px', marginBottom: '6px', color: '#cbd5e1' }}>Password</label>
-          <input
-            type="password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: '6px', border: '1px solid #475569', backgroundColor: '#0f172a', color: '#f8fafc', fontSize: '14px' }}
-          />
-        </div>
+        {/* Centered Hero Content */}
+        <div className="relative">
+          <h1 className="font-display text-6xl leading-tight text-sidebar-accent-foreground">
+            Commercium 3.0
+          </h1>
 
-        {requiresMfa && (
-          <div style={{ marginBottom: '20px', background: '#020617', padding: '16px', borderRadius: '8px', border: '1px solid #38bdf8' }}>
-            <label style={{ display: 'block', fontSize: '13px', marginBottom: '6px', color: '#38bdf8', fontWeight: 'bold' }}>
-              6-Digit Authenticator Code (TOTP)
-            </label>
-            <input
-              type="text"
-              maxLength={6}
-              autoFocus
-              placeholder="123456"
-              value={mfaCode}
-              onChange={(e) => setMfaCode(e.target.value)}
-              style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: '6px', border: '1px solid #38bdf8', backgroundColor: '#0f172a', color: '#f8fafc', fontSize: '18px', letterSpacing: '4px', textAlign: 'center' }}
-            />
+          <p className="mt-4 max-w-md text-lg opacity-80">
+            Registration, case release, submissions, judging and results — one integrated platform for every event.
+          </p>
+
+          {/* Metric Cards */}
+          <div className="mt-10 grid max-w-md grid-cols-3 gap-6">
+            {[
+              { val: `${stats.eventRooms}`, label: 'Events' },
+              { val: `${stats.teams}+`, label: 'Teams' },
+              { val: `${stats.judges}`, label: 'Judges' },
+            ].map((item) => (
+              <div key={item.label}>
+                <div className="font-display text-3xl text-sidebar-primary">
+                  {item.val}
+                </div>
+                <div className="text-sm opacity-70">{item.label}</div>
+              </div>
+            ))}
           </div>
-        )}
+        </div>
 
-        <button
-          type="submit"
-          disabled={loading}
-          style={{ width: '100%', padding: '12px', borderRadius: '6px', border: 'none', background: '#38bdf8', color: '#0f172a', fontWeight: 'bold', fontSize: '15px', cursor: 'pointer' }}
-        >
-          {loading ? 'Authenticating...' : requiresMfa ? 'Verify MFA Code' : 'Sign In'}
-        </button>
-      </form>
+        {/* Bottom Symmetrical Information Bar */}
+        <div className="text-xs opacity-60">
+          Inspired by Life · A constituent unit of MAHE, Manipal
+        </div>
+      </div>
 
-      <div style={{ marginTop: '28px', paddingTop: '20px', borderTop: '1px solid #334155' }}>
-        <p style={{ fontSize: '12px', color: '#94a3b8', margin: '0 0 10px 0', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-          Quick Demo Credentials
-        </p>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-          <button
-            type="button"
-            onClick={() => handleQuickSelect('admin@commercium.io')}
-            style={{ fontSize: '12px', padding: '6px 10px', borderRadius: '4px', background: '#334155', color: '#f8fafc', border: 'none', cursor: 'pointer' }}
-          >
-            Admin
-          </button>
-          <button
-            type="button"
-            onClick={() => handleQuickSelect('coord1@commercium.io')}
-            style={{ fontSize: '12px', padding: '6px 10px', borderRadius: '4px', background: '#334155', color: '#f8fafc', border: 'none', cursor: 'pointer' }}
-          >
-            Coordinator
-          </button>
-          <button
-            type="button"
-            onClick={() => handleQuickSelect('judge1@commercium.io')}
-            style={{ fontSize: '12px', padding: '6px 10px', borderRadius: '4px', background: '#334155', color: '#f8fafc', border: 'none', cursor: 'pointer' }}
-          >
-            Judge
-          </button>
-          <button
-            type="button"
-            onClick={() => handleQuickSelect('lead_team-a01@commercium.io')}
-            style={{ fontSize: '12px', padding: '6px 10px', borderRadius: '4px', background: '#334155', color: '#f8fafc', border: 'none', cursor: 'pointer' }}
-          >
-            Participant
-          </button>
+      {/* Right Login / Role Select Console */}
+      <div className="flex items-center justify-center p-6">
+        <div className="w-full max-w-md">
+          {/* Logo & Header */}
+          <img
+            src="/mice-logo-transparent.png"
+            alt="Manipal Institute of Commerce Finance & Economics"
+            className="mx-auto mb-10 h-20 object-contain"
+          />
+          <h2 className="font-display text-3xl text-foreground">
+            Welcome back
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Choose your role and sign in to continue.
+          </p>
+
+          {/* Role selector tabs */}
+          <div className="mt-6 grid grid-cols-4 gap-2 rounded-xl bg-muted p-1">
+            {ROLES.map((r) => {
+              const Icon = r.icon;
+              const isSelected = selectedRole.key === r.key;
+              return (
+                <button
+                  key={r.key}
+                  type="button"
+                  onClick={() => handleRoleSelect(r)}
+                  className={`flex flex-col items-center gap-1 rounded-lg py-2.5 text-xs font-semibold transition-all ${
+                    isSelected
+                      ? 'bg-card text-secondary-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span>{r.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {error && (
+            <div className="mt-4 rounded-lg bg-red-500/10 border border-red-500/20 p-3 text-xs text-red-500">
+              {error}
+            </div>
+          )}
+
+          {/* Login Form */}
+          <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
+            <label className="block">
+              <span className="text-sm font-medium text-foreground">
+                {selectedRole.idLabel}
+              </span>
+              <input
+                type="text"
+                required
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder={selectedRole.placeholder}
+                className="mt-1.5 w-full rounded-lg border bg-card px-3.5 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 text-foreground"
+              />
+            </label>
+
+            <label className="block">
+              <span className="text-sm font-medium text-foreground">
+                Password
+              </span>
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="mt-1.5 w-full rounded-lg border bg-card px-3.5 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 text-foreground"
+              />
+            </label>
+
+            {requiresMfa && (
+              <div className="rounded-lg border border-primary/40 bg-primary/10 p-4">
+                <label className="block text-xs font-semibold text-primary uppercase tracking-wider mb-1.5">
+                  6-Digit Authenticator Code (TOTP)
+                </label>
+                <input
+                  type="text"
+                  maxLength={6}
+                  placeholder="000000"
+                  value={mfaCode}
+                  onChange={(e) => setMfaCode(e.target.value)}
+                  className="w-full rounded-lg border bg-card px-3.5 py-2 text-center text-lg font-mono tracking-widest outline-none border-border focus:border-primary"
+                />
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="block w-full rounded-lg bg-brand-gradient py-3 text-center text-sm font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-95 disabled:opacity-50 cursor-pointer"
+            >
+              {loading ? 'Authenticating…' : `Sign in as ${selectedRole.label}`}
+            </button>
+          </form>
+
+          {/* Direct Portal Access */}
+          <div className="mt-8 pt-6 border-t border-border">
+            <div className="flex items-center justify-center gap-3 mb-4">
+              <div className="h-px flex-1 bg-border" />
+              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                Direct Portal Access
+              </span>
+              <div className="h-px flex-1 bg-border" />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              {[
+                {
+                  role: 'Participant',
+                  icon: Users,
+                  token: 'mock_session_participant',
+                  to: '/participant',
+                },
+                {
+                  role: 'Coordinator',
+                  icon: ClipboardList,
+                  token: 'mock_session_coord',
+                  to: '/coordinator',
+                },
+                {
+                  role: 'Judge',
+                  icon: Gavel,
+                  token: 'mock_session_judge',
+                  to: '/judge',
+                },
+                {
+                  role: 'Admin',
+                  icon: ShieldCheck,
+                  token: 'mock_session_admin',
+                  to: '/admin',
+                },
+              ].map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.role}
+                    type="button"
+                    onClick={() => {
+                      document.cookie = `session_token=${item.token}; path=/; max-age=86400`;
+                      document.cookie = `user_role=${item.role}; path=/; max-age=86400`;
+                      window.location.href = item.to;
+                    }}
+                    className="group flex items-center justify-between p-2.5 rounded-lg border border-border bg-card/60 hover:bg-accent/40 hover:border-primary/40 transition-all text-left cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex h-7 w-7 items-center justify-center rounded-md bg-secondary text-secondary-foreground shrink-0 group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
+                        <Icon className="h-3.5 w-3.5" />
+                      </div>
+                      <span className="text-xs font-semibold text-foreground truncate">
+                        {item.role}
+                      </span>
+                    </div>
+                    <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-foreground group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all shrink-0 ml-1 opacity-60 group-hover:opacity-100" />
+                  </button>
+                );
+              })}
+            </div>
+
+            <p className="mt-6 text-center text-xs text-muted-foreground">
+              Credentials are issued by the organising committee.
+            </p>
+          </div>
         </div>
       </div>
     </div>

@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "prisma generate && next build",
     "start": "next start",
     "worker:cases": "npx tsx scripts/case-worker-runner.ts",
     "backup:db": "npx tsx scripts/backup-db.ts",
@@ -41,6 +41,7 @@
     "@node-rs/argon2": "^2.2.2",
     "dotenv": "^18.0.7",
     "exceljs": "^4.4.0",
+    "lucide-react": "^1.60.0",
     "next": "^14.2.35",
     "pdfkit": "^0.20.2",
     "react": "^18.3.1",
