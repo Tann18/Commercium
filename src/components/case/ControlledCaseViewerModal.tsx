@@ -47,8 +47,13 @@ export function ControlledCaseViewerModal({
   useEffect(() => {
     if (!isOpen) return;
 
-    // Prevent copy, print, and context menu shortcuts
+    // Prevent copy, print, and context menu shortcuts, and allow Esc to close
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && ['c', 'p', 's', 'u', 'a'].includes(e.key.toLowerCase())) {
         e.preventDefault();
         setCopyWarning(`Action Ctrl+${e.key.toUpperCase()} is restricted by the anti-copy inspection perimeter.`);
@@ -83,30 +88,24 @@ export function ControlledCaseViewerModal({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-background/80 backdrop-blur-md select-none"
       onContextMenu={(e) => e.preventDefault()}
+      onClick={onClose}
     >
-      <div className="relative flex flex-col h-[90vh] w-full max-w-5xl rounded-2xl border border-border bg-card shadow-2xl overflow-hidden">
+      <div
+        className="relative flex flex-col h-[90vh] w-full max-w-5xl rounded-2xl border border-border bg-card shadow-2xl overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header Bar */}
-        <div className="flex items-center justify-between border-b border-border px-5 py-4 bg-muted/40 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <FileText className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="font-display text-lg text-foreground font-semibold">
-                  Controlled Case Viewer
-                </h3>
-                <span className="rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 text-[10px] font-mono font-bold text-emerald-500 uppercase">
-                  Protected Sandbox
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Document watermarked for: <span className="font-semibold text-primary font-mono">{cleanParticipant}</span>
-              </p>
-            </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5 bg-muted/40 shrink-0">
+          <div>
+            <h3 className="font-display text-lg text-foreground font-semibold">
+              Controlled Case Viewer
+            </h3>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Document watermarked for: <span className="font-semibold text-primary font-mono">{cleanParticipant}</span>
+            </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             {/* Document Switcher */}
             <div className="flex rounded-lg bg-secondary/80 p-1 border border-border/60">
               <button
@@ -141,10 +140,16 @@ export function ControlledCaseViewerModal({
 
             <button
               type="button"
-              onClick={onClose}
-              className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent/60 transition-colors cursor-pointer"
+              onClick={(e) => {
+                e.stopPropagation();
+                onClose();
+              }}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30 text-xs font-semibold text-foreground transition-all cursor-pointer shadow-xs shrink-0"
+              title="Close case brief (Esc)"
+              aria-label="Close case brief"
             >
-              <X className="h-5 w-5" />
+              <X className="h-4 w-4" />
+              <span>Close</span>
             </button>
           </div>
         </div>
@@ -287,12 +292,21 @@ export function ControlledCaseViewerModal({
         </div>
 
         {/* Footer Bar */}
-        <div className="flex items-center justify-between border-t border-border px-6 py-3.5 bg-muted/30 text-xs text-muted-foreground shrink-0 font-mono">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-3 bg-muted/30 text-xs text-muted-foreground shrink-0 font-mono">
           <div className="flex items-center gap-2">
             <Lock className="h-3.5 w-3.5 text-primary" />
             <span>Digital Rights Management: Copy, Cut, and Print Disabled</span>
           </div>
-          <div>MICFE Bangalore · Inspired by Life</div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
+            className="px-4 py-1.5 rounded-lg bg-secondary hover:bg-accent text-foreground font-semibold text-xs border border-border transition-colors cursor-pointer shadow-xs font-sans"
+          >
+            Close Brief
+          </button>
         </div>
       </div>
     </div>
