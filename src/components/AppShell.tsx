@@ -376,13 +376,13 @@ export function AppShell({
 
               {/* Notification Popover */}
               {showNotifications && (
-                <div className="absolute right-0 top-full mt-2 w-[340px] sm:w-[380px] max-w-[calc(100vw-32px)] rounded-xl border border-border bg-card shadow-2xl p-0 z-50 animate-in fade-in-0 zoom-in-95">
+                <div className="absolute -right-1 sm:right-0 top-full mt-2 w-[320px] sm:w-[380px] max-w-[calc(100vw-24px)] rounded-2xl border border-border bg-card shadow-2xl p-0 z-50 animate-in fade-in-0 zoom-in-95">
                   {/* Popover Header */}
-                  <div className="flex items-center justify-between border-b border-border px-4 py-3 bg-muted/20">
+                  <div className="flex items-center justify-between border-b border-border/80 px-4 sm:px-5 py-3.5 bg-muted/40">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="font-semibold text-sm text-foreground">Notifications</span>
                       {unreadCount > 0 && (
-                        <span className="inline-flex items-center rounded-full bg-primary/15 text-primary text-[11px] font-semibold px-2 py-0.5 whitespace-nowrap">
+                        <span className="inline-flex items-center rounded-full bg-primary/20 text-primary text-[11px] font-semibold px-2.5 py-0.5 whitespace-nowrap">
                           {unreadCount} new
                         </span>
                       )}
@@ -393,7 +393,7 @@ export function AppShell({
                         onClick={() => {
                           setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
                         }}
-                        className="text-xs text-primary hover:underline font-medium cursor-pointer whitespace-nowrap shrink-0 ml-2"
+                        className="text-xs text-primary hover:text-primary/80 font-semibold cursor-pointer whitespace-nowrap shrink-0 ml-2 transition-colors"
                       >
                         Mark all as read
                       </button>
@@ -401,7 +401,7 @@ export function AppShell({
                   </div>
 
                   {/* Popover Body */}
-                  <div className="max-h-[360px] overflow-y-auto divide-y divide-border/40">
+                  <div className="max-h-[360px] overflow-y-auto divide-y divide-border/50">
                     {notifications.length > 0 ? (
                       notifications.map((n) => (
                         <div
@@ -411,17 +411,17 @@ export function AppShell({
                               prev.map((item) => (item.id === n.id ? { ...item, unread: false } : item))
                             );
                           }}
-                          className={`p-3.5 transition-colors cursor-pointer hover:bg-accent/40 ${
-                            n.unread ? 'bg-primary/5' : ''
+                          className={`px-4 sm:px-5 py-3.5 transition-colors cursor-pointer hover:bg-accent/40 ${
+                            n.unread ? 'bg-primary/[0.04]' : ''
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-2 mb-1.5">
-                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tracking-wider uppercase bg-primary/10 text-primary">
+                          <div className="flex items-center justify-between gap-3 mb-1.5">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold tracking-wider uppercase bg-secondary text-secondary-foreground border border-border/60">
                               {n.category}
                             </span>
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <span className="text-[11px] text-muted-foreground">{n.time}</span>
-                              {n.unread && <span className="h-2 w-2 rounded-full bg-coral shrink-0" />}
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="text-[11px] text-muted-foreground font-medium">{n.time}</span>
+                              {n.unread && <span className="h-2 w-2 rounded-full bg-coral shrink-0 shadow-sm" />}
                             </div>
                           </div>
                           <div className="text-xs font-semibold text-foreground group-hover:text-primary transition-colors">
@@ -441,7 +441,7 @@ export function AppShell({
                   </div>
 
                   {/* Popover Footer */}
-                  <div className="border-t border-border px-4 py-2.5 bg-muted/20 flex items-center justify-between text-xs text-muted-foreground">
+                  <div className="border-t border-border/80 px-4 sm:px-5 py-2.5 bg-muted/30 flex items-center justify-between text-xs text-muted-foreground">
                     <span className="text-[11px] font-medium opacity-80">Commercium Platform</span>
                     {notifications.length > 0 && (
                       <button

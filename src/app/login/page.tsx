@@ -134,9 +134,15 @@ export default function LoginPage() {
         {/* Ambient Glow */}
         <div className="absolute -bottom-40 -right-40 h-[28rem] w-[28rem] rounded-full bg-brand-gradient opacity-20 blur-3xl" />
 
-        {/* Top Header Badge */}
-        <div className="text-xs uppercase tracking-[0.3em] text-sidebar-primary">
-          MICFE · Bengaluru
+        {/* Top Header Badge & Logo */}
+        <div className="flex items-center gap-3">
+          <div className="rounded-xl bg-white/95 px-3 py-1.5 shadow-sm border border-white/20">
+            <img
+              src="/mice-logo-transparent.png"
+              alt="MICFE Bengaluru"
+              className="h-8 w-auto object-contain"
+            />
+          </div>
         </div>
 
         {/* Centered Hero Content */}
@@ -177,12 +183,14 @@ export default function LoginPage() {
         <div className="w-full max-w-md">
           {/* Logo & Header */}
           <div className="flex flex-col items-center mb-8 text-center">
-            <img
-              src="/mice-emblem.png"
-              alt="MICFE Bengaluru"
-              className="h-16 w-16 object-contain mb-3 drop-shadow-sm"
-            />
-            <h2 className="font-display text-3xl text-foreground">
+            <div className="mb-6 rounded-2xl bg-white p-4 shadow-md border border-border/60 max-w-[340px] sm:max-w-[380px] w-full flex items-center justify-center">
+              <img
+                src="/mice-logo-transparent.png"
+                alt="Manipal Institute of Commerce Finance & Economics"
+                className="w-full h-auto object-contain max-h-16"
+              />
+            </div>
+            <h2 className="font-display text-3xl text-foreground font-semibold">
               Welcome back
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
