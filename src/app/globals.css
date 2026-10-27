@@ -34,3 +34,7 @@
     width: 380px !important;
   }
 }
+
+:root {
+  --coral: #e0533c;
+}

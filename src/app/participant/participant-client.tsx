@@ -19,7 +19,7 @@ import {
   Info,
   Calendar,
   ExternalLink,
-  Zap,
+  AlertTriangle,
   ShieldCheck
 } from 'lucide-react';
 import { AppShell, Section, StatCard, Badge, Button, NavItem } from '@/components/AppShell';
@@ -93,7 +93,13 @@ const ANNOUNCEMENTS = [
 export default function ParticipantClient({ user }: { user?: any }) {
   const [activeTab, setActiveTab] = useState<'overview' | 'rooms' | 'submissions' | 'history' | 'announcements'>('overview');
   const [showCaseModal, setShowCaseModal] = useState<boolean>(false);
+  const [caseModalInitialDoc, setCaseModalInitialDoc] = useState<'primary' | 'crisis'>('primary');
   const [hasCrisisScenario, setHasCrisisScenario] = useState<boolean>(true);
+
+  const openCaseModal = (doc: 'primary' | 'crisis' = 'primary') => {
+    setCaseModalInitialDoc(doc);
+    setShowCaseModal(true);
+  };
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [uploadPhase, setUploadPhase] = useState<string>('');
@@ -353,8 +359,8 @@ export default function ParticipantClient({ user }: { user?: any }) {
       {hasCrisisScenario && (
         <div className="mb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-xl border border-coral/30 bg-coral/10 p-4 text-xs">
           <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-coral text-white shrink-0 font-bold">
-              <Zap className="h-4 w-4" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#e0533c] text-white shrink-0 font-bold">
+              <AlertTriangle className="h-4 w-4" />
             </div>
             <div>
               <div className="font-semibold text-foreground text-sm">
@@ -368,7 +374,7 @@ export default function ParticipantClient({ user }: { user?: any }) {
           <Button
             variant="danger"
             className="h-8 text-xs px-3 shrink-0 cursor-pointer"
-            onClick={() => setShowCaseModal(true)}
+            onClick={() => openCaseModal('crisis')}
           >
             <FileText className="h-3.5 w-3.5 mr-1" />
             Inspect Case
@@ -411,7 +417,7 @@ export default function ParticipantClient({ user }: { user?: any }) {
                       </Button>
                       <Button
                         variant="outline"
-                        onClick={() => setShowCaseModal(true)}
+                        onClick={() => openCaseModal('primary')}
                         className="cursor-pointer"
                       >
                         <FileText className="h-4 w-4" />
@@ -575,7 +581,7 @@ export default function ParticipantClient({ user }: { user?: any }) {
                       variant="outline"
                       className="px-3 cursor-pointer"
                       title="Inspect Protected Brief"
-                      onClick={() => setShowCaseModal(true)}
+                      onClick={() => openCaseModal('primary')}
                     >
                       <FileText className="h-3.5 w-3.5" />
                     </Button>
@@ -665,7 +671,7 @@ export default function ParticipantClient({ user }: { user?: any }) {
                 <Button
                   variant="outline"
                   className="w-full text-xs cursor-pointer"
-                  onClick={() => setShowCaseModal(true)}
+                  onClick={() => openCaseModal('primary')}
                 >
                   <FileText className="h-4 w-4" />
                   <span>Inspect Protected Problem Brief</span>
@@ -759,6 +765,7 @@ export default function ParticipantClient({ user }: { user?: any }) {
         onClose={() => setShowCaseModal(false)}
         participantId={user?.username || 'COM-041 (Alpha Capital)'}
         hasCrisisScenario={hasCrisisScenario}
+        initialDocument={caseModalInitialDoc}
       />
     </AppShell>
   );

@@ -1,12 +1,11 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ShieldAlert,
   X,
   FileText,
   AlertTriangle,
-  Zap,
   Lock,
   Layers,
   Clock,
@@ -19,6 +18,7 @@ interface ControlledCaseViewerModalProps {
   onClose: () => void;
   participantId?: string;
   hasCrisisScenario?: boolean;
+  initialDocument?: 'primary' | 'crisis';
 }
 
 export function ControlledCaseViewerModal({
@@ -26,9 +26,23 @@ export function ControlledCaseViewerModal({
   onClose,
   participantId = 'COM-041 (Alpha Capital)',
   hasCrisisScenario = true,
+  initialDocument = 'primary',
 }: ControlledCaseViewerModalProps) {
-  const [activeDocument, setActiveDocument] = useState<'primary' | 'crisis'>('primary');
+  const [activeDocument, setActiveDocument] = useState<'primary' | 'crisis'>(initialDocument);
   const [copyWarning, setCopyWarning] = useState<string | null>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setActiveDocument(initialDocument);
+    }
+  }, [isOpen, initialDocument]);
+
+  useEffect(() => {
+    if (contentRef.current) {
+      contentRef.current.scrollTop = 0;
+    }
+  }, [activeDocument]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -110,14 +124,17 @@ export function ControlledCaseViewerModal({
                 <button
                   type="button"
                   onClick={() => setActiveDocument('crisis')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer ${
+                  style={{
+                    backgroundColor: activeDocument === 'crisis' ? '#e0533c' : 'transparent',
+                    color: activeDocument === 'crisis' ? '#ffffff' : '#e0533c',
+                  }}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer ${
                     activeDocument === 'crisis'
-                      ? 'bg-coral text-white shadow-xs'
-                      : 'text-coral hover:bg-coral/10'
+                      ? 'shadow-xs'
+                      : 'hover:bg-[#e0533c]/10'
                   }`}
                 >
-                  <Zap className="h-3 w-3" />
-                  <span>Crisis Scenario 2.0</span>
+                  Crisis Scenario 2.0
                 </button>
               )}
             </div>
@@ -141,7 +158,7 @@ export function ControlledCaseViewerModal({
         )}
 
         {/* Document Content Canvas Area with Dynamic Diagonal Watermark */}
-        <div className="relative flex-1 overflow-y-auto p-6 sm:p-12 font-sans bg-background">
+        <div ref={contentRef} className="relative flex-1 overflow-y-auto p-6 sm:p-12 font-sans bg-background">
           {/* Subtle Secure Watermark (SVG background pattern behind text) */}
           <div
             className="pointer-events-none absolute inset-0 select-none overflow-hidden"
@@ -220,13 +237,13 @@ export function ControlledCaseViewerModal({
             </div>
           ) : (
             <div className="relative max-w-3xl mx-auto space-y-6 text-foreground leading-relaxed" style={{ zIndex: 2 }}>
-              <div className="rounded-xl border border-coral/40 bg-coral/10 p-5">
+              <div className="rounded-xl border border-[#e0533c]/40 bg-[#e0533c]/10 p-5">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-coral text-white font-bold shrink-0">
-                    <Zap className="h-5 w-5" />
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#e0533c] text-white font-bold shrink-0">
+                    <AlertTriangle className="h-5 w-5" />
                   </div>
                   <div>
-                    <span className="text-xs uppercase tracking-widest text-coral font-mono font-bold">
+                    <span className="text-xs uppercase tracking-widest text-[#e0533c] font-mono font-bold">
                       Emergency Case Amendment · Crisis Scenario 2.0
                     </span>
                     <h2 className="font-display text-2xl font-bold text-foreground mt-0.5">
@@ -244,15 +261,15 @@ export function ControlledCaseViewerModal({
                 <h3 className="font-display text-lg font-bold text-foreground">Crisis Event Parameters</h3>
                 <div className="rounded-xl border border-border bg-card/60 p-4 font-mono text-xs space-y-2">
                   <div className="flex justify-between py-1 border-b border-border/40">
-                    <span className="text-coral">Tariff Imposition:</span>
+                    <span className="text-[#e0533c]">Tariff Imposition:</span>
                     <span className="font-bold text-foreground">+18% on regional cross-border logistics</span>
                   </div>
                   <div className="flex justify-between py-1 border-b border-border/40">
-                    <span className="text-coral">Currency Depreciation:</span>
+                    <span className="text-[#e0533c]">Currency Depreciation:</span>
                     <span className="font-bold text-foreground">Local currency depreciates 7.5% against USD</span>
                   </div>
                   <div className="flex justify-between py-1">
-                    <span className="text-coral">Required Action:</span>
+                    <span className="text-[#e0533c]">Required Action:</span>
                     <span className="font-bold text-foreground">Incorporate stress-test downside scenario in deck</span>
                   </div>
                 </div>
