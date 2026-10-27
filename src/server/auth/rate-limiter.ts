@@ -188,14 +188,27 @@ export class RateLimiter {
   }
 
   /**
-   * Configurable threshold & window helpers for primary login client IP rate limiting
+   * Configurable threshold & window helpers for primary login client IP rate limiting.
+   * Employs two-tiered defense:
+   * 1. Per-(user, IP) limit: Throttles targeted brute-force against a specific user from this IP
+   *    without blocking legitimate users sharing the same campus/NAT IP.
+   * 2. Global IP limit: Throttles high-volume distributed credential-stuffing / password spraying
+   *    across multiple accounts from a single IP.
    */
+  static getLoginUserIpMaxAttempts(): number {
+    if (process.env.LOGIN_USER_IP_MAX_ATTEMPTS) {
+      const parsed = parseInt(process.env.LOGIN_USER_IP_MAX_ATTEMPTS, 10);
+      if (!isNaN(parsed) && parsed > 0) return parsed;
+    }
+    return 10; // 10 attempts per 15 minutes per user per IP
+  }
+
   static getLoginIpMaxAttempts(): number {
     if (process.env.LOGIN_IP_MAX_ATTEMPTS) {
       const parsed = parseInt(process.env.LOGIN_IP_MAX_ATTEMPTS, 10);
       if (!isNaN(parsed) && parsed > 0) return parsed;
     }
-    return 30; // 30 attempts per 15 minutes per IP
+    return 30; // 30 global failed attempts per 15 minutes per IP
   }
 
   static getLoginWindowSeconds(): number {
@@ -206,6 +219,11 @@ export class RateLimiter {
     return 900; // 15 minutes
   }
 
+  static async checkLoginUserIpLimit(ipAddress: string, username: string): Promise<RateLimitStatus> {
+    const key = `login:user_ip:${ipAddress.trim()}:${username.trim().toLowerCase()}`;
+    return this.checkLimit(key, this.getLoginUserIpMaxAttempts(), this.getLoginWindowSeconds());
+  }
+
   static async checkLoginIpLimit(ipAddress: string): Promise<RateLimitStatus> {
     const key = `login:ip:${ipAddress.trim()}`;
     return this.checkLimit(key, this.getLoginIpMaxAttempts(), this.getLoginWindowSeconds());
@@ -214,6 +232,29 @@ export class RateLimiter {
   static async recordLoginIpFailure(ipAddress: string): Promise<RateLimitStatus> {
     const key = `login:ip:${ipAddress.trim()}`;
     return this.recordFailure(key, this.getLoginIpMaxAttempts(), this.getLoginWindowSeconds());
+  }
+
+  static async recordLoginFailure(
+    ipAddress: string,
+    username: string
+  ): Promise<{ userIpStatus: RateLimitStatus; ipStatus: RateLimitStatus }> {
+    const userIpKey = `login:user_ip:${ipAddress.trim()}:${username.trim().toLowerCase()}`;
+    const ipKey = `login:ip:${ipAddress.trim()}`;
+    const maxUserIp = this.getLoginUserIpMaxAttempts();
+    const maxIp = this.getLoginIpMaxAttempts();
+    const windowSec = this.getLoginWindowSeconds();
+
+    const [userIpStatus, ipStatus] = await Promise.all([
+      this.recordFailure(userIpKey, maxUserIp, windowSec),
+      this.recordFailure(ipKey, maxIp, windowSec),
+    ]);
+
+    return { userIpStatus, ipStatus };
+  }
+
+  static async resetLoginUserIp(ipAddress: string, username: string): Promise<void> {
+    const key = `login:user_ip:${ipAddress.trim()}:${username.trim().toLowerCase()}`;
+    return this.resetKey(key);
   }
 
   static async resetLoginIp(ipAddress: string): Promise<void> {

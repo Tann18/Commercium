@@ -20,7 +20,18 @@ export class AuthDAL {
     ipAddress: string,
     userAgent: string
   ): Promise<LoginResult> {
-    // Check client IP rate limit before expensive password verification
+    // Check client IP rate limits before expensive password verification
+    // 1. Check if this specific username is being hammered from this IP (targeted brute force)
+    const userIpLimit = await RateLimiter.checkLoginUserIpLimit(ipAddress, username);
+    if (!userIpLimit.allowed) {
+      return {
+        status: 'LOCKED',
+        lockoutExpiresAt: userIpLimit.resetAt,
+        message: 'Too many failed login attempts for this user from your network. Please try again later.',
+      };
+    }
+
+    // 2. Check global IP limit to stop high-speed password spraying across accounts
     const ipLimit = await RateLimiter.checkLoginIpLimit(ipAddress);
     if (!ipLimit.allowed) {
       return {
@@ -35,7 +46,7 @@ export class AuthDAL {
     });
 
     if (!user) {
-      await RateLimiter.recordLoginIpFailure(ipAddress);
+      await RateLimiter.recordLoginFailure(ipAddress, username);
       return { status: 'INVALID_CREDENTIALS', message: 'Invalid username or password' };
     }
 
@@ -56,7 +67,7 @@ export class AuthDAL {
     const passwordValid = await CredentialService.verifyPassword(password, user.passwordHash);
 
     if (!passwordValid) {
-      await RateLimiter.recordLoginIpFailure(ipAddress);
+      await RateLimiter.recordLoginFailure(ipAddress, username);
       const { newFailureCount, lockedUntilUtc } = CredentialService.computeFailedAttempt(user.failedLoginCount);
       await prisma.user.update({
         where: { id: user.id },
@@ -80,8 +91,8 @@ export class AuthDAL {
       };
     }
 
-    // Successful credentials: reset client IP rate-limit tracker
-    await RateLimiter.resetLoginIp(ipAddress);
+    // Successful credentials: reset client user-IP rate-limit tracker
+    await RateLimiter.resetLoginUserIp(ipAddress, username);
 
     // Check if MFA is required before resetting failed attempts
     if (user.encryptedMfaKey) {

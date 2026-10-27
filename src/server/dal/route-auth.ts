@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { SessionResolver } from './session-resolver';
 import { SessionContext, AuthenticationError } from './types';
+import { extractClientIp } from '../auth/proxy-ip';
 
 export async function resolveRouteSession(request: Request | NextRequest): Promise<SessionContext> {
   let token: string | undefined;
@@ -30,6 +31,6 @@ export async function resolveRouteSession(request: Request | NextRequest): Promi
     throw new AuthenticationError('Unauthorized: Missing session token');
   }
 
-  const clientIp = request.headers.get('x-forwarded-for')?.split(',')[0].trim() || '127.0.0.1';
+  const clientIp = extractClientIp(request.headers);
   return await SessionResolver.resolveSession(token, clientIp);
 }

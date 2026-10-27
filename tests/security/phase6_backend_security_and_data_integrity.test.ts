@@ -8,6 +8,7 @@ import { UploadStateMachine } from '../../src/server/upload/state-machine';
 import { QualificationEngine } from '../../src/server/scoring/qualification';
 import { PublicationDAL } from '../../src/server/scoring/publication';
 import { RateLimiter } from '../../src/server/auth/rate-limiter';
+import { extractClientIp } from '../../src/server/auth/proxy-ip';
 import { SessionContext } from '../../src/server/dal/types';
 import {
   Role,
@@ -341,6 +342,106 @@ describe('Phase 6: Backend Security & Data Integrity Audit Regression Suite', ()
 
       const resetLimit = await RateLimiter.checkLoginIpLimit(testIp);
       expect(resetLimit.allowed).toBe(true);
+    });
+
+    it('prevents one user failed attempts on a shared campus NAT IP from blocking other legitimate users', async () => {
+      const sharedCampusNatIp = '198.51.100.99';
+
+      // Reset test IP and test accounts
+      await RateLimiter.resetLoginIp(sharedCampusNatIp);
+
+      // Create two campus users: Alice and Bob
+      const password = 'Password@123';
+      const passwordHash = await (await import('../../src/server/auth/credentials')).CredentialService.hashPassword(password);
+
+      const alice = await prisma.user.create({
+        data: {
+          username: `campus_alice_${randomUUID().substring(0, 6)}`,
+          fullName: 'Campus Alice',
+          passwordHash,
+          role: Role.PARTICIPANT,
+          isActive: true,
+        },
+      });
+
+      const bob = await prisma.user.create({
+        data: {
+          username: `campus_bob_${randomUUID().substring(0, 6)}`,
+          fullName: 'Campus Bob',
+          passwordHash,
+          role: Role.PARTICIPANT,
+          isActive: true,
+        },
+      });
+
+      // Reset counters for both users on this IP
+      await RateLimiter.resetLoginUserIp(sharedCampusNatIp, alice.username);
+      await RateLimiter.resetLoginUserIp(sharedCampusNatIp, bob.username);
+
+      // Attacker makes 10 failed attempts specifically targeting Alice from shared campus IP
+      for (let i = 0; i < 10; i++) {
+        const failRes = await AuthDAL.loginWithCredentials(
+          alice.username,
+          'wrong_password',
+          sharedCampusNatIp,
+          'campus-attacker'
+        );
+        expect(['INVALID_CREDENTIALS', 'LOCKED']).toContain(failRes.status);
+      }
+
+      // Alice is now rate-limited for (campus IP, alice)
+      const aliceAttempt = await AuthDAL.loginWithCredentials(
+        alice.username,
+        password,
+        sharedCampusNatIp,
+        'campus-alice'
+      );
+      expect(aliceAttempt.status).toBe('LOCKED');
+
+      // Legitimate user Bob on the SAME campus NAT IP must NOT be blocked and should log in successfully!
+      const bobAttempt = await AuthDAL.loginWithCredentials(
+        bob.username,
+        password,
+        sharedCampusNatIp,
+        'campus-bob'
+      );
+      expect(bobAttempt.status).toBe('AUTHENTICATED');
+      expect(bobAttempt.userId).toBe(bob.id);
+
+      // Cleanup
+      await RateLimiter.resetLoginIp(sharedCampusNatIp);
+      await RateLimiter.resetLoginUserIp(sharedCampusNatIp, alice.username);
+      await RateLimiter.resetLoginUserIp(sharedCampusNatIp, bob.username);
+    });
+
+    it('authoritatively extracts client IP behind production reverse proxies and normalizes IPv6', () => {
+      // Multi-hop x-forwarded-for chain: first IP is original client
+      const headersForwarded = new Headers({
+        'x-forwarded-for': '203.0.113.195, 70.41.3.18, 150.172.238.178',
+      });
+      expect(extractClientIp(headersForwarded)).toBe('203.0.113.195');
+
+      // x-real-ip header
+      const headersRealIp = new Headers({
+        'x-real-ip': '198.51.100.77',
+      });
+      expect(extractClientIp(headersRealIp)).toBe('198.51.100.77');
+
+      // Cloudflare cf-connecting-ip header
+      const headersCf = new Headers({
+        'cf-connecting-ip': '192.0.2.44',
+      });
+      expect(extractClientIp(headersCf)).toBe('192.0.2.44');
+
+      // IPv4-mapped IPv6 address normalization
+      const headersIpv6 = new Headers({
+        'x-forwarded-for': '::ffff:198.51.100.5',
+      });
+      expect(extractClientIp(headersIpv6)).toBe('198.51.100.5');
+
+      // Direct local connection fallback
+      const headersEmpty = new Headers({});
+      expect(extractClientIp(headersEmpty)).toBe('127.0.0.1');
     });
   });
 

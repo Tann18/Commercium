@@ -738,13 +738,32 @@ export class QualificationEngine {
             .map((r) => r.teamId)
         );
 
-        await tx.teamSubmission.deleteMany({
+        const eliminatedPlaceholders = await tx.teamSubmission.findMany({
           where: {
             roundId: destRoundId,
             teamId: { notIn: Array.from(qualifiedTeamIds) },
             currentVersionId: null,
           },
+          select: { id: true },
         });
+
+        if (eliminatedPlaceholders.length > 0) {
+          const placeholderIds = eliminatedPlaceholders.map((p) => p.id);
+
+          // Delete any unfinalized upload attempts attached to these unsubmitted placeholders
+          await tx.uploadAttempt.deleteMany({
+            where: {
+              submissionId: { in: placeholderIds },
+            },
+          });
+
+          // Delete the empty placeholder submissions
+          await tx.teamSubmission.deleteMany({
+            where: {
+              id: { in: placeholderIds },
+            },
+          });
+        }
       }
 
       // 10. Audit Log Entry

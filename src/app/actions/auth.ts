@@ -4,6 +4,7 @@ import { cookies, headers } from 'next/headers';
 import { AuthDAL } from '@/server/dal/auth';
 import { SessionResolver } from '@/server/dal/session-resolver';
 import { LoginResult } from '@/server/auth/types';
+import { extractClientIp } from '@/server/auth/proxy-ip';
 import { redirect } from 'next/navigation';
 
 export interface AuthState {
@@ -35,8 +36,7 @@ export async function loginAction(
     let userAgent = 'Next.js Server Action';
     try {
       const headerList = await headers();
-      const forwarded = headerList.get('x-forwarded-for');
-      if (forwarded) ipAddress = forwarded.split(',')[0].trim();
+      ipAddress = extractClientIp(headerList);
       const ua = headerList.get('user-agent');
       if (ua) userAgent = ua;
     } catch {
