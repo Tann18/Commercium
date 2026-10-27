@@ -176,22 +176,22 @@ export default function LoginPage() {
       <div className="flex items-center justify-center p-6">
         <div className="w-full max-w-md">
           {/* Logo & Header */}
-          <div className="flex flex-col items-center mb-8 text-center">
+          <div className="mb-8 text-left">
             <img
               src="/mice-logo-transparent.png"
               alt="Manipal Institute of Commerce Finance & Economics"
-              className="mx-auto mb-6 h-16 w-auto object-contain"
+              className="mb-6 h-14 sm:h-16 w-auto object-contain object-left"
             />
-            <h2 className="font-display text-3xl text-foreground font-semibold">
+            <h2 className="font-display text-3xl sm:text-4xl text-foreground tracking-tight">
               Welcome back
             </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Choose your role and sign in to continue.
+            <p className="mt-2 text-sm text-muted-foreground">
+              Choose your role and sign in to access your event portal.
             </p>
           </div>
 
           {/* Role selector tabs */}
-          <div className="mt-6 grid grid-cols-4 gap-2 rounded-xl bg-muted p-1">
+          <div className="mt-8 grid grid-cols-4 gap-2 rounded-xl bg-muted/60 p-1.5 border border-border/40">
             {ROLES.map((r) => {
               const Icon = r.icon;
               const isSelected = selectedRole.key === r.key;
@@ -200,9 +200,9 @@ export default function LoginPage() {
                   key={r.key}
                   type="button"
                   onClick={() => handleRoleSelect(r)}
-                  className={`flex flex-col items-center gap-1 rounded-lg py-2.5 text-xs font-semibold transition-all ${
+                  className={`flex flex-col items-center gap-1.5 rounded-lg py-2.5 text-xs font-medium transition-all ${
                     isSelected
-                      ? 'bg-card text-secondary-foreground shadow-sm'
+                      ? 'bg-card text-foreground shadow-xs border border-border/60'
                       : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
