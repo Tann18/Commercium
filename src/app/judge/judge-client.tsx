@@ -14,9 +14,12 @@ import {
   Lock,
   ShieldAlert,
   Download,
-  Info
+  Info,
+  Table,
+  Sliders
 } from 'lucide-react';
 import { AppShell, Section, StatCard, Badge, Button, NavItem } from '@/components/AppShell';
+import { SpreadsheetScoringGrid } from '@/components/judge/SpreadsheetScoringGrid';
 
 interface AssignedTeam {
   code: string;
@@ -50,6 +53,7 @@ const INITIAL_CRITERIA: Criterion[] = [
 
 export default function JudgeDeskClient({ user }: { user?: any }) {
   const [activeTab, setActiveTab] = useState<'assigned' | 'marking' | 'submissions'>('marking');
+  const [markingView, setMarkingView] = useState<'grid' | 'detailed'>('grid');
   const [teams, setTeams] = useState<AssignedTeam[]>(INITIAL_TEAMS);
   const [selectedTeam, setSelectedTeam] = useState<AssignedTeam>(INITIAL_TEAMS[0]);
   const [criteria, setCriteria] = useState<Criterion[]>(INITIAL_CRITERIA);
@@ -245,7 +249,49 @@ export default function JudgeDeskClient({ user }: { user?: any }) {
 
       {/* --- TAB 2: MARKING SHEETS (DEFAULT) --- */}
       {activeTab === 'marking' && (
-        <div className="grid gap-6 xl:grid-cols-[18rem_1fr]">
+        <div className="space-y-4">
+          <div className="flex items-center justify-between border-b border-border/60 pb-3">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Evaluation Mode:</span>
+              <div className="flex rounded-lg bg-secondary/80 p-0.5 border border-border/50">
+                <button
+                  type="button"
+                  onClick={() => setMarkingView('grid')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer ${
+                    markingView === 'grid'
+                      ? 'bg-card text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <Table className="h-3.5 w-3.5" />
+                  <span>Spreadsheet Evaluation Grid</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMarkingView('detailed')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer ${
+                    markingView === 'detailed'
+                      ? 'bg-card text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <Sliders className="h-3.5 w-3.5" />
+                  <span>Single-Team Rubric</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {markingView === 'grid' ? (
+            <SpreadsheetScoringGrid
+              onRecuseTeam={(teamCode) => {
+                const found = teams.find((t) => t.code === teamCode);
+                if (found) setSelectedTeam(found);
+                setShowRecusalModal(true);
+              }}
+            />
+          ) : (
+            <div className="grid gap-6 xl:grid-cols-[18rem_1fr]">
           <Section title="Assigned Teams">
             <ul className="space-y-1.5">
               {teams.map((t) => (
@@ -368,6 +414,8 @@ export default function JudgeDeskClient({ user }: { user?: any }) {
           </div>
         </div>
       )}
+    </div>
+  )}
 
       {/* --- TAB 3: SUBMISSIONS INSPECTOR --- */}
       {activeTab === 'submissions' && (

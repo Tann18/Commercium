@@ -152,6 +152,7 @@ model User {
   reviewedActivityIncidents ActivityIncidentReview[] @relation("ReviewedActivityIncidents")
   auditLogs              AuditLog[]
   sessions               Session[]
+  loginVerifications     ParticipantLoginVerification[]
 }
 
 model TeamMember {
@@ -210,6 +211,7 @@ model EventRoom {
   rounds        Round[]
   teams         Team[]
   announcements Announcement[]
+  loginVerifications ParticipantLoginVerification[]
 
   @@unique([eventId, name])
 }
@@ -294,6 +296,8 @@ model CaseDocument {
   objectKey           String    @unique
   fileSizeBytes       BigInt
   checksumSha256      String
+  scenarioType        String    @default("PRIMARY") // PRIMARY, CRISIS_1, CRISIS_2
+  sequenceOrder       Int       @default(1)
   scheduledReleaseUtc DateTime  @db.Timestamptz // Authoritative per-document release schedule
   releasedAtUtc       DateTime? @db.Timestamptz
   isRevoked           Boolean   @default(false)
@@ -707,3 +711,21 @@ model ScoreDiscrepancyReview {
   @@index([reviewedByUserId])
   @@index([roundId, status])
 }
+
+model ParticipantLoginVerification {
+  id           String    @id @default(uuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roomId       String
+  room         EventRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  code         String    // 6-digit verification code provided by coordinator desk
+  expiresAtUtc DateTime  @db.Timestamptz
+  usedAtUtc    DateTime? @db.Timestamptz
+  ipAddress    String    @default("127.0.0.1")
+  createdAtUtc DateTime  @default(now()) @db.Timestamptz
+
+  @@index([userId, code])
+  @@index([roomId, usedAtUtc])
+  @@index([expiresAtUtc])
+}
+

@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AuthDAL } from '@/server/dal/auth';
 import { SessionResolver } from '@/server/dal/session-resolver';
+import { ParticipantVerificationDAL } from '@/server/dal/participant-verification';
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { username, password, mfaCode } = body;
+    const { username, password, mfaCode, verificationCode } = body;
 
     if (!username || !password) {
       return NextResponse.json(
@@ -108,6 +109,40 @@ export async function POST(request: NextRequest) {
 
     if (loginResult.status === 'AUTHENTICATED' && loginResult.sessionToken) {
       const ctx = await SessionResolver.resolveSession(loginResult.sessionToken);
+
+      // Check for participant desk verification
+      if (ctx.user.role === 'PARTICIPANT') {
+        if (verificationCode && verificationCode.trim().length === 6) {
+          try {
+            await ParticipantVerificationDAL.verifyCodeAndLogin(
+              ctx.user.id,
+              verificationCode,
+              ipAddress,
+              userAgent
+            );
+          } catch (codeErr: any) {
+            return NextResponse.json(
+              { status: 'VERIFICATION_FAILED', message: codeErr.message || 'Invalid desk verification code' },
+              { status: 401 }
+            );
+          }
+        } else {
+          try {
+            const deskInfo = await ParticipantVerificationDAL.requestDeskCode(ctx.user.id, ipAddress);
+            return NextResponse.json({
+              status: 'VERIFICATION_REQUIRED',
+              userId: ctx.user.id,
+              username: ctx.user.username,
+              roomName: deskInfo.roomName,
+              expiresAtUtc: deskInfo.expiresAtUtc,
+              message: 'Coordinator desk verification required. Please check with your room coordinator to receive your 6-digit access code.',
+            });
+          } catch (deskErr: any) {
+            // If participant is not yet assigned to a team/room, allow normal session or report gracefully
+            console.warn('Participant desk check-in notice:', deskErr.message);
+          }
+        }
+      }
 
       // SEC-02A: Session token is kept strictly in the secure HttpOnly cookie and NOT exposed in JSON response
       const response = NextResponse.json({

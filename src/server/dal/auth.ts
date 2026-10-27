@@ -181,7 +181,7 @@ export class AuthDAL {
   /**
    * Internal session creator
    */
-  private static async createSession(userId: string, ipAddress: string, userAgent: string): Promise<string> {
+  public static async createSession(userId: string, ipAddress: string, userAgent: string): Promise<string> {
     const rawToken = crypto.randomBytes(32).toString('hex');
     const tokenHash = SessionResolver.hashToken(rawToken);
     const expiresAtUtc = new Date(Date.now() + SESSION_TTL_HOURS * 3600 * 1000);

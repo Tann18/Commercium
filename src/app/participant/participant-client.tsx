@@ -18,9 +18,12 @@ import {
   RefreshCw,
   Info,
   Calendar,
-  ExternalLink
+  ExternalLink,
+  Zap,
+  ShieldCheck
 } from 'lucide-react';
 import { AppShell, Section, StatCard, Badge, Button, NavItem } from '@/components/AppShell';
+import { ControlledCaseViewerModal } from '@/components/case/ControlledCaseViewerModal';
 
 interface VersionItem {
   id: string;
@@ -89,6 +92,8 @@ const ANNOUNCEMENTS = [
 
 export default function ParticipantClient({ user }: { user?: any }) {
   const [activeTab, setActiveTab] = useState<'overview' | 'rooms' | 'submissions' | 'history' | 'announcements'>('overview');
+  const [showCaseModal, setShowCaseModal] = useState<boolean>(false);
+  const [hasCrisisScenario, setHasCrisisScenario] = useState<boolean>(true);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [uploadPhase, setUploadPhase] = useState<string>('');
@@ -344,6 +349,33 @@ export default function ParticipantClient({ user }: { user?: any }) {
         </div>
       )}
 
+      {/* Emergency Crisis Scenario Notification Banner */}
+      {hasCrisisScenario && (
+        <div className="mb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-xl border border-coral/30 bg-coral/10 p-4 text-xs">
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-coral text-white shrink-0 font-bold">
+              <Zap className="h-4 w-4" />
+            </div>
+            <div>
+              <div className="font-semibold text-foreground text-sm">
+                Crisis Scenario 2.0 Amendment Active
+              </div>
+              <div className="text-muted-foreground mt-0.5">
+                Macroeconomic disruption shock broadcast by coordinator desk. Read the protected amended terms.
+              </div>
+            </div>
+          </div>
+          <Button
+            variant="danger"
+            className="h-8 text-xs px-3 shrink-0 cursor-pointer"
+            onClick={() => setShowCaseModal(true)}
+          >
+            <FileText className="h-3.5 w-3.5 mr-1" />
+            Inspect Case
+          </Button>
+        </div>
+      )}
+
       {/* --- TAB 1: OVERVIEW --- */}
       {activeTab === 'overview' && (
         <>
@@ -379,10 +411,11 @@ export default function ParticipantClient({ user }: { user?: any }) {
                       </Button>
                       <Button
                         variant="outline"
-                        onClick={() => window.open('/api/cases/download', '_blank')}
+                        onClick={() => setShowCaseModal(true)}
+                        className="cursor-pointer"
                       >
-                        <Download className="h-4 w-4" />
-                        <span>Case file</span>
+                        <FileText className="h-4 w-4" />
+                        <span>Protected Case</span>
                       </Button>
                     </div>
 
@@ -540,11 +573,11 @@ export default function ParticipantClient({ user }: { user?: any }) {
                     </Button>
                     <Button
                       variant="outline"
-                      className="px-3"
-                      title="Download Brief"
-                      onClick={() => window.open('/api/cases/download', '_blank')}
+                      className="px-3 cursor-pointer"
+                      title="Inspect Protected Brief"
+                      onClick={() => setShowCaseModal(true)}
                     >
-                      <Download className="h-3.5 w-3.5" />
+                      <FileText className="h-3.5 w-3.5" />
                     </Button>
                   </div>
                 </div>
@@ -631,11 +664,11 @@ export default function ParticipantClient({ user }: { user?: any }) {
               <div className="pt-4 border-t border-border">
                 <Button
                   variant="outline"
-                  className="w-full text-xs"
-                  onClick={() => window.open('/api/cases/download', '_blank')}
+                  className="w-full text-xs cursor-pointer"
+                  onClick={() => setShowCaseModal(true)}
                 >
-                  <Download className="h-4 w-4" />
-                  <span>Download Problem Brief</span>
+                  <FileText className="h-4 w-4" />
+                  <span>Inspect Protected Problem Brief</span>
                 </Button>
               </div>
             </div>
@@ -719,6 +752,14 @@ export default function ParticipantClient({ user }: { user?: any }) {
           </div>
         </Section>
       )}
+
+      {/* Controlled Anti-Copy Case Viewer Modal */}
+      <ControlledCaseViewerModal
+        isOpen={showCaseModal}
+        onClose={() => setShowCaseModal(false)}
+        participantId={user?.username || 'COM-041 (Alpha Capital)'}
+        hasCrisisScenario={hasCrisisScenario}
+      />
     </AppShell>
   );
 }

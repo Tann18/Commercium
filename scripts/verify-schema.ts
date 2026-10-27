@@ -5,7 +5,7 @@ async function verifySchema() {
   console.log('--- Verifying Prisma Schema & Client Generation ---');
   
   // 1. Validate Prisma schema syntax
-  execSync('npx prisma validate', { stdio: 'inherit' });
+  execSync('npx prisma validate', { stdio: 'inherit', shell: process.platform === 'win32' ? 'cmd.exe' : '/bin/sh' });
   console.log('✅ Prisma schema validation passed.');
 
   // 2. Validate Prisma client reflection
@@ -41,6 +41,7 @@ async function verifySchema() {
     'announcement',
     'scoreDiscrepancyReview',
     'activityIncidentReview',
+    'participantLoginVerification',
   ];
 
   for (const model of models) {

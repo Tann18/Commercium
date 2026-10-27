@@ -1,0 +1,284 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import {
+  ShieldAlert,
+  X,
+  FileText,
+  AlertTriangle,
+  Zap,
+  Lock,
+  Layers,
+  Clock,
+  Printer,
+  Copy
+} from 'lucide-react';
+
+interface ControlledCaseViewerModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  participantId?: string;
+  hasCrisisScenario?: boolean;
+}
+
+export function ControlledCaseViewerModal({
+  isOpen,
+  onClose,
+  participantId = 'COM-041 (Alpha Capital)',
+  hasCrisisScenario = true,
+}: ControlledCaseViewerModalProps) {
+  const [activeDocument, setActiveDocument] = useState<'primary' | 'crisis'>('primary');
+  const [copyWarning, setCopyWarning] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    // Prevent copy, print, and context menu shortcuts
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && ['c', 'p', 's', 'u', 'a'].includes(e.key.toLowerCase())) {
+        e.preventDefault();
+        setCopyWarning(`Action Ctrl+${e.key.toUpperCase()} is restricted by the anti-copy inspection perimeter.`);
+        setTimeout(() => setCopyWarning(null), 3000);
+      }
+    };
+
+    const handleContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+      setCopyWarning('Right-click context menu is disabled for protected competition materials.');
+      setTimeout(() => setCopyWarning(null), 3000);
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('contextmenu', handleContextMenu);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('contextmenu', handleContextMenu);
+    };
+  }, [isOpen]);
+
+  if (!isOpen) return null;
+
+  const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const watermarkText = `${participantId} • MICFE COMMERCIUM 3.0 • IP: 127.0.0.1 • ${timestamp}`;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-background/80 backdrop-blur-md select-none"
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <div className="relative flex flex-col h-[90vh] w-full max-w-5xl rounded-2xl border border-border bg-card shadow-2xl overflow-hidden">
+        {/* Header Bar */}
+        <div className="flex items-center justify-between border-b border-border px-5 py-4 bg-muted/40 shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <FileText className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="font-display text-lg text-foreground font-semibold">
+                  Controlled Case Viewer
+                </h3>
+                <span className="rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 text-[10px] font-mono font-bold text-emerald-500 uppercase">
+                  Protected Sandbox
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Document watermarked for: <span className="font-semibold text-primary font-mono">{participantId}</span>
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {/* Document Switcher */}
+            <div className="flex rounded-lg bg-secondary/80 p-1 border border-border/60">
+              <button
+                type="button"
+                onClick={() => setActiveDocument('primary')}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer ${
+                  activeDocument === 'primary'
+                    ? 'bg-card text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                Primary Case Brief
+              </button>
+              {hasCrisisScenario && (
+                <button
+                  type="button"
+                  onClick={() => setActiveDocument('crisis')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer ${
+                    activeDocument === 'crisis'
+                      ? 'bg-coral text-white shadow-xs'
+                      : 'text-coral hover:bg-coral/10'
+                  }`}
+                >
+                  <Zap className="h-3 w-3" />
+                  <span>Crisis Scenario 2.0</span>
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent/60 transition-colors cursor-pointer"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Copy/Print Warning Toast */}
+        {copyWarning && (
+          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 rounded-xl border border-coral/30 bg-card px-4 py-2.5 text-xs font-medium text-coral shadow-lg animate-in fade-in slide-in-from-top-2">
+            <ShieldAlert className="h-4 w-4 shrink-0" />
+            <span>{copyWarning}</span>
+          </div>
+        )}
+
+        {/* Document Content Canvas Area with Dynamic Diagonal Watermark */}
+        <div className="relative flex-1 overflow-y-auto p-8 sm:p-12 font-sans bg-background">
+          {/* Watermark Overlay (Repeated diagonal patterns across entire canvas) */}
+          <div
+            className="pointer-events-none absolute inset-0 z-10 overflow-hidden opacity-[0.06] flex flex-wrap gap-24 p-8 select-none"
+            aria-hidden="true"
+          >
+            {Array.from({ length: 48 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="transform -rotate-25 whitespace-nowrap font-mono text-sm font-bold text-foreground"
+              >
+                {watermarkText}
+              </div>
+            ))}
+          </div>
+
+          {/* Document Content */}
+          {activeDocument === 'primary' ? (
+            <div className="relative z-0 max-w-3xl mx-auto space-y-6 text-foreground leading-relaxed">
+              <div className="border-b border-border pb-4">
+                <span className="text-xs uppercase tracking-widest text-primary font-mono font-bold">
+                  Commercium 3.0 · Flagship Case 01
+                </span>
+                <h1 className="font-display text-3xl font-bold mt-2">
+                  Acquisition Valuation & Synergy Model for NeoLogix Technologies
+                </h1>
+                <div className="flex gap-4 text-xs text-muted-foreground mt-2 font-mono">
+                  <span>Author: MICFE Case Development Cell</span>
+                  <span>•</span>
+                  <span>Released: Round 2</span>
+                  <span>•</span>
+                  <span>Target Due: 11:00 AM</span>
+                </div>
+              </div>
+
+              <section className="space-y-3">
+                <h2 className="font-display text-xl font-bold text-foreground">1. Executive Overview</h2>
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  NeoLogix Technologies is a high-growth autonomous supply-chain logistics company operating across
+                  Southeast Asia. In Q3 2025, Apex Holdings proposed a strategic buyout offering an enterprise valuation
+                  of \$420M. Your team acts as the buy-side investment banking advisory committee appointed to evaluate
+                  the cash-flow forecast, cost of capital, and potential restructuring synergies.
+                </p>
+              </section>
+
+              <section className="space-y-3">
+                <h2 className="font-display text-xl font-bold text-foreground">2. Financial Model Specifications</h2>
+                <div className="rounded-xl border border-border bg-card/60 p-4 font-mono text-xs space-y-2">
+                  <div className="flex justify-between py-1 border-b border-border/40">
+                    <span className="text-muted-foreground">Historical Revenue (FY25):</span>
+                    <span className="font-bold text-foreground">\$118.4 Million</span>
+                  </div>
+                  <div className="flex justify-between py-1 border-b border-border/40">
+                    <span className="text-muted-foreground">Projected CAGR (5 Years):</span>
+                    <span className="font-bold text-foreground">14.2%</span>
+                  </div>
+                  <div className="flex justify-between py-1 border-b border-border/40">
+                    <span className="text-muted-foreground">Operating Margin (EBITDA):</span>
+                    <span className="font-bold text-foreground">22.5%</span>
+                  </div>
+                  <div className="flex justify-between py-1 border-b border-border/40">
+                    <span className="text-muted-foreground">Terminal Growth Rate (g):</span>
+                    <span className="font-bold text-foreground">2.5%</span>
+                  </div>
+                  <div className="flex justify-between py-1">
+                    <span className="text-muted-foreground">Risk-Free Rate (Rf) & ERP:</span>
+                    <span className="font-bold text-foreground">Rf = 4.25%, ERP = 5.75%</span>
+                  </div>
+                </div>
+              </section>
+
+              <section className="space-y-3">
+                <h2 className="font-display text-xl font-bold text-foreground">3. Core Deliverables</h2>
+                <ul className="list-disc list-inside text-sm text-muted-foreground space-y-2 pl-2">
+                  <li>Detailed DCF valuation model with sensitivity tables on WACC vs. Terminal Growth.</li>
+                  <li>Comparable company analysis (EV/EBITDA, P/E multiples across 4 global peers).</li>
+                  <li>Synergy analysis deck outlining \$24M in projected cost rationalizations over 36 months.</li>
+                  <li>Single PDF deliverable (Max 50MB) uploaded before the deadline window closes.</li>
+                </ul>
+              </section>
+            </div>
+          ) : (
+            <div className="relative z-0 max-w-3xl mx-auto space-y-6 text-foreground leading-relaxed">
+              <div className="rounded-xl border border-coral/40 bg-coral/10 p-5">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-coral text-white font-bold shrink-0">
+                    <Zap className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <span className="text-xs uppercase tracking-widest text-coral font-mono font-bold">
+                      Emergency Case Amendment · Crisis Scenario 2.0
+                    </span>
+                    <h2 className="font-display text-2xl font-bold text-foreground mt-0.5">
+                      Supply Chain Tariff Shock & Currency Devaluation
+                    </h2>
+                  </div>
+                </div>
+                <p className="mt-3 text-xs text-muted-foreground leading-relaxed">
+                  Official amendment broadcast by the organizing committee. All valuation assumptions must incorporate
+                  the following macro shock into your final pitch and sensitivity analysis.
+                </p>
+              </div>
+
+              <section className="space-y-3">
+                <h3 className="font-display text-lg font-bold text-foreground">Crisis Event Parameters</h3>
+                <div className="rounded-xl border border-border bg-card/60 p-4 font-mono text-xs space-y-2">
+                  <div className="flex justify-between py-1 border-b border-border/40">
+                    <span className="text-coral">Tariff Imposition:</span>
+                    <span className="font-bold text-foreground">+18% on regional cross-border logistics</span>
+                  </div>
+                  <div className="flex justify-between py-1 border-b border-border/40">
+                    <span className="text-coral">Currency Depreciation:</span>
+                    <span className="font-bold text-foreground">Local currency depreciates 7.5% against USD</span>
+                  </div>
+                  <div className="flex justify-between py-1">
+                    <span className="text-coral">Required Action:</span>
+                    <span className="font-bold text-foreground">Incorporate stress-test downside scenario in deck</span>
+                  </div>
+                </div>
+              </section>
+
+              <section className="space-y-2">
+                <h3 className="font-display text-lg font-bold text-foreground">Judging Criterion Revision</h3>
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  Judges will allocate 20% of the financial analysis weighting to resilience planning and your
+                  team&apos;s mitigation strategy regarding this crisis amendment.
+                </p>
+              </section>
+            </div>
+          )}
+        </div>
+
+        {/* Footer Bar */}
+        <div className="flex items-center justify-between border-t border-border px-6 py-3.5 bg-muted/30 text-xs text-muted-foreground shrink-0 font-mono">
+          <div className="flex items-center gap-2">
+            <Lock className="h-3.5 w-3.5 text-primary" />
+            <span>Digital Rights Management: Copy, Cut, and Print Disabled</span>
+          </div>
+          <div>MICFE Bangalore · Inspired by Life</div>
+        </div>
+      </div>
+    </div>
+  );
+}

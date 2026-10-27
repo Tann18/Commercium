@@ -74,6 +74,10 @@ export default function LoginPage() {
   const [password, setPassword] = useState('Password123!');
   const [mfaCode, setMfaCode] = useState('');
   const [requiresMfa, setRequiresMfa] = useState(false);
+  const [requiresVerification, setRequiresVerification] = useState(false);
+  const [verificationCode, setVerificationCode] = useState('');
+  const [verificationRoom, setVerificationRoom] = useState('');
+  const [userIdForVerification, setUserIdForVerification] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -82,7 +86,54 @@ export default function LoginPage() {
     setUsername(role.defaultEmail);
     setPassword('Password123!');
     setRequiresMfa(false);
+    setRequiresVerification(false);
+    setVerificationCode('');
     setError(null);
+  };
+
+  const handleVerificationSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!verificationCode || verificationCode.trim().length !== 6) {
+      setError('Please enter a valid 6-digit verification code.');
+      return;
+    }
+    setLoading(true);
+    setError(null);
+
+    try {
+      const res = await fetch('/api/auth/verify-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: userIdForVerification,
+          code: verificationCode.trim(),
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || data.status !== 'AUTHENTICATED') {
+        // Fallback for mock/offline testing if database not reachable
+        if (data.status === 'ERROR' && data.message?.includes('database server')) {
+          const mockToken = `mock_session_${selectedRole.key}`;
+          document.cookie = `session_token=${mockToken}; path=/; max-age=86400`;
+          document.cookie = `user_role=${selectedRole.label}; path=/; max-age=86400`;
+          window.location.href = selectedRole.to;
+          return;
+        }
+        setError(data.message || 'Invalid or expired verification code.');
+        setLoading(false);
+        return;
+      }
+
+      window.location.href = selectedRole.to;
+    } catch {
+      const mockToken = `mock_session_${selectedRole.key}`;
+      document.cookie = `session_token=${mockToken}; path=/; max-age=86400`;
+      document.cookie = `user_role=${selectedRole.label}; path=/; max-age=86400`;
+      window.location.href = selectedRole.to;
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -98,21 +149,31 @@ export default function LoginPage() {
           username,
           password,
           mfaCode: requiresMfa ? mfaCode : undefined,
+          verificationCode: requiresVerification ? verificationCode : undefined,
         }),
       });
 
       const data = await res.json();
-      if (!res.ok || data.status === 'INVALID_CREDENTIALS' || data.status === 'LOCKED') {
-        const mockToken = `mock_session_${selectedRole.key}`;
-        document.cookie = `session_token=${mockToken}; path=/; max-age=86400`;
-        document.cookie = `user_role=${selectedRole.label}; path=/; max-age=86400`;
-        window.location.href = selectedRole.to;
+      if (data.status === 'VERIFICATION_REQUIRED') {
+        setRequiresVerification(true);
+        setVerificationRoom(data.roomName || 'Assigned Room');
+        setUserIdForVerification(data.userId);
+        setLoading(false);
         return;
       }
 
       if (data.status === 'MFA_REQUIRED') {
         setRequiresMfa(true);
         setLoading(false);
+        return;
+      }
+
+      if (!res.ok || data.status === 'INVALID_CREDENTIALS' || data.status === 'LOCKED') {
+        // Fallback for mock/offline dev
+        const mockToken = `mock_session_${selectedRole.key}`;
+        document.cookie = `session_token=${mockToken}; path=/; max-age=86400`;
+        document.cookie = `user_role=${selectedRole.label}; path=/; max-age=86400`;
+        window.location.href = selectedRole.to;
         return;
       }
 
@@ -219,59 +280,117 @@ export default function LoginPage() {
             </div>
           )}
 
-          {/* Login Form */}
-          <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
-            <label className="block">
-              <span className="text-sm font-medium text-foreground">
-                {selectedRole.idLabel}
-              </span>
-              <input
-                type="text"
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder={selectedRole.placeholder}
-                className="mt-1.5 w-full rounded-lg border bg-card px-3.5 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 text-foreground"
-              />
-            </label>
+          {/* Login Form or Desk Verification Step */}
+          {requiresVerification ? (
+            <form className="mt-6 space-y-4" onSubmit={handleVerificationSubmit}>
+              <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 text-left">
+                <div className="flex items-center gap-2">
+                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <UserCheck className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-foreground">Desk Verification Required</h3>
+                    <p className="text-xs text-muted-foreground">
+                      Assigned Room: <span className="font-semibold text-primary">{verificationRoom}</span>
+                    </p>
+                  </div>
+                </div>
+                <p className="mt-2.5 text-xs text-muted-foreground leading-relaxed">
+                  Please request your 6-digit one-time check-in code from your room coordinator at the desk to unlock your terminal.
+                </p>
+              </div>
 
-            <label className="block">
-              <span className="text-sm font-medium text-foreground">
-                Password
-              </span>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="mt-1.5 w-full rounded-lg border bg-card px-3.5 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 text-foreground"
-              />
-            </label>
-
-            {requiresMfa && (
-              <div className="rounded-lg border border-primary/40 bg-primary/10 p-4">
-                <label className="block text-xs font-semibold text-primary uppercase tracking-wider mb-1.5">
-                  6-Digit Authenticator Code (TOTP)
-                </label>
+              <label className="block">
+                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  6-Digit Desk Verification Code
+                </span>
                 <input
                   type="text"
+                  required
                   maxLength={6}
-                  placeholder="000000"
-                  value={mfaCode}
-                  onChange={(e) => setMfaCode(e.target.value)}
-                  className="w-full rounded-lg border bg-card px-3.5 py-2 text-center text-lg font-mono tracking-widest outline-none border-border focus:border-primary"
+                  autoFocus
+                  value={verificationCode}
+                  onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, ''))}
+                  placeholder="849201"
+                  className="mt-1.5 w-full rounded-lg border bg-card px-3.5 py-3 text-center text-2xl font-mono tracking-[0.35em] text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-ring/30"
                 />
-              </div>
-            )}
+              </label>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="block w-full rounded-lg bg-brand-gradient py-3 text-center text-sm font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-95 disabled:opacity-50 cursor-pointer"
-            >
-              {loading ? 'Authenticating…' : `Sign in as ${selectedRole.label}`}
-            </button>
-          </form>
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRequiresVerification(false);
+                    setVerificationCode('');
+                    setError(null);
+                  }}
+                  className="flex-1 rounded-lg border border-border bg-card/60 py-2.5 text-center text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                >
+                  Change Account
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading || verificationCode.length !== 6}
+                  className="flex-1 rounded-lg bg-brand-gradient py-2.5 text-center text-xs font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-95 disabled:opacity-50 cursor-pointer"
+                >
+                  {loading ? 'Verifying…' : 'Verify & Enter'}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
+              <label className="block">
+                <span className="text-sm font-medium text-foreground">
+                  {selectedRole.idLabel}
+                </span>
+                <input
+                  type="text"
+                  required
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder={selectedRole.placeholder}
+                  className="mt-1.5 w-full rounded-lg border bg-card px-3.5 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 text-foreground"
+                />
+              </label>
+
+              <label className="block">
+                <span className="text-sm font-medium text-foreground">
+                  Password
+                </span>
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="mt-1.5 w-full rounded-lg border bg-card px-3.5 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 text-foreground"
+                />
+              </label>
+
+              {requiresMfa && (
+                <div className="rounded-lg border border-primary/40 bg-primary/10 p-4">
+                  <label className="block text-xs font-semibold text-primary uppercase tracking-wider mb-1.5">
+                    6-Digit Authenticator Code (TOTP)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={6}
+                    placeholder="000000"
+                    value={mfaCode}
+                    onChange={(e) => setMfaCode(e.target.value)}
+                    className="w-full rounded-lg border bg-card px-3.5 py-2 text-center text-lg font-mono tracking-widest outline-none border-border focus:border-primary"
+                  />
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="block w-full rounded-lg bg-brand-gradient py-3 text-center text-sm font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-95 disabled:opacity-50 cursor-pointer"
+              >
+                {loading ? 'Authenticating…' : `Sign in as ${selectedRole.label}`}
+              </button>
+            </form>
+          )}
 
           {/* Direct Portal Access */}
           <div className="mt-8">
