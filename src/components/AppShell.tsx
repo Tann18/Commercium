@@ -9,6 +9,7 @@ import {
   LucideIcon,
   X,
   ArrowRight,
+  ArrowLeft,
   Inbox
 } from 'lucide-react';
 
@@ -189,6 +190,16 @@ export function AppShell({
           })}
         </nav>
 
+        <div className="px-3 pb-2 pt-1">
+          <Link
+            href="/login"
+            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4 shrink-0" />
+            <span>Back to Login</span>
+          </Link>
+        </div>
+
         <div className="border-t border-sidebar-border p-4">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground">
@@ -216,8 +227,8 @@ export function AppShell({
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Header */}
         <header className="flex h-16 items-center justify-between border-b bg-card px-6">
-          <div className="flex items-center gap-4">
-            <Link href="/" className="flex items-center gap-3 hover:opacity-90 transition-opacity">
+          <div className="flex items-center gap-3 sm:gap-4">
+            <Link href="/" className="flex items-center gap-2.5 hover:opacity-90 transition-opacity">
               <img
                 src="/mice-emblem.png"
                 alt="MICFE Bengaluru"
@@ -231,6 +242,19 @@ export function AppShell({
                   Bengaluru
                 </span>
               </div>
+            </Link>
+
+            <div className="h-4 w-px bg-border/80" />
+
+            {/* Back to Login Button */}
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border/80 bg-background px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground hover:border-primary/40 transition-all cursor-pointer shadow-xs"
+              title="Return to Login / Role Switch"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Back to Login</span>
+              <span className="sm:hidden">Login</span>
             </Link>
           </div>
 
