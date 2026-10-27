@@ -105,9 +105,9 @@ export function ControlledCaseViewerModal({
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-4 sm:gap-5">
             {/* Document Switcher */}
-            <div className="flex rounded-lg bg-secondary/80 p-1 border border-border/60">
+            <div className="flex items-center gap-1 rounded-xl bg-secondary/60 p-1 border border-border/80 shadow-xs">
               <button
                 type="button"
                 onClick={() => {
@@ -117,7 +117,7 @@ export function ControlledCaseViewerModal({
                     setActiveDocument('primary');
                   }
                 }}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer ${
+                className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
                   activeDocument === 'primary'
                     ? 'bg-card text-foreground shadow-xs'
                     : 'text-muted-foreground hover:text-foreground'
@@ -140,7 +140,7 @@ export function ControlledCaseViewerModal({
                     backgroundColor: activeDocument === 'crisis' ? '#e0533c' : 'transparent',
                     color: activeDocument === 'crisis' ? '#ffffff' : '#e0533c',
                   }}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer ${
+                  className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
                     activeDocument === 'crisis'
                       ? 'shadow-xs'
                       : 'hover:bg-[#e0533c]/10'
@@ -158,11 +158,11 @@ export function ControlledCaseViewerModal({
                 e.stopPropagation();
                 onClose();
               }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30 text-xs font-semibold text-foreground transition-all cursor-pointer shadow-xs shrink-0"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-border bg-background hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30 text-xs font-semibold text-foreground transition-all cursor-pointer shadow-xs shrink-0"
               title="Close case brief (Esc)"
               aria-label="Close case brief"
             >
-              <X className="h-4 w-4" />
+              <X className="h-3.5 w-3.5" />
               <span>Close</span>
             </button>
           </div>
