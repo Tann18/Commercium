@@ -6,14 +6,12 @@ export default function Loading() {
       {/* Ambient Glow */}
       <div className="absolute h-80 w-80 rounded-full bg-brand-gradient opacity-10 blur-3xl pointer-events-none" />
 
-      {/* Official MICFE Logo Card */}
-      <div className="relative rounded-2xl bg-white p-5 shadow-2xl border border-border/60 max-w-sm sm:max-w-md w-full flex items-center justify-center animate-in fade-in-50 zoom-in-95 duration-500">
-        <img
-          src="/mice-logo-transparent.png"
-          alt="Manipal Institute of Commerce Finance & Economics"
-          className="w-full h-auto object-contain max-h-18"
-        />
-      </div>
+      {/* Official MICFE Logo */}
+      <img
+        src="/mice-logo-transparent.png"
+        alt="Manipal Institute of Commerce Finance & Economics"
+        className="relative max-h-20 w-auto object-contain animate-in fade-in-50 zoom-in-95 duration-500"
+      />
 
       {/* Animated Loading Bar */}
       <div className="relative mt-8 flex flex-col items-center gap-3">
