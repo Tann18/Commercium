@@ -110,19 +110,32 @@ export function ControlledCaseViewerModal({
             <div className="flex rounded-lg bg-secondary/80 p-1 border border-border/60">
               <button
                 type="button"
-                onClick={() => setActiveDocument('primary')}
+                onClick={() => {
+                  if (activeDocument === 'primary') {
+                    onClose();
+                  } else {
+                    setActiveDocument('primary');
+                  }
+                }}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer ${
                   activeDocument === 'primary'
                     ? 'bg-card text-foreground shadow-xs'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
+                title={activeDocument === 'primary' ? 'Click to close case brief' : 'Switch to Primary Case Brief'}
               >
                 Primary Case Brief
               </button>
               {hasCrisisScenario && (
                 <button
                   type="button"
-                  onClick={() => setActiveDocument('crisis')}
+                  onClick={() => {
+                    if (activeDocument === 'crisis') {
+                      onClose();
+                    } else {
+                      setActiveDocument('crisis');
+                    }
+                  }}
                   style={{
                     backgroundColor: activeDocument === 'crisis' ? '#e0533c' : 'transparent',
                     color: activeDocument === 'crisis' ? '#ffffff' : '#e0533c',
@@ -132,6 +145,7 @@ export function ControlledCaseViewerModal({
                       ? 'shadow-xs'
                       : 'hover:bg-[#e0533c]/10'
                   }`}
+                  title={activeDocument === 'crisis' ? 'Click to close crisis scenario' : 'Switch to Crisis Scenario'}
                 >
                   Crisis Scenario 2.0
                 </button>
