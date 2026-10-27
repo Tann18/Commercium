@@ -283,8 +283,19 @@ export function AppShell({
 
               {/* Live Search Results Dropdown */}
               {searchOpen && (
-                <div className="absolute right-0 sm:left-0 top-full mt-2 w-72 sm:w-96 max-w-[calc(100vw-32px)] rounded-xl border border-border bg-card shadow-2xl p-2 z-50 animate-in fade-in-0 zoom-in-95">
-                  <div className="max-h-80 overflow-y-auto space-y-3 p-1">
+                <div
+                  className="rounded-xl border border-border bg-card shadow-2xl p-2 z-50 animate-in fade-in-0 zoom-in-95 search-popover"
+                  style={{
+                    position: 'absolute',
+                    right: 0,
+                    top: '100%',
+                    marginTop: '8px',
+                    width: '360px',
+                    maxWidth: 'calc(100vw - 24px)',
+                    zIndex: 100,
+                  }}
+                >
+                  <div className="overflow-y-auto space-y-3 p-1" style={{ maxHeight: '340px' }}>
                     {/* Navigation Tabs */}
                     {filteredNav.length > 0 && (
                       <div>
@@ -376,7 +387,19 @@ export function AppShell({
 
               {/* Notification Popover */}
               {showNotifications && (
-                <div className="absolute -right-1 sm:right-0 top-full mt-2 w-[320px] sm:w-[380px] max-w-[calc(100vw-24px)] rounded-2xl border border-border bg-card shadow-2xl p-0 z-50 animate-in fade-in-0 zoom-in-95">
+                <div
+                  className="rounded-2xl border border-border bg-card shadow-2xl p-0 z-50 animate-in fade-in-0 zoom-in-95 notif-popover"
+                  style={{
+                    position: 'absolute',
+                    right: 0,
+                    left: 'auto',
+                    top: '100%',
+                    marginTop: '8px',
+                    width: '360px',
+                    maxWidth: 'calc(100vw - 24px)',
+                    zIndex: 100,
+                  }}
+                >
                   {/* Popover Header */}
                   <div className="flex items-center justify-between border-b border-border/80 px-4 sm:px-5 py-3.5 bg-muted/40">
                     <div className="flex items-center gap-2 min-w-0">
@@ -401,7 +424,10 @@ export function AppShell({
                   </div>
 
                   {/* Popover Body */}
-                  <div className="max-h-[360px] overflow-y-auto divide-y divide-border/50">
+                  <div
+                    className="overflow-y-auto divide-y divide-border/50"
+                    style={{ maxHeight: '360px' }}
+                  >
                     {notifications.length > 0 ? (
                       notifications.map((n) => (
                         <div
