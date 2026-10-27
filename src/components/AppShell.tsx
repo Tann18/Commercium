@@ -269,7 +269,7 @@ export function AppShell({
                 }}
                 className={`flex items-center gap-2 rounded-lg border bg-background px-3 py-1.5 text-sm transition-all cursor-text ${
                   searchOpen
-                    ? 'border-primary ring-2 ring-primary/20 w-56 sm:w-72 shadow-sm'
+                    ? 'border-primary ring-2 ring-primary/20 w-56 sm:w-80 shadow-sm'
                     : 'w-36 sm:w-56 text-muted-foreground hover:border-border/80'
                 }`}
               >
@@ -308,10 +308,11 @@ export function AppShell({
               {/* Live Search Results Dropdown */}
               {searchOpen && (
                 <div
-                  className="rounded-xl border border-border bg-card shadow-2xl p-2 z-50 animate-in fade-in-0 zoom-in-95 search-popover"
+                  className="rounded-2xl border border-border bg-card shadow-2xl p-2 z-50 animate-in fade-in-0 zoom-in-95 search-popover"
                   style={{
                     position: 'absolute',
                     right: 0,
+                    left: 'auto',
                     top: '100%',
                     marginTop: '8px',
                     width: '360px',
@@ -319,7 +320,7 @@ export function AppShell({
                     zIndex: 100,
                   }}
                 >
-                  <div className="overflow-y-auto space-y-3 p-1" style={{ maxHeight: '340px' }}>
+                  <div className="overflow-y-auto space-y-3 p-1" style={{ maxHeight: '420px' }}>
                     {/* Navigation Tabs */}
                     {filteredNav.length > 0 && (
                       <div>
@@ -346,7 +347,7 @@ export function AppShell({
                                   </div>
                                   <span className="truncate font-medium">{item.label}</span>
                                 </div>
-                                <span className="text-[11px] text-muted-foreground font-mono">Current Page</span>
+                                <span className="text-[10px] text-muted-foreground font-mono shrink-0 px-2 py-0.5 rounded bg-muted/60">Tab</span>
                               </button>
                             );
                           })}
@@ -375,7 +376,7 @@ export function AppShell({
                                 <ArrowRight className="h-3.5 w-3.5 text-primary shrink-0" />
                                 <span className="truncate font-medium">{link.label}</span>
                               </div>
-                              <span className="text-[11px] text-muted-foreground">{link.category}</span>
+                              <span className="text-[10px] text-muted-foreground font-mono shrink-0 px-2 py-0.5 rounded bg-muted/40">{link.category}</span>
                             </Link>
                           ))}
                         </div>
