@@ -43,6 +43,7 @@ export class UploadStateMachine {
       status: UploadAttemptStatus;
       createdAtUtc: Date;
       expiresAtUtc: Date;
+      expectedMimeType: string;
     }>;
 
     if (!isRecovery) {
@@ -56,6 +57,7 @@ export class UploadStateMachine {
           status: UploadAttemptStatus;
           createdAtUtc: Date;
           expiresAtUtc: Date;
+          expectedMimeType: string;
         }>
       >`
         UPDATE "UploadAttempt"
@@ -67,7 +69,7 @@ export class UploadStateMachine {
             (status IN ('RESERVED'::"UploadAttemptStatus", 'UPLOADING'::"UploadAttemptStatus") AND "expiresAtUtc" > NOW())
             OR (status = 'VERIFYING'::"UploadAttemptStatus" AND "leaseExpiresAtUtc" < NOW() AND "createdAtUtc" >= NOW() - INTERVAL '2 hours')
           )
-        RETURNING id, "submissionId", "quarantineKey", "maxBytes", status, "createdAtUtc", "expiresAtUtc";
+        RETURNING id, "submissionId", "quarantineKey", "maxBytes", status, "createdAtUtc", "expiresAtUtc", "expectedMimeType";
       `;
     } else {
       // Path B: Disconnection Recovery Claim (Strict 2-hour window from creation)
@@ -80,6 +82,7 @@ export class UploadStateMachine {
           status: UploadAttemptStatus;
           createdAtUtc: Date;
           expiresAtUtc: Date;
+          expectedMimeType: string;
         }>
       >`
         UPDATE "UploadAttempt"
@@ -94,7 +97,7 @@ export class UploadStateMachine {
             OR (status IN ('RESERVED'::"UploadAttemptStatus", 'UPLOADING'::"UploadAttemptStatus") AND "expiresAtUtc" <= NOW())
             OR (status = 'VERIFYING'::"UploadAttemptStatus" AND "leaseExpiresAtUtc" < NOW())
           )
-        RETURNING id, "submissionId", "quarantineKey", "maxBytes", status, "createdAtUtc", "expiresAtUtc";
+        RETURNING id, "submissionId", "quarantineKey", "maxBytes", status, "createdAtUtc", "expiresAtUtc", "expectedMimeType";
       `;
     }
 
@@ -106,6 +109,8 @@ export class UploadStateMachine {
       });
 
       if (existing?.status === UploadAttemptStatus.FINALIZED && existing.submissionVersion) {
+        // Opportunistic cleanup retry: ensure quarantine object is purged on idempotent retries
+        void this.storageDriver.deleteObject(quarantineBucket, existing.quarantineKey).catch(() => {});
         const isCurrent = existing.submissionVersion.status !== SubmissionVersionStatus.SUPERSEDED;
         return {
           status: 'ALREADY_FINALIZED',
@@ -137,6 +142,7 @@ export class UploadStateMachine {
       deadlineUtc: Date;
       gracePeriodSeconds: number;
       allowLateSubmissions: boolean;
+      allowedMimeTypes?: string[];
     };
     const submissionId = claimedAttempt.submissionId;
 
@@ -310,6 +316,36 @@ export class UploadStateMachine {
         );
         await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
         return { status: 'REJECTED', rejectionReason: 'CORRUPTED_OR_DISALLOWED_MAGIC_BYTES' };
+      }
+
+      // Defense: Verify MIME type agreement with reservation
+      if (claimedAttempt.expectedMimeType && mimeType !== claimedAttempt.expectedMimeType) {
+        await this.markTerminal(attemptId, leaseToken, UploadAttemptStatus.REJECTED, 'MIME_TYPE_MISMATCH');
+        await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
+        return { status: 'REJECTED', rejectionReason: 'MIME_TYPE_MISMATCH' };
+      }
+
+      // Defense: Verify MIME type is permitted by round
+      if (round.allowedMimeTypes && round.allowedMimeTypes.length > 0 && !round.allowedMimeTypes.includes(mimeType)) {
+        await this.markTerminal(attemptId, leaseToken, UploadAttemptStatus.REJECTED, 'MIME_TYPE_DISALLOWED');
+        await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
+        return { status: 'REJECTED', rejectionReason: 'MIME_TYPE_DISALLOWED' };
+      }
+
+      // Defense: Verify magic bytes strictly agree with MIME type
+      if (mimeType === 'application/pdf' && (!isPdf || isZip)) {
+        await this.markTerminal(attemptId, leaseToken, UploadAttemptStatus.REJECTED, 'MAGIC_BYTES_MIME_MISMATCH');
+        await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
+        return { status: 'REJECTED', rejectionReason: 'MAGIC_BYTES_MIME_MISMATCH' };
+      }
+
+      if (
+        (mimeType === 'application/zip' || mimeType.includes('zip') || mimeType.includes('openxmlformats')) &&
+        (!isZip || isPdf)
+      ) {
+        await this.markTerminal(attemptId, leaseToken, UploadAttemptStatus.REJECTED, 'MAGIC_BYTES_MIME_MISMATCH');
+        await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
+        return { status: 'REJECTED', rejectionReason: 'MAGIC_BYTES_MIME_MISMATCH' };
       }
 
       // Authoritative UTC deadline evaluation

@@ -24,21 +24,12 @@ export interface ReserveUploadResult {
 }
 
 export class UploadReservationDAL {
-  private static readonly roundCache = new Map<string, { round: any; cachedAt: number }>();
-  private static readonly membershipCache = new Map<string, { team: any; cachedAt: number }>();
-  private static readonly CACHE_TTL_MS = 2000;
-
   static clearCaches(): void {
-    this.roundCache.clear();
-    this.membershipCache.clear();
+    // Multi-instance safe: round and membership are authoritatively validated against PostgreSQL live.
   }
 
   static invalidateRound(roundId?: string): void {
-    if (roundId) {
-      this.roundCache.delete(roundId);
-    } else {
-      this.roundCache.clear();
-    }
+    // Multi-instance safe: round and membership are authoritatively validated against PostgreSQL live.
   }
 
   /**
@@ -62,9 +53,6 @@ export class UploadReservationDAL {
       teamId = membership.teamId;
     }
 
-    const now = Date.now();
-    const memCacheKey = `${ctx.user.id}:${teamId}`;
-
     // Run independent read validations concurrently in a single parallel burst
     const [team, round, existingSubmission] = await Promise.all([
       (async () => {
@@ -83,11 +71,6 @@ export class UploadReservationDAL {
           return t;
         }
 
-        const cachedMem = this.membershipCache.get(memCacheKey);
-        if (cachedMem && (now - cachedMem.cachedAt < this.CACHE_TTL_MS)) {
-          return cachedMem.team;
-        }
-
         const member = await prisma.teamMember.findFirst({
           where: { userId: ctx.user.id, teamId },
           include: { team: true },
@@ -95,22 +78,11 @@ export class UploadReservationDAL {
         if (!member) {
           throw new AuthorizationError('User is not an authorized member of this team');
         }
-        this.membershipCache.set(memCacheKey, { team: member.team, cachedAt: now });
         return member.team;
       })(),
-      (async () => {
-        const cachedRound = this.roundCache.get(roundId);
-        if (cachedRound && (now - cachedRound.cachedAt < this.CACHE_TTL_MS)) {
-          return cachedRound.round;
-        }
-        const r = await prisma.round.findUnique({
-          where: { id: roundId },
-        });
-        if (r) {
-          this.roundCache.set(roundId, { round: r, cachedAt: now });
-        }
-        return r;
-      })(),
+      prisma.round.findUnique({
+        where: { id: roundId },
+      }),
       prisma.teamSubmission.findUnique({
         where: { roundId_teamId: { roundId, teamId } },
       }),
@@ -184,12 +156,33 @@ export class UploadReservationDAL {
       }
     }
 
-    // 5. Generate attempt ID and quarantine object key
+    // 5. Bound concurrent active unfinalized upload attempts to prevent reservation flooding (DoS)
+    const activeAttemptsCount = await prisma.uploadAttempt.count({
+      where: {
+        submissionId: submission.id,
+        status: {
+          in: [
+            UploadAttemptStatus.RESERVED,
+            UploadAttemptStatus.UPLOADING,
+            UploadAttemptStatus.VERIFYING,
+          ],
+        },
+        expiresAtUtc: { gt: new Date() },
+      },
+    });
+
+    if (activeAttemptsCount >= 5) {
+      throw new AuthorizationError(
+        'Too many active unfinalized upload attempts for this team. Please finalize or wait for existing attempts to expire.'
+      );
+    }
+
+    // 6. Generate attempt ID and quarantine object key
     const attemptId = randomUUID();
     const quarantineKey = `quarantine/${roundId}/${teamId}/${attemptId}.bin`;
     const attemptExpiresAtUtc = new Date(Date.now() + 15 * 60 * 1000); // 15-minute reservation window
 
-    // 6. Insert UploadAttempt row
+    // 7. Insert UploadAttempt row
     await prisma.uploadAttempt.create({
       data: {
         id: attemptId,

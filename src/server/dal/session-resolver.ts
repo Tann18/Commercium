@@ -8,33 +8,25 @@ export interface CachedSessionRecord {
 }
 
 export class SessionResolver {
-  private static readonly sessionCache = new Map<string, CachedSessionRecord>();
-  private static readonly CACHE_TTL_MS = 2000;
-  private static readonly MAX_CACHE_SIZE = 2000;
-
   /**
-   * Clears the in-memory session cache (used during tests or mass revocation).
+   * Clears the in-memory session cache (retained for backward compatibility).
    */
   static clearCache(): void {
-    this.sessionCache.clear();
+    // Multi-instance safe: sessions are authoritatively validated against PostgreSQL live.
   }
 
   /**
-   * Invalidates a single session entry from the in-memory cache by token hash.
+   * Invalidates a single session entry from the in-memory cache by token hash (backward compatibility).
    */
   static invalidateSession(tokenHash: string): void {
-    this.sessionCache.delete(tokenHash);
+    // Multi-instance safe: sessions are authoritatively validated against PostgreSQL live.
   }
 
   /**
-   * Invalidates all cached sessions belonging to a specific user ID.
+   * Invalidates all cached sessions belonging to a specific user ID (backward compatibility).
    */
   static invalidateUserSessions(userId: string): void {
-    for (const [hash, entry] of this.sessionCache.entries()) {
-      if (entry.context.user.id === userId) {
-        this.sessionCache.delete(hash);
-      }
-    }
+    // Multi-instance safe: sessions are authoritatively validated against PostgreSQL live.
   }
 
   /**
@@ -86,23 +78,6 @@ export class SessionResolver {
     }
 
     const tokenHash = this.hashToken(rawToken);
-
-    // Check high-performance short-lived cache (2-second TTL)
-    const cached = this.sessionCache.get(tokenHash);
-    const nowMs = Date.now();
-    if (cached && (nowMs - cached.cachedAt < this.CACHE_TTL_MS)) {
-      if (cached.context.session.expiresAtUtc.getTime() > nowMs) {
-        return {
-          session: {
-            ...cached.context.session,
-            ipAddress: clientIp || cached.context.session.ipAddress,
-          },
-          user: cached.context.user,
-        };
-      } else {
-        this.sessionCache.delete(tokenHash);
-      }
-    }
 
     const session = await prisma.session.findUnique({
       where: { tokenHash },
@@ -158,15 +133,6 @@ export class SessionResolver {
         isActive: session.user.isActive,
       },
     };
-
-    if (this.sessionCache.size >= this.MAX_CACHE_SIZE) {
-      const oldestKey = this.sessionCache.keys().next().value;
-      if (oldestKey) this.sessionCache.delete(oldestKey);
-    }
-    this.sessionCache.set(tokenHash, {
-      context: resolvedContext,
-      cachedAt: Date.now(),
-    });
 
     return resolvedContext;
   }
