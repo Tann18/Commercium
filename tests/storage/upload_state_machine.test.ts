@@ -22,6 +22,12 @@ class MockStorageDriver implements StorageDriver {
     return item ? item.meta : null;
   }
 
+  async getObject(bucket: string, key: string): Promise<Buffer> {
+    const item = this.objects.get(`${bucket}/${key}`);
+    if (!item) throw new Error('Object not found');
+    return item.bytes;
+  }
+
   async getRangedBytes(
     bucket: string,
     key: string,

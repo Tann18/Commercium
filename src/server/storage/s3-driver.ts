@@ -143,6 +143,29 @@ export class S3StorageDriver implements StorageDriver {
   }
 
   /**
+   * Retrieves full object buffer from storage
+   */
+  async getObject(bucket: string, key: string, versionId?: string): Promise<Buffer> {
+    const hasValidVersion =
+      versionId && versionId !== 'default_version' && versionId !== 'null';
+
+    const res = await this.client.send(
+      new GetObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        VersionId: hasValidVersion ? versionId : undefined,
+      })
+    );
+
+    if (!res.Body) {
+      throw new Error(`Failed to read object body for s3://${bucket}/${key}`);
+    }
+
+    const byteArray = await res.Body.transformToByteArray();
+    return Buffer.from(byteArray);
+  }
+
+  /**
    * Concurrently computes full-object SHA-256 digest, extracts leading header bytes,
    * and returns full storage metadata in a single streaming pass, eliminating redundant HeadObject requests.
    */

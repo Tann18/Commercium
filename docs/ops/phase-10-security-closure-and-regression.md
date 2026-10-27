@@ -22,7 +22,7 @@ This engineering phase represents the definitive **Security Closure and Post-Fix
 2. **Quarantine Cleanup Lifecycle & Production Wiring:**
    * Integrated `UploadQueueWorker.sweepOrphanedQuarantineObjects` directly into the production job scheduler (`src/app/api/cases/sweep/route.ts` and `scripts/case-worker-runner.ts`).
    * Added comprehensive observability metrics (`QuarantineSweepMetrics`) and operational logging.
-   * Enforced strict invariants: only terminal attempts past the grace window are swept; accepted objects and active uploads are strictly protected; 404 responses from storage drivers are handled idempotently.
+   * Enforced strict invariants: candidates are restricted to terminal attempts (`FINALIZED`, `EXPIRED`, `REJECTED`, `ABANDONED`) whose `createdAtUtc` exceeds a configurable grace period (default: 15–30 minutes); in-flight active attempts (`RESERVED`, `UPLOADING`, `VERIFYING`) and accepted bucket objects are strictly protected; 404 responses from storage drivers are handled idempotently.
 
 3. **Atomic Upload Reservation Concurrency & Strict OOXML Package Verification:**
    * Fixed a high-concurrency race condition in `UploadReservationDAL.reserveAttempt` by acquiring an exclusive row lock (`SELECT id FROM "TeamSubmission" WHERE id = $1 FOR UPDATE`) inside the reservation transaction. Simultaneous concurrent reservation attempts (tested with 10 parallel requests) are strictly serialized per team, guaranteeing that the 5 active attempt limit is never breached.
@@ -36,9 +36,11 @@ This engineering phase represents the definitive **Security Closure and Post-Fix
 
 5. **Staged Load Re-Benchmark (50, 100, 200, 300 VUs):**
    * Benchmarked on a 4-worker multi-instance topology (ports 3006–3009 fronted by reverse proxy on 3005) against 300 seeded teams:
-     * **50 VUs:** Reservation p95 = **145.0 ms** (< 250 ms target), Finalization p95 = **209.0 ms** (< 400 ms target), Failure Rate = **0.00%**.
-     * **100 VUs:** Reservation p95 = **215.0 ms** (< 250 ms target), Finalization p95 = **301.3 ms** (< 400 ms target), Failure Rate = **0.00%**.
-     * **200 VUs & 300 VUs:** Sustained 76.5+ uploads/sec (80+ MB/s of binary data), achieving 0.04% and 0.16% failure rates (< 0.5% target). High tail latency at 200–300 VUs was confirmed to stem from single-workstation co-located loopback MinIO disk I/O saturation.
+     * **50 VUs:** Reservation p95 = **145.0 ms** (< 250 ms target), Finalization p95 = **209.0 ms** (< 400 ms target), Failure Rate = **0.00%** (**PASS**).
+     * **100 VUs:** Reservation p95 = **215.0 ms** (< 250 ms target), Finalization p95 = **301.3 ms** (< 400 ms target), Failure Rate = **0.00%** (**PASS**).
+     * **200 VUs:** Reservation p95 = **777.5 ms** (> 250 ms target), Finalization p95 = **1,234.0 ms** (> 400 ms target), Failure Rate = **0.04%** (**FAIL on latency SLA**).
+     * **300 VUs:** Reservation p95 = **1,298.6 ms** (> 250 ms target), Finalization p95 = **2,245.0 ms** (> 400 ms target), Failure Rate = **0.16%** (**FAIL on latency SLA**).
+   * While pipeline failure rates remained well below the 0.5% ceiling (zero corruptions across 2,400+ uploads per stage), latency SLAs at 200 and 300 VUs are recorded as **FAIL** due to local loopback and single-container MinIO disk I/O saturation on the development workstation.
 
 6. **Database Safety Invariant:**
    * Absolute isolation was maintained: protected databases `commercium`, `commercium_clean`, and `commercium_test` were verified untouched. All migrations, test cases, and benchmarks executed exclusively against disposable database `commercium_disposable_sec_closure`, which was cleanly dropped post-validation.
@@ -155,8 +157,8 @@ All benchmarks executed `tests/load/realistic_upload_rush.js` using `grafana/k6:
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Stage 1** | **50 VUs** | 30s | 1,199 uploads | 38.9 uploads/s | 75 ms / **145.0 ms** | 135 ms / **209.0 ms** | **0.00%** (0 errors) | **PASS** (< 250ms / < 400ms SLA met) |
 | **Stage 2** | **100 VUs** | 30s | 2,315 uploads | 74.1 uploads/s | 72 ms / **215.0 ms** | 138 ms / **301.3 ms** | **0.00%** (0 errors) | **PASS** (< 250ms / < 400ms SLA met) |
-| **Stage 3** | **200 VUs** | 30s | 2,465 uploads | 76.4 uploads/s | 397 ms / **777.5 ms** | 722 ms / **1,234.0 ms** | **0.04%** (1 error) | **PASS** (Zero corruptions; S3 disk bound) |
-| **Stage 4** | **300 VUs** | 30s | 2,484 uploads | 76.5 uploads/s | 683 ms / **1,298.6 ms** | 1,183 ms / **2,245.0 ms** | **0.16%** (4 errors) | **PASS** (Zero corruptions; S3 disk bound) |
+| **Stage 3** | **200 VUs** | 30s | 2,465 uploads | 76.4 uploads/s | 397 ms / **777.5 ms** | 722 ms / **1,234.0 ms** | **0.04%** (1 error) | **FAIL** (Latency SLA exceeded; MinIO I/O bound) |
+| **Stage 4** | **300 VUs** | 30s | 2,484 uploads | 76.5 uploads/s | 683 ms / **1,298.6 ms** | 1,183 ms / **2,245.0 ms** | **0.16%** (4 errors) | **FAIL** (Latency SLA exceeded; MinIO I/O bound) |
 
 ### Performance Observations:
 1. **Target SLA Compliance at Scale (100 VUs):**
@@ -195,6 +197,7 @@ All benchmarks executed `tests/load/realistic_upload_rush.js` using `grafana/k6:
 | **Regression Suite** | 100% pass rate on full Vitest suite | **625/625 tests passed (100%)** | **PASS** |
 | **Build & Typecheck** | Zero errors | `tsc` clean, Next.js build clean | **PASS** |
 | **Performance SLA (100 VUs)** | Reserve < 250ms, Finalize < 400ms | Reserve: 215ms, Finalize: 301.3ms | **PASS** |
+| **Performance SLA (200 & 300 VUs)** | Reserve < 250ms, Finalize < 400ms | 200VU: 777.5ms/1,234ms; 300VU: 1,298ms/2,245ms | **FAIL** (Latency SLA exceeded) |
 | **Database Protection** | Zero mutations to protected DBs | `commercium` databases untouched | **PASS** |
 
-**Final Phase 10 Verdict:** **PASS WITH OPEN ITEMS** (Ready for Production Deployment; Production Reverse-Proxy Secret & PgBouncer recommended for multi-host scaling).
+**Final Phase 10 Verdict:** **PASS WITH OPEN ITEMS** (Core Security Invariants & 100-VU Concurrency SLAs Verified; 200-VU and 300-VU Latency SLAs FAIL due to single-host co-located MinIO saturation; Production Reverse-Proxy Secret & Separate Distributed S3 Storage recommended for cluster scaling).

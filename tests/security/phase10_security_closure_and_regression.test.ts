@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { randomUUID } from 'crypto';
+import JSZip from 'jszip';
 import { prisma } from '../../src/server/db/client';
 import { truncateDatabase } from '../helpers/db';
 import { extractClientIp, isValidIp } from '../../src/server/auth/proxy-ip';
@@ -35,6 +36,12 @@ class MockMemoryStorageDriver implements StorageDriver {
   async headObject(bucket: string, key: string): Promise<StorageObjectMetadata | null> {
     const entry = this.objects.get(`${bucket}/${key}`);
     return entry ? entry.metadata : null;
+  }
+
+  async getObject(bucket: string, key: string): Promise<Buffer> {
+    const entry = this.objects.get(`${bucket}/${key}`);
+    if (!entry) throw new Error('NoSuchKey');
+    return entry.body;
   }
 
   async getRangedBytes(bucket: string, key: string, versionId: string, start: number, end: number): Promise<Buffer> {
@@ -373,19 +380,15 @@ describe('Phase 10: Security Closure & Verification Regression Suite', () => {
         expectedMimeType: docxMime,
       });
 
-      // Construct an arbitrary ZIP file header (PK\x03\x04) containing 'malicious_payload.bin' instead of [Content_Types].xml
-      const arbitraryZipHeader = Buffer.from([
-        0x50, 0x4b, 0x03, 0x04, // PK\x03\x04
-        0x14, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x15, 0x00, 0x00, 0x00, // filename length: 21 bytes
-        ...Buffer.from('malicious_payload.bin'),
-      ]);
+      // Construct an arbitrary ZIP file containing 'malicious_payload.bin' instead of OOXML parts
+      const fakeZip = new JSZip();
+      fakeZip.file('malicious_payload.bin', Buffer.from('malicious payload bytes'));
+      const arbitraryZipBuffer = await fakeZip.generateAsync({ type: 'nodebuffer' });
 
       storage.seedObject(
         'commercium-quarantine',
         reservation.quarantineKey,
-        arbitraryZipHeader,
+        arbitraryZipBuffer,
         { sha256: 'fake-docx-sha' }
       );
 
@@ -449,23 +452,26 @@ describe('Phase 10: Security Closure & Verification Regression Suite', () => {
         expectedMimeType: docxMime,
       });
 
-      // Construct a synthetic ZIP local file header containing [Content_Types].xml (19 bytes)
-      const fileNameBytes = Buffer.from('[Content_Types].xml');
-      const validOoxmlHeader = Buffer.concat([
-        Buffer.from([
-          0x50, 0x4b, 0x03, 0x04, // PK\x03\x04
-          0x14, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00,
-          0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-          fileNameBytes.length, 0x00, 0x00, 0x00, // file name length
-        ]),
-        fileNameBytes,
-        Buffer.from('<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"></Types>'),
-      ]);
+      // Construct an authentic OOXML DOCX package with required parts and content types
+      const zip = new JSZip();
+      zip.file(
+        '[Content_Types].xml',
+        '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'
+      );
+      zip.file(
+        '_rels/.rels',
+        '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'
+      );
+      zip.file(
+        'word/document.xml',
+        '<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Commercium DOCX Valid</w:t></w:r></w:p></w:body></w:document>'
+      );
+      const validOoxmlBuffer = await zip.generateAsync({ type: 'nodebuffer' });
 
       storage.seedObject(
         'commercium-quarantine',
         reservation.quarantineKey,
-        validOoxmlHeader,
+        validOoxmlBuffer,
         { sha256: 'valid-docx-sha' }
       );
 

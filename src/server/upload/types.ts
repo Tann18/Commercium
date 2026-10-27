@@ -17,6 +17,7 @@ export interface InspectObjectResult {
 
 export interface StorageDriver {
   headObject(bucket: string, key: string, versionId?: string): Promise<StorageObjectMetadata | null>;
+  getObject?(bucket: string, key: string, versionId?: string): Promise<Buffer>;
   getRangedBytes(bucket: string, key: string, versionId: string, start: number, end: number): Promise<Buffer>;
   computeObjectSha256?(bucket: string, key: string, versionId?: string): Promise<string>;
   inspectObject?(

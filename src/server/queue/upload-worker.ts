@@ -74,10 +74,21 @@ export class UploadQueueWorker {
    * Guarantees eventual cleanup recovery when post-commit fire-and-forget deletion encounters
    * transient network or worker termination failures.
    *
+   * Eligible Statuses & Rationale:
+   * 1. FINALIZED: The attempt succeeded; binary was copied to acceptedBucket under SubmissionVersion.acceptedObjectKey.
+   *    If post-commit quarantine deletion failed or was postponed, the object at quarantineKey is an orphan.
+   * 2. EXPIRED: The attempt lease expired without submission. Quarantine binary was never promoted.
+   * 3. REJECTED: The attempt was rejected during inspection (MIME, deadline, OOXML structure). Orphaned in quarantine.
+   * 4. ABANDONED: The attempt was superseded or abandoned before finalization.
+   *
+   * Ineligible Statuses:
+   * - RESERVED, UPLOADING, VERIFYING: In-flight active attempts. Strictly protected and excluded from sweep.
+   *
    * Safety Invariants:
-   * 1. Only touches quarantineBucket and quarantineKey (starts with 'quarantine/'). Never touches acceptedBucket.
-   * 2. Non-terminal attempts (RESERVED, UPLOADING, VERIFYING) are strictly excluded.
-   * 3. Idempotent: 404 / NoSuchKey errors are tracked as alreadyCleanedCount without failing.
+   * 1. Target bucket is strictly quarantineBucket. Throws if quarantineBucket === acceptedBucket.
+   * 2. Key must strictly begin with 'quarantine/'.
+   * 3. Authoritative relationship check: never deletes if quarantineKey matches acceptedObjectKey.
+   * 4. Idempotent: 404 / NoSuchKey errors are tracked as alreadyCleanedCount without failing.
    */
   async sweepOrphanedQuarantineObjects(
     quarantineBucket: string,
@@ -86,6 +97,13 @@ export class UploadQueueWorker {
   ): Promise<QuarantineSweepMetrics> {
     const startTime = Date.now();
     await SnapshotCoordinator.assertNotQuiesced(this.db);
+
+    const acceptedBucket = process.env.S3_ACCEPTED_BUCKET || 'commercium-accepted';
+    if (quarantineBucket === acceptedBucket) {
+      throw new Error(
+        `[UploadQueueWorker] Safety violation: quarantineBucket '${quarantineBucket}' matches acceptedBucket '${acceptedBucket}'. Aborting sweep.`
+      );
+    }
 
     const cutoff = new Date(Date.now() - minAgeMinutes * 60 * 1000);
 
@@ -105,6 +123,12 @@ export class UploadQueueWorker {
         id: true,
         quarantineKey: true,
         status: true,
+        submissionVersion: {
+          select: {
+            id: true,
+            acceptedObjectKey: true,
+          },
+        },
       },
       take: limit,
       orderBy: { createdAtUtc: 'asc' },
@@ -116,8 +140,19 @@ export class UploadQueueWorker {
     const errors: string[] = [];
 
     for (const attempt of terminalAttempts) {
-      // Safety guard: quarantine key must strictly conform to expected quarantine prefix
+      // Safety guard 1: quarantine key must strictly conform to expected quarantine prefix
       if (!attempt.quarantineKey || !attempt.quarantineKey.startsWith('quarantine/')) {
+        continue;
+      }
+
+      // Safety guard 2: verify authoritative separation - quarantineKey must never match acceptedObjectKey
+      if (
+        attempt.submissionVersion?.acceptedObjectKey &&
+        attempt.submissionVersion.acceptedObjectKey === attempt.quarantineKey
+      ) {
+        const violationMsg = `[UploadQueueWorker] Invariant breach: attempt ${attempt.id} quarantineKey matches acceptedObjectKey (${attempt.quarantineKey}). Skipping.`;
+        errors.push(violationMsg);
+        console.error(violationMsg);
         continue;
       }
 

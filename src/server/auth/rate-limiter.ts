@@ -248,12 +248,34 @@ export class RateLimiter {
   }
 
   static async checkLoginIpLimit(ipAddress: string): Promise<RateLimitStatus> {
-    const key = `login:ip:${ipAddress.trim()}`;
+    const trimmed = ipAddress.trim();
+    // Prevent avoidable shared lockout: loopback address (127.0.0.1 / ::1 / localhost)
+    // is used for internal operations and unverified proxy fallback. It is protected by
+    // per-user rate limits (checkLoginUserIpLimit) and account lockout, rather than
+    // a single shared global IP lockout that would deny access to all legitimate users.
+    if (trimmed === '127.0.0.1' || trimmed === '::1' || trimmed === 'localhost') {
+      return {
+        allowed: true,
+        attempts: 0,
+        remaining: this.getLoginIpMaxAttempts(),
+        resetAt: new Date(Date.now() + this.getLoginWindowSeconds() * 1000),
+      };
+    }
+    const key = `login:ip:${trimmed}`;
     return this.checkLimit(key, this.getLoginIpMaxAttempts(), this.getLoginWindowSeconds());
   }
 
   static async recordLoginIpFailure(ipAddress: string): Promise<RateLimitStatus> {
-    const key = `login:ip:${ipAddress.trim()}`;
+    const trimmed = ipAddress.trim();
+    if (trimmed === '127.0.0.1' || trimmed === '::1' || trimmed === 'localhost') {
+      return {
+        allowed: true,
+        attempts: 0,
+        remaining: this.getLoginIpMaxAttempts(),
+        resetAt: new Date(Date.now() + this.getLoginWindowSeconds() * 1000),
+      };
+    }
+    const key = `login:ip:${trimmed}`;
     return this.recordFailure(key, this.getLoginIpMaxAttempts(), this.getLoginWindowSeconds());
   }
 
@@ -261,15 +283,25 @@ export class RateLimiter {
     ipAddress: string,
     username: string
   ): Promise<{ userIpStatus: RateLimitStatus; ipStatus: RateLimitStatus }> {
-    const userIpKey = `login:user_ip:${ipAddress.trim()}:${username.trim().toLowerCase()}`;
-    const ipKey = `login:ip:${ipAddress.trim()}`;
+    const trimmedIp = ipAddress.trim();
+    const userIpKey = `login:user_ip:${trimmedIp}:${username.trim().toLowerCase()}`;
+    const ipKey = `login:ip:${trimmedIp}`;
     const maxUserIp = this.getLoginUserIpMaxAttempts();
     const maxIp = this.getLoginIpMaxAttempts();
     const windowSec = this.getLoginWindowSeconds();
 
+    const isLoopback = trimmedIp === '127.0.0.1' || trimmedIp === '::1' || trimmedIp === 'localhost';
+
     const [userIpStatus, ipStatus] = await Promise.all([
       this.recordFailure(userIpKey, maxUserIp, windowSec),
-      this.recordFailure(ipKey, maxIp, windowSec),
+      isLoopback
+        ? Promise.resolve({
+            allowed: true,
+            attempts: 0,
+            remaining: maxIp,
+            resetAt: new Date(Date.now() + windowSec * 1000),
+          })
+        : this.recordFailure(ipKey, maxIp, windowSec),
     ]);
 
     return { userIpStatus, ipStatus };

@@ -3,6 +3,7 @@ import { prisma as defaultPrisma } from '../db/client';
 import { StorageDriver, FinalizeUploadInput, FinalizeUploadResult, StorageObjectMetadata } from './types';
 import { PrismaClient, SubmissionVersionStatus, UploadAttemptStatus } from '@prisma/client';
 import { SnapshotCoordinator } from '../backup/snapshot-coordinator';
+import { validateOoxmlPackage } from './ooxml-validator';
 
 export class UploadStateMachine {
   private db: PrismaClient;
@@ -353,32 +354,36 @@ export class UploadStateMachine {
           return { status: 'REJECTED', rejectionReason: 'MAGIC_BYTES_MIME_MISMATCH' };
         }
 
-        if (headerBytes.length < 1024 && Number(storageObj.contentLength) > headerBytes.length) {
-          try {
-            headerBytes = await this.storageDriver.getRangedBytes(
+        // Fetch object buffer from quarantine storage for in-memory OOXML package validation
+        let ooxmlBuffer: Buffer;
+        try {
+          if (typeof this.storageDriver.getObject === 'function') {
+            ooxmlBuffer = await this.storageDriver.getObject(
+              quarantineBucket,
+              claimedAttempt.quarantineKey,
+              storageObj.versionId
+            );
+          } else {
+            ooxmlBuffer = await this.storageDriver.getRangedBytes(
               quarantineBucket,
               claimedAttempt.quarantineKey,
               storageObj.versionId,
               0,
-              Math.min(2047, Number(storageObj.contentLength) - 1)
+              Number(storageObj.contentLength) - 1
             );
-          } catch {
-            // Keep existing headerBytes
           }
+        } catch {
+          await this.markTerminal(attemptId, leaseToken, UploadAttemptStatus.REJECTED, 'STORAGE_READ_ERROR');
+          await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
+          return { status: 'REJECTED', rejectionReason: 'STORAGE_READ_ERROR' };
         }
 
-        const headerStr = headerBytes.toString('binary');
-        const hasContentTypes = headerStr.includes('[Content_Types].xml');
-        const hasRels = headerStr.includes('_rels/.rels');
-        const hasDocPart =
-          (mimeType.includes('word') && headerStr.includes('word/')) ||
-          (mimeType.includes('sheet') && headerStr.includes('xl/')) ||
-          (mimeType.includes('presentation') && headerStr.includes('ppt/'));
-
-        if (!hasContentTypes && !hasRels && !hasDocPart) {
-          await this.markTerminal(attemptId, leaseToken, UploadAttemptStatus.REJECTED, 'OOXML_PACKAGE_INVALID');
+        const ooxmlValidation = await validateOoxmlPackage(ooxmlBuffer, mimeType);
+        if (!ooxmlValidation.valid) {
+          const reason = ooxmlValidation.rejectionReason || 'OOXML_PACKAGE_INVALID';
+          await this.markTerminal(attemptId, leaseToken, UploadAttemptStatus.REJECTED, reason);
           await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
-          return { status: 'REJECTED', rejectionReason: 'OOXML_PACKAGE_INVALID' };
+          return { status: 'REJECTED', rejectionReason: reason };
         }
       }
 
