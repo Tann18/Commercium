@@ -233,6 +233,7 @@ export class AuthDAL {
       where: { id: sessionId, userId },
       data: { revokedAtUtc: new Date() },
     });
+    SessionResolver.invalidateUserSessions(userId);
   }
 
   /**
@@ -243,6 +244,7 @@ export class AuthDAL {
       where: { userId, revokedAtUtc: null },
       data: { revokedAtUtc: new Date() },
     });
+    SessionResolver.invalidateUserSessions(userId);
   }
 
   /**

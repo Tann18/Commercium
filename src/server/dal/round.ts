@@ -8,6 +8,7 @@ import {
 } from './types';
 import { AuthDAL } from './auth';
 import { Role, RoundStatus } from '@prisma/client';
+import { UploadReservationDAL } from '../upload/reservation';
 
 export interface CreateRoundInput {
   roomId: string;
@@ -248,7 +249,7 @@ export class RoundDAL {
 
     const ip = ctx.session?.ipAddress || '127.0.0.1';
 
-    return await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       const updated = await tx.round.update({
         where: { id: roundId },
         data: {
@@ -297,6 +298,9 @@ export class RoundDAL {
 
       return updated;
     });
+
+    UploadReservationDAL.invalidateRound(roundId);
+    return result;
   }
 
   /**

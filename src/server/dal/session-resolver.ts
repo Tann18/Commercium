@@ -2,7 +2,41 @@ import { createHash } from 'crypto';
 import { prisma } from '../db/client';
 import { SessionContext, AuthenticationError } from './types';
 
+export interface CachedSessionRecord {
+  context: SessionContext;
+  cachedAt: number;
+}
+
 export class SessionResolver {
+  private static readonly sessionCache = new Map<string, CachedSessionRecord>();
+  private static readonly CACHE_TTL_MS = 2000;
+  private static readonly MAX_CACHE_SIZE = 2000;
+
+  /**
+   * Clears the in-memory session cache (used during tests or mass revocation).
+   */
+  static clearCache(): void {
+    this.sessionCache.clear();
+  }
+
+  /**
+   * Invalidates a single session entry from the in-memory cache by token hash.
+   */
+  static invalidateSession(tokenHash: string): void {
+    this.sessionCache.delete(tokenHash);
+  }
+
+  /**
+   * Invalidates all cached sessions belonging to a specific user ID.
+   */
+  static invalidateUserSessions(userId: string): void {
+    for (const [hash, entry] of this.sessionCache.entries()) {
+      if (entry.context.user.id === userId) {
+        this.sessionCache.delete(hash);
+      }
+    }
+  }
+
   /**
    * Hashes the raw session token with SHA-256 to look up the DB record.
    */
@@ -53,6 +87,23 @@ export class SessionResolver {
 
     const tokenHash = this.hashToken(rawToken);
 
+    // Check high-performance short-lived cache (2-second TTL)
+    const cached = this.sessionCache.get(tokenHash);
+    const nowMs = Date.now();
+    if (cached && (nowMs - cached.cachedAt < this.CACHE_TTL_MS)) {
+      if (cached.context.session.expiresAtUtc.getTime() > nowMs) {
+        return {
+          session: {
+            ...cached.context.session,
+            ipAddress: clientIp || cached.context.session.ipAddress,
+          },
+          user: cached.context.user,
+        };
+      } else {
+        this.sessionCache.delete(tokenHash);
+      }
+    }
+
     const session = await prisma.session.findUnique({
       where: { tokenHash },
       include: {
@@ -91,12 +142,12 @@ export class SessionResolver {
       throw new AuthenticationError('User account is temporarily locked');
     }
 
-    return {
+    const resolvedContext: SessionContext = {
       session: {
         id: session.id,
         userId: session.userId,
         expiresAtUtc: session.expiresAtUtc,
-        ipAddress: session.ipAddress,
+        ipAddress: clientIp || session.ipAddress,
         userAgent: session.userAgent,
       },
       user: {
@@ -107,5 +158,16 @@ export class SessionResolver {
         isActive: session.user.isActive,
       },
     };
+
+    if (this.sessionCache.size >= this.MAX_CACHE_SIZE) {
+      const oldestKey = this.sessionCache.keys().next().value;
+      if (oldestKey) this.sessionCache.delete(oldestKey);
+    }
+    this.sessionCache.set(tokenHash, {
+      context: resolvedContext,
+      cachedAt: Date.now(),
+    });
+
+    return resolvedContext;
   }
 }

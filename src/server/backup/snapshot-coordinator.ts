@@ -99,6 +99,8 @@ export class SnapshotCoordinator {
 
   private static inMemoryActive = false;
   private static inMemoryOwnerToken: string | null = null;
+  private static cachedIsQuiesced: { value: boolean; timestamp: number } | null = null;
+  private static readonly QUIESCENCE_CACHE_TTL_MS = 500;
 
   /**
    * Sets in-memory quiescence flag (useful for testing or process-level interception).
@@ -106,16 +108,31 @@ export class SnapshotCoordinator {
   static setInMemoryQuiescence(active: boolean, ownerToken?: string): void {
     this.inMemoryActive = active;
     this.inMemoryOwnerToken = active ? ownerToken || 'in-memory-token' : null;
+    this.cachedIsQuiesced = null;
+  }
+
+  static clearCache(): void {
+    this.cachedIsQuiesced = null;
+    this.inMemoryActive = false;
+    this.inMemoryOwnerToken = null;
   }
 
   /**
    * Checks whether the system is currently quiesced for a snapshot backup.
    * Inspects in-memory state, the dedicated _backup_quiescence_lease table,
    * and fallback _security_rate_limits table.
+   * Negative checks are safely cached for 500ms to eliminate redundant DB round-trips under high concurrency.
    */
   static async isQuiesced(dbClient?: PrismaClient): Promise<boolean> {
     if (this.inMemoryActive) {
       return true;
+    }
+
+    if (
+      this.cachedIsQuiesced &&
+      Date.now() - this.cachedIsQuiesced.timestamp < this.QUIESCENCE_CACHE_TTL_MS
+    ) {
+      return this.cachedIsQuiesced.value;
     }
 
     const db = dbClient || defaultPrisma;
@@ -127,7 +144,13 @@ export class SnapshotCoordinator {
         WHERE "leaseExpiresAtUtc" > NOW()
         LIMIT 1;
       `;
-      return rows.length > 0;
+      const isActive = rows.length > 0;
+      if (!isActive) {
+        this.cachedIsQuiesced = { value: false, timestamp: Date.now() };
+      } else {
+        this.cachedIsQuiesced = null;
+      }
+      return isActive;
     } catch {
       // Table may not exist yet during early migrations or unit tests
     }
@@ -140,7 +163,13 @@ export class SnapshotCoordinator {
           AND "resetAt" > NOW()
         LIMIT 1;
       `;
-      return fallbackRows.length > 0;
+      const isActive = fallbackRows.length > 0;
+      if (!isActive) {
+        this.cachedIsQuiesced = { value: false, timestamp: Date.now() };
+      } else {
+        this.cachedIsQuiesced = null;
+      }
+      return isActive;
     } catch {
       return false;
     }
@@ -170,6 +199,7 @@ export class SnapshotCoordinator {
    * without operator intervention.
    */
   static async enterQuiescence(options?: QuiescenceOptions): Promise<QuiescenceHandle> {
+    this.cachedIsQuiesced = null;
     const db = options?.dbClient || defaultPrisma;
     const leaseId = options?.leaseId || this.DEFAULT_LEASE_ID;
     const ownerToken = options?.ownerToken || randomUUID();

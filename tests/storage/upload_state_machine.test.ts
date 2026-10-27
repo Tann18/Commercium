@@ -42,6 +42,8 @@ class MockStorageDriver implements StorageDriver {
     destBucket: string;
     destKey: string;
   }): Promise<{ destVersionId: string }> {
+    // Simulate realistic storage I/O latency to ensure concurrent lease contention is deterministically tested
+    await new Promise((resolve) => setTimeout(resolve, 25));
     const item = this.objects.get(`${params.sourceBucket}/${params.sourceKey}`);
     if (!item) throw new Error('Source object not found');
     if (item.meta.eTag !== params.sourceETag) {

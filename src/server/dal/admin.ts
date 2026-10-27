@@ -19,6 +19,7 @@ import { PdfGenerator } from '../export/pdf-generator';
 import ExcelJS from 'exceljs';
 import { ExportEvaluationsOptions, ExportSubmissionsOptions, ExportOverviewOptions, sanitizeCellValue } from '../export/types';
 import { SubmissionDAL } from './submission';
+import { SessionResolver } from './session-resolver';
 
 export interface CreateJudgeAccountInput {
   username: string;
@@ -347,6 +348,7 @@ export class AdminDAL {
           where: { userId, revokedAtUtc: null },
           data: { revokedAtUtc: new Date() },
         });
+        SessionResolver.invalidateUserSessions(userId);
       }
 
       // Cryptographic audit log entry
@@ -451,6 +453,7 @@ export class AdminDAL {
         where: { userId, revokedAtUtc: null },
         data: { revokedAtUtc: new Date() },
       });
+      SessionResolver.invalidateUserSessions(userId);
 
       // Cryptographic audit log entry
       await tx.$queryRaw`
@@ -1611,6 +1614,7 @@ export class AdminDAL {
       await tx.session.deleteMany({
         where: { userId: targetUser.id },
       });
+      SessionResolver.invalidateUserSessions(targetUser.id);
 
       // 3. Append cryptographic audit log
       await tx.$queryRaw`

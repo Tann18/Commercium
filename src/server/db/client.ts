@@ -28,6 +28,11 @@ if (isTestEnvironment) {
   }
 }
 
+if (connectionUrl && !connectionUrl.includes('connection_limit=')) {
+  const sep = connectionUrl.includes('?') ? '&' : '?';
+  connectionUrl = `${connectionUrl}${sep}connection_limit=45&pool_timeout=20`;
+}
+
 export const prisma = new PrismaClient({
   datasources: {
     db: {

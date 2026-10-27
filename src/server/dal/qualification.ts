@@ -305,22 +305,49 @@ export class QualificationDAL {
     return enriched;
   }
 
+  private static readonly decisionCache = new Map<
+    string,
+    { decision: { records: Array<{ teamId: string; status: TeamQualificationStatus }> } | null; cachedAt: number }
+  >();
+  private static readonly DECISION_CACHE_TTL_MS = 5000;
+
+  static clearDecisionCache(): void {
+    this.decisionCache.clear();
+  }
+
   /**
-   * Asserts whether a team is qualified to participate in a destination round.
+   * Asserts that a team is authorized to submit for a given round.
    * If the round is the destination of an approved qualification decision,
    * the team must be explicitly marked QUALIFIED in that decision.
+   * Upstream decisions are cached for 5s to eliminate redundant queries under rush concurrency.
    */
   static async assertTeamQualifiedForRound(roundId: string, teamId: string): Promise<void> {
-    const upstreamDecision = await prisma.roundQualificationDecision.findFirst({
-      where: {
-        destinationRoundId: roundId,
-        status: QualificationDecisionStatus.APPROVED,
-      },
-      orderBy: { createdAtUtc: 'desc' },
-      include: {
-        records: true,
-      },
-    });
+    const now = Date.now();
+    let upstreamDecision: { records: Array<{ teamId: string; status: TeamQualificationStatus }> } | null = null;
+
+    const cached = this.decisionCache.get(roundId);
+    if (cached && (now - cached.cachedAt < this.DECISION_CACHE_TTL_MS)) {
+      upstreamDecision = cached.decision;
+    } else {
+      const decisionRecord = await prisma.roundQualificationDecision.findFirst({
+        where: {
+          destinationRoundId: roundId,
+          status: QualificationDecisionStatus.APPROVED,
+        },
+        orderBy: { createdAtUtc: 'desc' },
+        include: {
+          records: {
+            select: { teamId: true, status: true },
+          },
+        },
+      });
+
+      upstreamDecision = decisionRecord;
+      this.decisionCache.set(roundId, {
+        decision: upstreamDecision,
+        cachedAt: now,
+      });
+    }
 
     if (!upstreamDecision) {
       // Round is not gated by an upstream qualification decision

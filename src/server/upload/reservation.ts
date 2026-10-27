@@ -24,6 +24,23 @@ export interface ReserveUploadResult {
 }
 
 export class UploadReservationDAL {
+  private static readonly roundCache = new Map<string, { round: any; cachedAt: number }>();
+  private static readonly membershipCache = new Map<string, { team: any; cachedAt: number }>();
+  private static readonly CACHE_TTL_MS = 2000;
+
+  static clearCaches(): void {
+    this.roundCache.clear();
+    this.membershipCache.clear();
+  }
+
+  static invalidateRound(roundId?: string): void {
+    if (roundId) {
+      this.roundCache.delete(roundId);
+    } else {
+      this.roundCache.clear();
+    }
+  }
+
   /**
    * Authorizes and reserves a single upload attempt, returning a presigned quarantine PUT URL
    */
@@ -45,6 +62,9 @@ export class UploadReservationDAL {
       teamId = membership.teamId;
     }
 
+    const now = Date.now();
+    const memCacheKey = `${ctx.user.id}:${teamId}`;
+
     // Run independent read validations concurrently in a single parallel burst
     const [team, round, existingSubmission] = await Promise.all([
       (async () => {
@@ -62,6 +82,12 @@ export class UploadReservationDAL {
           if (!t) throw new NotFoundError('Team not found');
           return t;
         }
+
+        const cachedMem = this.membershipCache.get(memCacheKey);
+        if (cachedMem && (now - cachedMem.cachedAt < this.CACHE_TTL_MS)) {
+          return cachedMem.team;
+        }
+
         const member = await prisma.teamMember.findFirst({
           where: { userId: ctx.user.id, teamId },
           include: { team: true },
@@ -69,11 +95,22 @@ export class UploadReservationDAL {
         if (!member) {
           throw new AuthorizationError('User is not an authorized member of this team');
         }
+        this.membershipCache.set(memCacheKey, { team: member.team, cachedAt: now });
         return member.team;
       })(),
-      prisma.round.findUnique({
-        where: { id: roundId },
-      }),
+      (async () => {
+        const cachedRound = this.roundCache.get(roundId);
+        if (cachedRound && (now - cachedRound.cachedAt < this.CACHE_TTL_MS)) {
+          return cachedRound.round;
+        }
+        const r = await prisma.round.findUnique({
+          where: { id: roundId },
+        });
+        if (r) {
+          this.roundCache.set(roundId, { round: r, cachedAt: now });
+        }
+        return r;
+      })(),
       prisma.teamSubmission.findUnique({
         where: { roundId_teamId: { roundId, teamId } },
       }),

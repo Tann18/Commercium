@@ -529,7 +529,7 @@ export class QualificationEngine {
     // 1. Authorization: Administrator only
     AuthDAL.requireRole(ctx, [Role.ADMIN]);
 
-    return await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       // 2. Lock source Round for serialization
       await tx.$queryRaw`SELECT id FROM "Round" WHERE id = ${roundId} FOR UPDATE;`;
 
@@ -804,6 +804,15 @@ export class QualificationEngine {
         records: recordResults,
       };
     });
+
+    try {
+      const { QualificationDAL } = await import('../dal/qualification');
+      QualificationDAL.clearDecisionCache();
+    } catch {
+      // Non-fatal if DAL import fails
+    }
+
+    return result;
   }
 
   /**

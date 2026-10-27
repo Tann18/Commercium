@@ -66,9 +66,10 @@ describe('PERF & CONCURRENCY: Upload Finalization Concurrency Optimization', () 
     await storageDriver.putObject(quarantineBucket, testKey, testPdf, 'application/pdf');
 
     const inspected = await storageDriver.inspectObject(quarantineBucket, testKey, undefined, 8);
-    expect(inspected.sha256).toBeDefined();
-    expect(inspected.sha256.length).toBe(64);
-    expect(inspected.headerBytes.subarray(0, 5).toString('utf-8')).toBe('%PDF-');
+    expect(inspected).not.toBeNull();
+    expect(inspected!.sha256).toBeDefined();
+    expect(inspected!.sha256.length).toBe(64);
+    expect(inspected!.headerBytes.subarray(0, 5).toString('utf-8')).toBe('%PDF-');
 
     await storageDriver.deleteObject(quarantineBucket, testKey);
   });

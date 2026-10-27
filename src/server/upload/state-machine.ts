@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { prisma as defaultPrisma } from '../db/client';
-import { StorageDriver, FinalizeUploadInput, FinalizeUploadResult } from './types';
+import { StorageDriver, FinalizeUploadInput, FinalizeUploadResult, StorageObjectMetadata } from './types';
 import { PrismaClient, SubmissionVersionStatus, UploadAttemptStatus } from '@prisma/client';
 import { SnapshotCoordinator } from '../backup/snapshot-coordinator';
 
@@ -158,10 +158,39 @@ export class UploadStateMachine {
     // Phase 2: Storage I/O Outside Database Transaction
     // =========================================================================
     try {
-      const storageObj = await this.storageDriver.headObject(
-        quarantineBucket,
-        claimedAttempt.quarantineKey
-      );
+      let storageObj: StorageObjectMetadata | null = null;
+      let verifiedSha256: string | null = null;
+      let headerBytes: Buffer | null = null;
+
+      // Prefer single-pass inspectObject when supported to collapse HeadObject + GetObject into 1 network round-trip
+      if (typeof this.storageDriver.inspectObject === 'function') {
+        const inspected = await this.storageDriver.inspectObject(
+          quarantineBucket,
+          claimedAttempt.quarantineKey,
+          undefined,
+          8
+        );
+
+        if (inspected && inspected.contentLength !== undefined && inspected.lastModified && inspected.versionId) {
+          storageObj = {
+            versionId: inspected.versionId,
+            eTag: inspected.eTag || '',
+            contentLength: inspected.contentLength,
+            lastModified: inspected.lastModified,
+            sha256: inspected.sha256,
+          };
+          verifiedSha256 = inspected.sha256;
+          headerBytes = inspected.headerBytes;
+        }
+      }
+
+      // Fallback to separate headObject if inspectObject was not supported or did not return full metadata
+      if (!storageObj) {
+        storageObj = await this.storageDriver.headObject(
+          quarantineBucket,
+          claimedAttempt.quarantineKey
+        );
+      }
 
       if (!storageObj) {
         if (!isRecovery && claimedAttempt.expiresAtUtc > new Date()) {
@@ -207,9 +236,10 @@ export class UploadStateMachine {
         return { status: 'REJECTED', rejectionReason: 'MAX_FILE_SIZE_EXCEEDED' };
       }
 
-      // Trustworthy SHA-256 Checksum Verification & Magic Bytes Inspection
-      let verifiedSha256 = storageObj.sha256;
-      let headerBytes: Buffer | null = null;
+      // Trustworthy SHA-256 Checksum Verification & Magic Bytes Inspection (if not already inspected above)
+      if (!verifiedSha256) {
+        verifiedSha256 = storageObj.sha256 || null;
+      }
 
       if (!verifiedSha256 && typeof this.storageDriver.inspectObject === 'function') {
         try {
@@ -219,8 +249,10 @@ export class UploadStateMachine {
             storageObj.versionId,
             8
           );
-          verifiedSha256 = inspected.sha256;
-          headerBytes = inspected.headerBytes;
+          if (inspected) {
+            verifiedSha256 = inspected.sha256;
+            headerBytes = inspected.headerBytes;
+          }
         } catch {
           verifiedSha256 = null;
         }
@@ -310,19 +342,9 @@ export class UploadStateMachine {
       });
       const acceptedDestinationVersionId = copyResult.destVersionId;
 
-      // Persist verified storage metadata on attempt before atomic DB commit
-      await this.db.uploadAttempt.updateMany({
-        where: { id: attemptId, leaseToken },
-        data: {
-          quarantineSourceVersionId,
-          verifiedChecksumSha256: verifiedSha256,
-          verifiedSizeBytes: storageObj.contentLength,
-          storageReceiptTimestampUtc: storageObj.lastModified,
-        },
-      });
-
       // =========================================================================
       // Phase 3: Atomically Fenced Commit via PL/pgSQL Function finalize_submission_attempt
+      // Verified metadata is passed directly, eliminating intermediate UPDATE round-trips.
       // =========================================================================
       const finalizeRows = await this.db.$queryRaw<
         Array<{
@@ -340,7 +362,11 @@ export class UploadStateMachine {
           ${destKey},
           ${acceptedDestinationVersionId},
           ${fileName},
-          ${mimeType}
+          ${mimeType},
+          ${quarantineSourceVersionId},
+          ${verifiedSha256},
+          ${storageObj.contentLength},
+          ${storageObj.lastModified}
         );
       `;
 
@@ -354,8 +380,8 @@ export class UploadStateMachine {
       const finalVersionStatus = res.o_version_status;
       const becomesCurrentVersion = res.o_is_current;
 
-      // Cleanup quarantine object (non-fatal if S3 delete fails after atomic DB commit)
-      await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey).catch((cleanupErr) => {
+      // Non-blocking fire-and-forget quarantine cleanup (atomic commit already succeeded)
+      this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey).catch((cleanupErr) => {
         console.warn(
           `[UploadStateMachine] Non-fatal: failed to delete quarantine object ${claimedAttempt.quarantineKey}:`,
           cleanupErr?.message || cleanupErr
