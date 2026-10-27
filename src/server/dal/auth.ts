@@ -40,6 +40,12 @@ export class AuthDAL {
     // 1. Check if this specific username is being hammered from this IP (targeted brute force)
     const userIpLimit = await RateLimiter.checkLoginUserIpLimit(ipAddress, username);
     if (!userIpLimit.allowed) {
+      if (userIpLimit.serviceUnavailable) {
+        return {
+          status: 'SERVICE_UNAVAILABLE',
+          message: 'Authentication service temporarily unavailable. Please try again shortly.',
+        };
+      }
       return {
         status: 'LOCKED',
         lockoutExpiresAt: userIpLimit.resetAt,
@@ -50,6 +56,12 @@ export class AuthDAL {
     // 2. Check global IP limit to stop high-speed password spraying across accounts
     const ipLimit = await RateLimiter.checkLoginIpLimit(ipAddress);
     if (!ipLimit.allowed) {
+      if (ipLimit.serviceUnavailable) {
+        return {
+          status: 'SERVICE_UNAVAILABLE',
+          message: 'Authentication service temporarily unavailable. Please try again shortly.',
+        };
+      }
       return {
         status: 'LOCKED',
         lockoutExpiresAt: ipLimit.resetAt,

@@ -253,7 +253,7 @@ export class UploadStateMachine {
             quarantineBucket,
             claimedAttempt.quarantineKey,
             storageObj.versionId,
-            8
+            2048
           );
           if (inspected) {
             verifiedSha256 = inspected.sha256;
@@ -297,7 +297,7 @@ export class UploadStateMachine {
           claimedAttempt.quarantineKey,
           storageObj.versionId,
           0,
-          7
+          Math.min(2047, Math.max(7, Number(storageObj.contentLength) - 1))
         );
       }
 
@@ -339,8 +339,51 @@ export class UploadStateMachine {
         return { status: 'REJECTED', rejectionReason: 'MAGIC_BYTES_MIME_MISMATCH' };
       }
 
+      // Defense: Verify OOXML packages strictly conform to ISO/IEC 29500 OpenXML structure
+      const isOoxmlClaim =
+        mimeType.includes('openxmlformats') ||
+        mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+        mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+        mimeType === 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+
+      if (isOoxmlClaim) {
+        if (!isZip || isPdf) {
+          await this.markTerminal(attemptId, leaseToken, UploadAttemptStatus.REJECTED, 'MAGIC_BYTES_MIME_MISMATCH');
+          await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
+          return { status: 'REJECTED', rejectionReason: 'MAGIC_BYTES_MIME_MISMATCH' };
+        }
+
+        if (headerBytes.length < 1024 && Number(storageObj.contentLength) > headerBytes.length) {
+          try {
+            headerBytes = await this.storageDriver.getRangedBytes(
+              quarantineBucket,
+              claimedAttempt.quarantineKey,
+              storageObj.versionId,
+              0,
+              Math.min(2047, Number(storageObj.contentLength) - 1)
+            );
+          } catch {
+            // Keep existing headerBytes
+          }
+        }
+
+        const headerStr = headerBytes.toString('binary');
+        const hasContentTypes = headerStr.includes('[Content_Types].xml');
+        const hasRels = headerStr.includes('_rels/.rels');
+        const hasDocPart =
+          (mimeType.includes('word') && headerStr.includes('word/')) ||
+          (mimeType.includes('sheet') && headerStr.includes('xl/')) ||
+          (mimeType.includes('presentation') && headerStr.includes('ppt/'));
+
+        if (!hasContentTypes && !hasRels && !hasDocPart) {
+          await this.markTerminal(attemptId, leaseToken, UploadAttemptStatus.REJECTED, 'OOXML_PACKAGE_INVALID');
+          await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
+          return { status: 'REJECTED', rejectionReason: 'OOXML_PACKAGE_INVALID' };
+        }
+      }
+
       if (
-        (mimeType === 'application/zip' || mimeType.includes('zip') || mimeType.includes('openxmlformats')) &&
+        (mimeType === 'application/zip' || mimeType.includes('zip')) &&
         (!isZip || isPdf)
       ) {
         await this.markTerminal(attemptId, leaseToken, UploadAttemptStatus.REJECTED, 'MAGIC_BYTES_MIME_MISMATCH');

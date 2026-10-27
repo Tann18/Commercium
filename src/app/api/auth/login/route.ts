@@ -39,6 +39,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (loginResult.status === 'SERVICE_UNAVAILABLE') {
+      return NextResponse.json(
+        { status: 'SERVICE_UNAVAILABLE', message: loginResult.message || 'Authentication service temporarily unavailable' },
+        { status: 503 }
+      );
+    }
+
     if (loginResult.status === 'MFA_REQUIRED') {
       if (mfaCode && mfaCode.trim().length === 6 && loginResult.userId) {
         try {

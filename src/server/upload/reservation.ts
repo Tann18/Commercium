@@ -157,43 +157,51 @@ export class UploadReservationDAL {
     }
 
     // 5. Bound concurrent active unfinalized upload attempts to prevent reservation flooding (DoS)
-    const activeAttemptsCount = await prisma.uploadAttempt.count({
-      where: {
-        submissionId: submission.id,
-        status: {
-          in: [
-            UploadAttemptStatus.RESERVED,
-            UploadAttemptStatus.UPLOADING,
-            UploadAttemptStatus.VERIFYING,
-          ],
-        },
-        expiresAtUtc: { gt: new Date() },
-      },
-    });
-
-    if (activeAttemptsCount >= 5) {
-      throw new AuthorizationError(
-        'Too many active unfinalized upload attempts for this team. Please finalize or wait for existing attempts to expire.'
-      );
-    }
-
-    // 6. Generate attempt ID and quarantine object key
+    // Serialized per team via row-level lock on the parent TeamSubmission row within an atomic transaction.
     const attemptId = randomUUID();
     const quarantineKey = `quarantine/${roundId}/${teamId}/${attemptId}.bin`;
     const attemptExpiresAtUtc = new Date(Date.now() + 15 * 60 * 1000); // 15-minute reservation window
 
-    // 7. Insert UploadAttempt row
-    await prisma.uploadAttempt.create({
-      data: {
-        id: attemptId,
-        submissionId: submission.id,
-        quarantineKey,
-        expectedMimeType,
-        maxBytes: round.maxFileSizeBytes,
-        status: UploadAttemptStatus.RESERVED,
-        clientIp: '127.0.0.1',
-        expiresAtUtc: attemptExpiresAtUtc,
-      },
+    await prisma.$transaction(async (tx) => {
+      // Exclusively lock the parent TeamSubmission row to serialize concurrent reservations for this team
+      await tx.$executeRaw`
+        SELECT id FROM "TeamSubmission"
+        WHERE id = ${submission.id}
+        FOR UPDATE;
+      `;
+
+      const activeAttemptsCount = await tx.uploadAttempt.count({
+        where: {
+          submissionId: submission.id,
+          status: {
+            in: [
+              UploadAttemptStatus.RESERVED,
+              UploadAttemptStatus.UPLOADING,
+              UploadAttemptStatus.VERIFYING,
+            ],
+          },
+          expiresAtUtc: { gt: new Date() },
+        },
+      });
+
+      if (activeAttemptsCount >= 5) {
+        throw new AuthorizationError(
+          'Too many active unfinalized upload attempts for this team. Please finalize or wait for existing attempts to expire.'
+        );
+      }
+
+      await tx.uploadAttempt.create({
+        data: {
+          id: attemptId,
+          submissionId: submission.id,
+          quarantineKey,
+          expectedMimeType,
+          maxBytes: round.maxFileSizeBytes,
+          status: UploadAttemptStatus.RESERVED,
+          clientIp: '127.0.0.1',
+          expiresAtUtc: attemptExpiresAtUtc,
+        },
+      });
     });
 
     // 7. Generate presigned URL

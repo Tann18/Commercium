@@ -64,6 +64,13 @@ export async function loginAction(
       };
     }
 
+    if (result.status === 'SERVICE_UNAVAILABLE') {
+      return {
+        status: 'ERROR',
+        message: result.message || 'Authentication service temporarily unavailable. Please try again shortly.',
+      };
+    }
+
     if (result.status === 'MFA_REQUIRED') {
       // If client supplied the MFA code in this request, verify it immediately
       if (mfaCode && mfaCode.trim().length === 6 && result.userId) {

@@ -6,6 +6,7 @@ export interface RateLimitStatus {
   attempts: number;
   remaining: number;
   resetAt: Date;
+  serviceUnavailable?: boolean;
 }
 
 const DEFAULT_MFA_IP_MAX_ATTEMPTS = 10;
@@ -85,12 +86,14 @@ export class RateLimiter {
         remaining: Math.max(0, maxAttempts - row.attempts),
         resetAt: new Date(row.resetAt),
       };
-    } catch {
+    } catch (err: any) {
+      console.error('[RateLimiter] Database query failure during checkLimit:', err?.message || err);
       return {
-        allowed: true,
-        attempts: 0,
-        remaining: maxAttempts,
+        allowed: false,
+        attempts: maxAttempts,
+        remaining: 0,
         resetAt: new Date(Date.now() + windowSeconds * 1000),
+        serviceUnavailable: true,
       };
     }
   }
@@ -136,12 +139,14 @@ export class RateLimiter {
       }
 
       return await this.checkLimit(safeKey, maxAttempts, windowSeconds);
-    } catch {
+    } catch (err: any) {
+      console.error('[RateLimiter] Database failure in recordFailure:', err?.message || err);
       return {
-        allowed: true,
-        attempts: 1,
-        remaining: Math.max(0, maxAttempts - 1),
+        allowed: false,
+        attempts: maxAttempts,
+        remaining: 0,
         resetAt: newResetAt,
+        serviceUnavailable: true,
       };
     }
   }

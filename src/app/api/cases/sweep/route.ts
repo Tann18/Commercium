@@ -20,6 +20,8 @@ async function authorizeSweepRequest(req: NextRequest): Promise<boolean> {
   }
 }
 
+import { UploadQueueWorker } from '@/server/queue/upload-worker';
+
 export async function POST(req: NextRequest) {
   const isAuthorized = await authorizeSweepRequest(req);
   if (!isAuthorized) {
@@ -27,8 +29,22 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const results = await CaseScheduler.runFullReleaseCycle();
-    return NextResponse.json({ success: true, data: results });
+    const caseResults = await CaseScheduler.runFullReleaseCycle();
+
+    // Wire quarantine object cleanup and expired attempt reclamation
+    const quarantineBucket = process.env.S3_QUARANTINE_BUCKET || 'commercium-quarantine';
+    const uploadWorker = new UploadQueueWorker();
+    const quarantineResults = await uploadWorker.sweepOrphanedQuarantineObjects(quarantineBucket);
+    const expiredResults = await uploadWorker.sweepExpiredAttempts();
+
+    return NextResponse.json({
+      success: true,
+      data: {
+        ...caseResults,
+        quarantineSweep: quarantineResults,
+        expiredAttempts: expiredResults,
+      },
+    });
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err.message || 'Sweep execution failed' },

@@ -4,6 +4,7 @@
  * Ensures durable execution independently of web traffic or browser sessions.
  */
 import { CaseScheduler } from '../src/server/queue/case-worker';
+import { UploadQueueWorker } from '../src/server/queue/upload-worker';
 import { prisma } from '../src/server/db/client';
 
 const intervalMs = process.env.CASE_SWEEP_INTERVAL_MS
@@ -33,6 +34,23 @@ async function runSweepLoop() {
           `[CaseWorker #${sweepCount}] Encountered ${cycleResult.sweepResults.failedCount} failed releases:`,
           cycleResult.sweepResults.errors
         );
+      }
+
+      // Periodic quarantine and attempt sweep (roughly once per minute)
+      if (sweepCount % 12 === 0) {
+        try {
+          const uploadWorker = new UploadQueueWorker();
+          const quarantineBucket = process.env.S3_QUARANTINE_BUCKET || 'commercium-quarantine';
+          const qResults = await uploadWorker.sweepOrphanedQuarantineObjects(quarantineBucket);
+          if (qResults.sweptCount > 0 || qResults.failedCount > 0) {
+            console.log(
+              `[CaseWorker #${sweepCount}] Quarantine sweep: ${qResults.sweptCount} swept, ${qResults.alreadyCleanedCount} clean, ${qResults.failedCount} failed (${qResults.durationMs}ms)`
+            );
+          }
+          await uploadWorker.sweepExpiredAttempts();
+        } catch (qErr) {
+          console.error(`[CaseWorker #${sweepCount}] Quarantine sweep error:`, qErr);
+        }
       }
     } catch (err) {
       console.error(`[CaseWorker #${sweepCount}] Unhandled error during sweep cycle:`, err);
