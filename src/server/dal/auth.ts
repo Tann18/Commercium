@@ -20,6 +20,22 @@ export class AuthDAL {
     ipAddress: string,
     userAgent: string
   ): Promise<LoginResult> {
+    if (
+      !username ||
+      typeof username !== 'string' ||
+      username.trim().length === 0 ||
+      username.length > 255 ||
+      !password ||
+      typeof password !== 'string' ||
+      password.length === 0 ||
+      password.length > 1024
+    ) {
+      if (ipAddress) {
+        await RateLimiter.recordLoginFailure(ipAddress, typeof username === 'string' ? username.slice(0, 100) : 'unknown');
+      }
+      return { status: 'INVALID_CREDENTIALS', message: 'Invalid username or password' };
+    }
+
     // Check client IP rate limits before expensive password verification
     // 1. Check if this specific username is being hammered from this IP (targeted brute force)
     const userIpLimit = await RateLimiter.checkLoginUserIpLimit(ipAddress, username);

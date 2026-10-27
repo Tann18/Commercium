@@ -5,9 +5,9 @@ import { Role } from '@prisma/client';
 
 async function authorizeSweepRequest(req: NextRequest): Promise<boolean> {
   // 1. Cron secret header check (for headless background jobs/schedulers)
-  const cronSecret = process.env.CRON_SECRET || 'commercium_cron_default';
+  const cronSecret = process.env.CRON_SECRET?.trim();
   const incomingSecret = req.headers.get('x-cron-secret') || req.nextUrl.searchParams.get('secret');
-  if (incomingSecret && incomingSecret === cronSecret) {
+  if (cronSecret && cronSecret.length > 0 && incomingSecret && incomingSecret === cronSecret) {
     return true;
   }
 

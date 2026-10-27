@@ -1,4 +1,5 @@
 import { prisma } from '../db/client';
+import { createHash } from 'crypto';
 
 export interface RateLimitStatus {
   allowed: boolean;
@@ -25,6 +26,20 @@ const DEFAULT_MFA_WINDOW_SECONDS = 900; // 15 minutes
  */
 export class RateLimiter {
   /**
+   * Deterministically sanitizes rate limit keys to strictly fit within the VARCHAR(255)
+   * storage constraint in _security_rate_limits, preventing database length exceptions.
+   */
+  private static sanitizeKey(rawKey: string): string {
+    const trimmed = rawKey.trim();
+    if (trimmed.length <= 200) {
+      return trimmed;
+    }
+    const prefix = trimmed.substring(0, 130);
+    const hash = createHash('sha256').update(trimmed).digest('hex');
+    return `${prefix}:${hash}`;
+  }
+
+  /**
    * Checks whether the given key is currently within rate limits
    */
   static async checkLimit(
@@ -32,11 +47,12 @@ export class RateLimiter {
     maxAttempts: number = DEFAULT_MFA_IP_MAX_ATTEMPTS,
     windowSeconds: number = DEFAULT_MFA_WINDOW_SECONDS
   ): Promise<RateLimitStatus> {
+    const safeKey = this.sanitizeKey(key);
     try {
       const rows = await prisma.$queryRaw<Array<{ attempts: number; resetAt: Date }>>`
         SELECT "attempts", "resetAt"
         FROM "_security_rate_limits"
-        WHERE "key" = ${key}
+        WHERE "key" = ${safeKey}
       `;
 
       if (rows.length === 0) {
@@ -88,12 +104,13 @@ export class RateLimiter {
     maxAttempts: number = DEFAULT_MFA_IP_MAX_ATTEMPTS,
     windowSeconds: number = DEFAULT_MFA_WINDOW_SECONDS
   ): Promise<RateLimitStatus> {
+    const safeKey = this.sanitizeKey(key);
     const newResetAt = new Date(Date.now() + windowSeconds * 1000);
 
     try {
       const rows = await prisma.$queryRaw<Array<{ attempts: number; resetAt: Date }>>`
         INSERT INTO "_security_rate_limits" ("key", "attempts", "resetAt", "updatedAt")
-        VALUES (${key}, 1, ${newResetAt}, NOW())
+        VALUES (${safeKey}, 1, ${newResetAt}, NOW())
         ON CONFLICT ("key") DO UPDATE
         SET "attempts" = CASE 
           WHEN "_security_rate_limits"."resetAt" <= NOW() THEN 1 
@@ -118,7 +135,7 @@ export class RateLimiter {
         };
       }
 
-      return await this.checkLimit(key, maxAttempts, windowSeconds);
+      return await this.checkLimit(safeKey, maxAttempts, windowSeconds);
     } catch {
       return {
         allowed: true,
@@ -133,9 +150,10 @@ export class RateLimiter {
    * Resets rate-limit counter for the given key (e.g. after successful verification)
    */
   static async resetKey(key: string): Promise<void> {
+    const safeKey = this.sanitizeKey(key);
     try {
       await prisma.$executeRaw`
-        DELETE FROM "_security_rate_limits" WHERE "key" = ${key}
+        DELETE FROM "_security_rate_limits" WHERE "key" = ${safeKey}
       `;
     } catch {
       // Ignore
