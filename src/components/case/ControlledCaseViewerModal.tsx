@@ -59,8 +59,11 @@ export function ControlledCaseViewerModal({
 
   if (!isOpen) return null;
 
+  const cleanParticipant = !participantId || participantId.includes('mock_session')
+    ? 'COM-041 (Alpha Capital)'
+    : participantId;
   const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const watermarkText = `${participantId} • MICFE COMMERCIUM 3.0 • IP: 127.0.0.1 • ${timestamp}`;
+  const watermarkText = `${cleanParticipant} • MICFE COMMERCIUM 3.0 • IP: 127.0.0.1 • ${timestamp}`;
 
   return (
     <div
@@ -84,7 +87,7 @@ export function ControlledCaseViewerModal({
                 </span>
               </div>
               <p className="text-xs text-muted-foreground">
-                Document watermarked for: <span className="font-semibold text-primary font-mono">{participantId}</span>
+                Document watermarked for: <span className="font-semibold text-primary font-mono">{cleanParticipant}</span>
               </p>
             </div>
           </div>
@@ -138,33 +141,29 @@ export function ControlledCaseViewerModal({
         )}
 
         {/* Document Content Canvas Area with Dynamic Diagonal Watermark */}
-        <div className="relative flex-1 overflow-y-auto p-8 sm:p-12 font-sans bg-background">
-          {/* Watermark Overlay (Repeated diagonal patterns across entire canvas) */}
+        <div className="relative flex-1 overflow-y-auto p-6 sm:p-12 font-sans bg-background">
+          {/* Subtle Secure Watermark (SVG background pattern behind text) */}
           <div
-            className="pointer-events-none absolute inset-0 z-10 overflow-hidden opacity-[0.06] flex flex-wrap gap-24 p-8 select-none"
+            className="pointer-events-none absolute inset-0 select-none overflow-hidden"
+            style={{
+              zIndex: 1,
+              backgroundImage: `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='440' height='240'><text x='20' y='140' fill='%23a1a1aa' font-size='11' font-family='monospace' font-weight='600' opacity='0.12' transform='rotate(-25 220 120)'>${encodeURIComponent(watermarkText)}</text></svg>")`,
+              backgroundRepeat: 'repeat',
+            }}
             aria-hidden="true"
-          >
-            {Array.from({ length: 48 }).map((_, idx) => (
-              <div
-                key={idx}
-                className="transform -rotate-25 whitespace-nowrap font-mono text-sm font-bold text-foreground"
-              >
-                {watermarkText}
-              </div>
-            ))}
-          </div>
+          />
 
           {/* Document Content */}
           {activeDocument === 'primary' ? (
-            <div className="relative z-0 max-w-3xl mx-auto space-y-6 text-foreground leading-relaxed">
+            <div className="relative max-w-3xl mx-auto space-y-6 text-foreground leading-relaxed" style={{ zIndex: 2 }}>
               <div className="border-b border-border pb-4">
                 <span className="text-xs uppercase tracking-widest text-primary font-mono font-bold">
                   Commercium 3.0 · Flagship Case 01
                 </span>
-                <h1 className="font-display text-3xl font-bold mt-2">
+                <h1 className="font-display text-2xl sm:text-3xl font-bold mt-2">
                   Acquisition Valuation & Synergy Model for NeoLogix Technologies
                 </h1>
-                <div className="flex gap-4 text-xs text-muted-foreground mt-2 font-mono">
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground mt-2 font-mono">
                   <span>Author: MICFE Case Development Cell</span>
                   <span>•</span>
                   <span>Released: Round 2</span>
@@ -178,7 +177,7 @@ export function ControlledCaseViewerModal({
                 <p className="text-sm text-muted-foreground leading-relaxed">
                   NeoLogix Technologies is a high-growth autonomous supply-chain logistics company operating across
                   Southeast Asia. In Q3 2025, Apex Holdings proposed a strategic buyout offering an enterprise valuation
-                  of \$420M. Your team acts as the buy-side investment banking advisory committee appointed to evaluate
+                  of $420M. Your team acts as the buy-side investment banking advisory committee appointed to evaluate
                   the cash-flow forecast, cost of capital, and potential restructuring synergies.
                 </p>
               </section>
@@ -188,7 +187,7 @@ export function ControlledCaseViewerModal({
                 <div className="rounded-xl border border-border bg-card/60 p-4 font-mono text-xs space-y-2">
                   <div className="flex justify-between py-1 border-b border-border/40">
                     <span className="text-muted-foreground">Historical Revenue (FY25):</span>
-                    <span className="font-bold text-foreground">\$118.4 Million</span>
+                    <span className="font-bold text-foreground">$118.4 Million</span>
                   </div>
                   <div className="flex justify-between py-1 border-b border-border/40">
                     <span className="text-muted-foreground">Projected CAGR (5 Years):</span>
@@ -214,13 +213,13 @@ export function ControlledCaseViewerModal({
                 <ul className="list-disc list-inside text-sm text-muted-foreground space-y-2 pl-2">
                   <li>Detailed DCF valuation model with sensitivity tables on WACC vs. Terminal Growth.</li>
                   <li>Comparable company analysis (EV/EBITDA, P/E multiples across 4 global peers).</li>
-                  <li>Synergy analysis deck outlining \$24M in projected cost rationalizations over 36 months.</li>
+                  <li>Synergy analysis deck outlining $24M in projected cost rationalizations over 36 months.</li>
                   <li>Single PDF deliverable (Max 50MB) uploaded before the deadline window closes.</li>
                 </ul>
               </section>
             </div>
           ) : (
-            <div className="relative z-0 max-w-3xl mx-auto space-y-6 text-foreground leading-relaxed">
+            <div className="relative max-w-3xl mx-auto space-y-6 text-foreground leading-relaxed" style={{ zIndex: 2 }}>
               <div className="rounded-xl border border-coral/40 bg-coral/10 p-5">
                 <div className="flex items-center gap-3">
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-coral text-white font-bold shrink-0">
