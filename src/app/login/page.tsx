@@ -180,7 +180,7 @@ export default function LoginPage() {
             <img
               src="/mice-logo-transparent.png"
               alt="Manipal Institute of Commerce Finance & Economics"
-              className="mb-6 h-14 sm:h-16 w-auto object-contain object-left"
+              className="mb-8 sm:mb-10 h-14 sm:h-16 w-auto object-contain object-left"
             />
             <h2 className="font-display text-3xl sm:text-4xl text-foreground tracking-tight">
               Welcome back
