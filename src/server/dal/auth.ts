@@ -20,11 +20,22 @@ export class AuthDAL {
     ipAddress: string,
     userAgent: string
   ): Promise<LoginResult> {
+    // Check client IP rate limit before expensive password verification
+    const ipLimit = await RateLimiter.checkLoginIpLimit(ipAddress);
+    if (!ipLimit.allowed) {
+      return {
+        status: 'LOCKED',
+        lockoutExpiresAt: ipLimit.resetAt,
+        message: 'Too many failed login attempts from this network. Please try again later.',
+      };
+    }
+
     const user = await prisma.user.findUnique({
       where: { username },
     });
 
     if (!user) {
+      await RateLimiter.recordLoginIpFailure(ipAddress);
       return { status: 'INVALID_CREDENTIALS', message: 'Invalid username or password' };
     }
 
@@ -45,6 +56,7 @@ export class AuthDAL {
     const passwordValid = await CredentialService.verifyPassword(password, user.passwordHash);
 
     if (!passwordValid) {
+      await RateLimiter.recordLoginIpFailure(ipAddress);
       const { newFailureCount, lockedUntilUtc } = CredentialService.computeFailedAttempt(user.failedLoginCount);
       await prisma.user.update({
         where: { id: user.id },
@@ -67,6 +79,9 @@ export class AuthDAL {
         message: `Invalid credentials. ${5 - newFailureCount} attempts remaining before account lockout.`,
       };
     }
+
+    // Successful credentials: reset client IP rate-limit tracker
+    await RateLimiter.resetLoginIp(ipAddress);
 
     // Check if MFA is required before resetting failed attempts
     if (user.encryptedMfaKey) {

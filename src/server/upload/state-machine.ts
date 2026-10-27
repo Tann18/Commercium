@@ -354,8 +354,13 @@ export class UploadStateMachine {
       const finalVersionStatus = res.o_version_status;
       const becomesCurrentVersion = res.o_is_current;
 
-      // Cleanup quarantine object
-      await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
+      // Cleanup quarantine object (non-fatal if S3 delete fails after atomic DB commit)
+      await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey).catch((cleanupErr) => {
+        console.warn(
+          `[UploadStateMachine] Non-fatal: failed to delete quarantine object ${claimedAttempt.quarantineKey}:`,
+          cleanupErr?.message || cleanupErr
+        );
+      });
 
       return {
         status: finalVersionStatus,

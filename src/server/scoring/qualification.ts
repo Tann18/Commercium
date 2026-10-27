@@ -730,6 +730,23 @@ export class QualificationEngine {
         });
       }
 
+      // 9b. Clean up ghost placeholder team submissions in destination round for teams that are no longer qualified
+      if (destRoundId && destinationRound) {
+        const qualifiedTeamIds = new Set(
+          recordResults
+            .filter((r) => r.status === TeamQualificationStatus.QUALIFIED)
+            .map((r) => r.teamId)
+        );
+
+        await tx.teamSubmission.deleteMany({
+          where: {
+            roundId: destRoundId,
+            teamId: { notIn: Array.from(qualifiedTeamIds) },
+            currentVersionId: null,
+          },
+        });
+      }
+
       // 10. Audit Log Entry
       const qualifiedCount = recordResults.filter((r) => r.status === TeamQualificationStatus.QUALIFIED).length;
       const eliminatedCount = recordResults.filter((r) => r.status === TeamQualificationStatus.ELIMINATED).length;

@@ -116,13 +116,35 @@ export class UploadReservationDAL {
     let submission = existingSubmission;
 
     if (!submission) {
-      submission = await prisma.teamSubmission.create({
-        data: {
-          roomId: round.roomId,
-          roundId,
-          teamId,
-        },
-      });
+      try {
+        submission = await prisma.teamSubmission.upsert({
+          where: {
+            roundId_teamId: {
+              roundId,
+              teamId,
+            },
+          },
+          create: {
+            roomId: round.roomId,
+            roundId,
+            teamId,
+          },
+          update: {},
+        });
+      } catch (err: any) {
+        if (err?.code === 'P2002' || err?.message?.includes('Unique constraint failed')) {
+          submission = await prisma.teamSubmission.findUniqueOrThrow({
+            where: {
+              roundId_teamId: {
+                roundId,
+                teamId,
+              },
+            },
+          });
+        } else {
+          throw err;
+        }
+      }
     }
 
     // 5. Generate attempt ID and quarantine object key

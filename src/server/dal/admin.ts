@@ -1254,9 +1254,40 @@ export class AdminDAL {
       return { isValid: false, reason: 'AuditChainHead singleton row missing' };
     }
 
-    const logs = await prisma.auditLog.findMany({
-      orderBy: { sequenceNumber: 'asc' },
-    });
+    // Query all audit logs along with PostgreSQL-computed SHA-256 payload digest
+    const logs = await prisma.$queryRaw<
+      Array<{
+        id: string;
+        sequenceNumber: bigint;
+        previousLogHash: string;
+        entryHash: string;
+        computedEntryHash: string;
+      }>
+    >`
+      SELECT
+        id,
+        "sequenceNumber",
+        "previousLogHash",
+        "entryHash",
+        encode(digest(
+          "previousLogHash" || '|' ||
+          "sequenceNumber"::TEXT || '|' ||
+          id || '|' ||
+          COALESCE("userId", '') || '|' ||
+          "actorUsername" || '|' ||
+          "actorRole"::TEXT || '|' ||
+          action || '|' ||
+          "targetEntity" || '|' ||
+          "targetId" || '|' ||
+          COALESCE("previousValues"::TEXT, '') || '|' ||
+          COALESCE("newValues"::TEXT, '') || '|' ||
+          COALESCE(reason, '') || '|' ||
+          "ipAddress",
+          'sha256'
+        ), 'hex') AS "computedEntryHash"
+      FROM "AuditLog"
+      ORDER BY "sequenceNumber" ASC;
+    `;
 
     if (logs.length === 0) {
       return {
@@ -1267,9 +1298,20 @@ export class AdminDAL {
       };
     }
 
-    // Verify cryptographic chaining across all records
+    // Verify cryptographic chaining, payload digests, and monotonic sequence continuity across all records
     for (let i = 0; i < logs.length; i++) {
       const current = logs[i];
+
+      // 1. Verify strict monotonic sequence continuity (starts at 1, increments by 1)
+      const expectedSeq = BigInt(i + 1);
+      if (current.sequenceNumber !== expectedSeq) {
+        return {
+          isValid: false,
+          reason: `Sequence anomaly at index ${i}: expected seq ${expectedSeq}, found ${current.sequenceNumber}`,
+        };
+      }
+
+      // 2. Verify previous hash chaining
       if (i === 0) {
         if (current.previousLogHash !== '0000000000000000000000000000000000000000000000000000000000000000') {
           return { isValid: false, reason: `Genesis previous hash mismatch at seq ${current.sequenceNumber}` };
@@ -1279,6 +1321,14 @@ export class AdminDAL {
         if (current.previousLogHash !== prev.entryHash) {
           return { isValid: false, reason: `Chain broken between seq ${prev.sequenceNumber} and ${current.sequenceNumber}` };
         }
+      }
+
+      // 3. Verify cryptographic payload digest integrity (detects in-place column tampering)
+      if (current.entryHash !== current.computedEntryHash) {
+        return {
+          isValid: false,
+          reason: `Payload content tampering detected at seq ${current.sequenceNumber}: stored hash ${current.entryHash} does not match recomputed payload digest ${current.computedEntryHash}`,
+        };
       }
     }
 
@@ -1290,6 +1340,7 @@ export class AdminDAL {
       headSequenceNumber: Number(head.sequenceNumber),
       headHash: head.currentHeadHash,
       totalRecords: logs.length,
+      reason: headMatches ? undefined : 'AuditChainHead does not match latest log entry',
     };
   }
 

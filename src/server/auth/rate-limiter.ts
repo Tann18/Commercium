@@ -186,4 +186,38 @@ export class RateLimiter {
     const key = `mfa:ip:${ipAddress.trim()}`;
     return this.resetKey(key);
   }
+
+  /**
+   * Configurable threshold & window helpers for primary login client IP rate limiting
+   */
+  static getLoginIpMaxAttempts(): number {
+    if (process.env.LOGIN_IP_MAX_ATTEMPTS) {
+      const parsed = parseInt(process.env.LOGIN_IP_MAX_ATTEMPTS, 10);
+      if (!isNaN(parsed) && parsed > 0) return parsed;
+    }
+    return 30; // 30 attempts per 15 minutes per IP
+  }
+
+  static getLoginWindowSeconds(): number {
+    if (process.env.LOGIN_WINDOW_SECONDS) {
+      const parsed = parseInt(process.env.LOGIN_WINDOW_SECONDS, 10);
+      if (!isNaN(parsed) && parsed > 0) return parsed;
+    }
+    return 900; // 15 minutes
+  }
+
+  static async checkLoginIpLimit(ipAddress: string): Promise<RateLimitStatus> {
+    const key = `login:ip:${ipAddress.trim()}`;
+    return this.checkLimit(key, this.getLoginIpMaxAttempts(), this.getLoginWindowSeconds());
+  }
+
+  static async recordLoginIpFailure(ipAddress: string): Promise<RateLimitStatus> {
+    const key = `login:ip:${ipAddress.trim()}`;
+    return this.recordFailure(key, this.getLoginIpMaxAttempts(), this.getLoginWindowSeconds());
+  }
+
+  static async resetLoginIp(ipAddress: string): Promise<void> {
+    const key = `login:ip:${ipAddress.trim()}`;
+    return this.resetKey(key);
+  }
 }

@@ -35,13 +35,14 @@ export async function POST(request: NextRequest) {
     }
 
     if (loginResult.status === 'LOCKED') {
+      const isRateLimited = loginResult.message?.includes('Too many failed');
       return NextResponse.json(
         {
-          status: 'LOCKED',
+          status: isRateLimited ? 'RATE_LIMITED' : 'LOCKED',
           lockoutExpiresAt: loginResult.lockoutExpiresAt,
           message: loginResult.message,
         },
-        { status: 423 }
+        { status: isRateLimited ? 429 : 423 }
       );
     }
 
