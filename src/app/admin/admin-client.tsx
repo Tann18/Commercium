@@ -888,56 +888,171 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
       {/* --- TAB 4: RESULTS & PUBLISHING --- */}
       {activeTab === 'results' && (
         <div className="space-y-6">
-          <Section title="Dual-Control Results Release (Separation of Duties)">
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div className="rounded-lg border border-border bg-background p-4">
-                <div className="text-xs font-semibold uppercase text-muted-foreground mb-1">
-                  Stage 1: Generate Draft
+          <Section
+            title="Dual-Control Results Release (Separation of Duties)"
+            action={
+              pubStep === 'DRAFT' ? (
+                <Badge tone="warn">Stage 1 · Draft Mode</Badge>
+              ) : pubStep === 'VERIFIED' ? (
+                <Badge tone="info">Stage 2 · Coordinator Verified</Badge>
+              ) : (
+                <Badge tone="success">Stage 3 · Live & Dual-Signed</Badge>
+              )
+            }
+          >
+            <p className="text-xs text-muted-foreground -mt-1 mb-5 leading-relaxed">
+              Enforces engine-level separation of duties (<span className="font-mono text-primary/90">publishedByUserId &lt;&gt; verifiedByUserId</span>). All calculations execute Banker&apos;s Rounding (IEEE 754) with cryptographic audit logging.
+            </p>
+
+            <div className="grid gap-4 md:grid-cols-3">
+              {/* STAGE 1 */}
+              <div
+                className={`relative flex flex-col justify-between rounded-xl border p-4.5 transition-all ${
+                  pubStep === 'DRAFT'
+                    ? 'border-primary/40 bg-primary/5 shadow-xs'
+                    : 'border-border/70 bg-card/60'
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-2.5">
+                    <span className="inline-flex items-center justify-center rounded-md bg-secondary px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-secondary-foreground font-mono">
+                      Stage 01
+                    </span>
+                    {pubStep !== 'DRAFT' ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-success">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Calculated
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary">
+                        <Activity className="h-3.5 w-3.5" />
+                        Draft Phase
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-sm font-semibold text-foreground mb-1">
+                    Generate Draft
+                  </h3>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Calculates weighted criteria &amp; trimmed means with Banker&apos;s Rounding.
+                  </p>
                 </div>
-                <p className="text-xs text-muted-foreground mb-3">
-                  Calculates weighted criteria & trimmed means with Banker&apos;s Rounding.
-                </p>
-                <Button
-                  variant={pubStep === 'DRAFT' ? 'primary' : 'outline'}
-                  onClick={handleDraftPublication}
-                  className="w-full text-xs"
-                >
-                  {pubStep !== 'DRAFT' ? 'Draft Generated' : 'Generate Calculation'}
-                </Button>
+
+                <div className="mt-4 pt-3 border-t border-border/50">
+                  <Button
+                    variant={pubStep === 'DRAFT' ? 'primary' : 'outline'}
+                    onClick={handleDraftPublication}
+                    className="w-full text-xs"
+                  >
+                    {pubStep !== 'DRAFT' ? 'Regenerate Draft' : 'Generate Calculation'}
+                  </Button>
+                </div>
               </div>
 
-              <div className="rounded-lg border border-border bg-background p-4">
-                <div className="text-xs font-semibold uppercase text-muted-foreground mb-1">
-                  Stage 2: Coordinator Verification
+              {/* STAGE 2 */}
+              <div
+                className={`relative flex flex-col justify-between rounded-xl border p-4.5 transition-all ${
+                  pubStep === 'VERIFIED'
+                    ? 'border-primary/40 bg-primary/5 shadow-xs'
+                    : pubStep === 'PUBLISHED'
+                    ? 'border-success/30 bg-card/60'
+                    : 'border-border/70 bg-card/60'
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-2.5">
+                    <span className="inline-flex items-center justify-center rounded-md bg-secondary px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-secondary-foreground font-mono">
+                      Stage 02
+                    </span>
+                    {verifierName ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-success">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Signed
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+                        <Lock className="h-3.5 w-3.5" />
+                        Awaiting Review
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-sm font-semibold text-foreground mb-1">
+                    Coordinator Verification
+                  </h3>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    {verifierName ? (
+                      <span className="font-mono text-[11px] text-foreground/80 block break-all">
+                        {verifierName}
+                      </span>
+                    ) : (
+                      'Requires signed cryptographic review by designated Room Coordinator.'
+                    )}
+                  </p>
                 </div>
-                <p className="text-xs text-muted-foreground mb-3">
-                  {verifierName ? verifierName : 'Requires signed review by Room Coordinator.'}
-                </p>
-                <Button
-                  variant={pubStep === 'VERIFIED' ? 'primary' : 'outline'}
-                  onClick={handleVerifyPublication}
-                  disabled={pubStep === 'PUBLISHED'}
-                  className="w-full text-xs"
-                >
-                  {verifierName ? 'Verified' : 'Sign & Verify'}
-                </Button>
+
+                <div className="mt-4 pt-3 border-t border-border/50">
+                  <Button
+                    variant={pubStep === 'VERIFIED' ? 'primary' : 'outline'}
+                    onClick={handleVerifyPublication}
+                    disabled={pubStep === 'PUBLISHED'}
+                    className="w-full text-xs"
+                  >
+                    {verifierName ? 'Verified' : 'Sign & Verify'}
+                  </Button>
+                </div>
               </div>
 
-              <div className="rounded-lg border border-border bg-background p-4">
-                <div className="text-xs font-semibold uppercase text-muted-foreground mb-1">
-                  Stage 3: Distinct Admin Publishing
+              {/* STAGE 3 */}
+              <div
+                className={`relative flex flex-col justify-between rounded-xl border p-4.5 transition-all ${
+                  pubStep === 'PUBLISHED'
+                    ? 'border-success/40 bg-success/5 shadow-xs'
+                    : pubStep === 'VERIFIED'
+                    ? 'border-primary/40 bg-card/80'
+                    : 'border-border/50 bg-muted/20 opacity-75'
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-2.5">
+                    <span className="inline-flex items-center justify-center rounded-md bg-secondary px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-secondary-foreground font-mono">
+                      Stage 03
+                    </span>
+                    {pubStep === 'PUBLISHED' ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-success">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Live on Portal
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        Dual Fence
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-sm font-semibold text-foreground mb-1">
+                    Distinct Admin Publishing
+                  </h3>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    {publisherName ? (
+                      <span className="font-mono text-[11px] text-foreground/80 block break-all">
+                        {publisherName}
+                      </span>
+                    ) : (
+                      'Requires distinct administrator identity to satisfy separation of duties.'
+                    )}
+                  </p>
                 </div>
-                <p className="text-xs text-muted-foreground mb-3">
-                  {publisherName ? publisherName : 'Requires distinct administrator identity.'}
-                </p>
-                <Button
-                  variant={pubStep === 'PUBLISHED' ? 'primary' : 'danger'}
-                  onClick={handleFinalPublish}
-                  disabled={pubStep !== 'VERIFIED'}
-                  className="w-full text-xs"
-                >
-                  {pubStep === 'PUBLISHED' ? 'Live on Portal' : 'Final Publish to Teams'}
-                </Button>
+
+                <div className="mt-4 pt-3 border-t border-border/50">
+                  <Button
+                    variant={pubStep === 'PUBLISHED' ? 'primary' : 'danger'}
+                    onClick={handleFinalPublish}
+                    disabled={pubStep !== 'VERIFIED'}
+                    className="w-full text-xs"
+                  >
+                    {pubStep === 'PUBLISHED' ? 'Live on Portal' : 'Final Publish to Teams'}
+                  </Button>
+                </div>
               </div>
             </div>
           </Section>
