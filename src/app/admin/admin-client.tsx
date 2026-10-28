@@ -521,7 +521,6 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
             onClick={() => setShowStatsModal(true)}
             className="border-primary/40 text-primary hover:bg-primary/10"
           >
-            <Edit3 className="h-4 w-4" />
             <span>Edit Stats</span>
           </Button>
           <Button
