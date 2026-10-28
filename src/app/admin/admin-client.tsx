@@ -563,14 +563,15 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
       {/* --- TAB 1: DASHBOARD (DEFAULT) --- */}
       {activeTab === 'dashboard' && (
         <>
-          <div className="mb-3 flex items-center justify-between">
+          <div className="mb-4 sm:mb-5 flex flex-wrap items-center justify-between gap-3 pt-1 pb-1">
             <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Tournament Live Metrics
             </span>
             <button
               type="button"
               onClick={() => setShowStatsModal(true)}
-              className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline font-medium cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-primary/25 bg-primary/10 hover:bg-primary/20 text-xs text-primary font-medium transition-all cursor-pointer shadow-xs"
+              title="Modify platform live statistics"
             >
               <Edit3 className="h-3.5 w-3.5" />
               <span>Modify Key Metrics (Syncs to Home)</span>
