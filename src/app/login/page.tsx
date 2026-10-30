@@ -304,21 +304,21 @@ export default function LoginPage() {
       </div>
 
       {/* ========================================================================= */}
-      {/* 4. THE FLOATING WHITE CARD (EXACT 1:1 REPLICA OF DESIGN TARGET)           */}
+      {/* 4. THE FLOATING WHITE CARD (COMPACT, NEAT & INTERSECTING REFERENCE TARGET) */}
       {/* ========================================================================= */}
       <div
         style={{
           position: 'absolute',
-          left: '53.5%',
+          left: 'calc(66.5% - 88px)',
           top: '50%',
           transform: 'translateY(-50%)',
           zIndex: 15,
-          width: 'clamp(425px, 42.5vw, 560px)',
+          width: '395px',
           maxWidth: 'calc(100vw - 32px)',
           background: 'linear-gradient(180deg, #fdf9f5 0%, #fcf4eb 100%)',
-          borderRadius: '34px',
-          padding: '38px 32px 40px',
-          boxShadow: '0 28px 75px -15px rgba(200, 80, 25, 0.22), 0 14px 40px rgba(0, 0, 0, 0.09)',
+          borderRadius: '30px',
+          padding: '36px 30px 38px',
+          boxShadow: '0 25px 65px -12px rgba(200, 80, 25, 0.2), 0 12px 35px rgba(0, 0, 0, 0.08)',
           border: '1.5px solid rgba(255, 255, 255, 0.95)',
           boxSizing: 'border-box',
         }}
@@ -326,11 +326,11 @@ export default function LoginPage() {
         {/* Top Accent Dash */}
         <div
           style={{
-            width: '44px',
-            height: '4px',
+            width: '42px',
+            height: '3.5px',
             borderRadius: '9999px',
             background: 'linear-gradient(90deg, #ff6b35, #f04e23)',
-            marginBottom: '20px',
+            marginBottom: '18px',
           }}
         />
 
@@ -338,12 +338,12 @@ export default function LoginPage() {
         <h2
           style={{
             fontFamily: "'Fraunces', Georgia, serif",
-            fontSize: '42px',
+            fontSize: '40px',
             fontWeight: 700,
             color: '#151413',
             lineHeight: 1.08,
             letterSpacing: '-0.03em',
-            margin: '0 0 8px 0',
+            margin: '0 0 6px 0',
           }}
         >
           Welcome<span style={{ color: '#f04e23' }}>.</span>
@@ -351,10 +351,10 @@ export default function LoginPage() {
 
         <p
           style={{
-            fontSize: '13.5px',
+            fontSize: '13px',
             color: '#6e6963',
             lineHeight: 1.4,
-            margin: '0 0 22px 0',
+            margin: '0 0 20px 0',
             fontWeight: 400,
           }}
         >
@@ -367,7 +367,7 @@ export default function LoginPage() {
             display: 'grid',
             gridTemplateColumns: 'repeat(4, 1fr)',
             gap: '8px',
-            marginBottom: '22px',
+            marginBottom: '20px',
           }}
         >
           {ROLES.map((r) => {
@@ -379,8 +379,8 @@ export default function LoginPage() {
                 type="button"
                 onClick={() => handleRoleSelect(r)}
                 style={{
-                  borderRadius: '16px',
-                  padding: '11px 4px',
+                  borderRadius: '14px',
+                  padding: '10px 4px',
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
@@ -393,7 +393,7 @@ export default function LoginPage() {
                     ? {
                         background: 'linear-gradient(145deg, #ff6a33 0%, #ee4718 100%)',
                         color: '#ffffff',
-                        boxShadow: '0 8px 18px rgba(238, 71, 24, 0.38)',
+                        boxShadow: '0 6px 16px rgba(238, 71, 24, 0.35)',
                       }
                     : {
                         backgroundColor: 'rgba(255, 255, 255, 0.6)',
