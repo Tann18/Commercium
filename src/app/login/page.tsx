@@ -215,16 +215,6 @@ export default function LoginPage() {
             height: '100%',
             objectFit: 'cover',
             objectPosition: 'left 21%',
-            filter: 'contrast(1.02) saturate(1.04)',
-          }}
-        />
-        {/* Subtle top edge vignette to guarantee emblem readability without darkening campus */}
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background:
-              'linear-gradient(180deg, rgba(0, 0, 0, 0.22) 0%, rgba(0, 0, 0, 0.05) 18%, transparent 35%)',
           }}
         />
       </div>
