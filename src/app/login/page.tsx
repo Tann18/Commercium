@@ -230,87 +230,28 @@ export default function LoginPage() {
       </div>
 
       {/* ========================================================================= */}
-      {/* 2. OFFICIAL TOP-LEFT BRANDING CREST & TYPOGRAPHY                          */}
+      {/* 2. OFFICIAL TOP-LEFT BRANDING (FROM BRAND IDENTITY PDF - LINEAR LOGO)     */}
       {/* ========================================================================= */}
       <div
         style={{
           position: 'absolute',
-          top: '24px',
-          left: '34px',
+          top: '26px',
+          left: '36px',
           zIndex: 10,
-          display: 'flex',
-          alignItems: 'center',
-          gap: '12px',
           userSelect: 'none',
         }}
       >
         <img
-          src="/mice-emblem.png"
-          alt="Inspired by Life"
+          src="/mahe-micfe-logo-white.png"
+          alt="Manipal Institute of Commerce, Finance & Economics - Bengaluru"
           style={{
-            height: '44px',
-            width: '44px',
+            height: 'clamp(46px, 4.4vw, 56px)',
+            width: 'auto',
             objectFit: 'contain',
-            flexShrink: 0,
-            filter: 'drop-shadow(0 3px 8px rgba(0, 0, 0, 0.45))',
+            display: 'block',
+            filter: 'drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55))',
           }}
         />
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            color: '#ffffff',
-            lineHeight: 1.15,
-            filter: 'drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55))',
-          }}
-        >
-          <span
-            style={{
-              fontFamily: "'Fraunces', Georgia, serif",
-              fontSize: '13px',
-              fontWeight: 700,
-              letterSpacing: '0.03em',
-              textTransform: 'uppercase',
-              color: 'rgba(255, 255, 255, 0.98)',
-            }}
-          >
-            Manipal Institute <span style={{ fontFamily: 'sans-serif', fontStyle: 'italic', fontWeight: 300, textTransform: 'lowercase', fontSize: '11px' }}>of</span> Commerce
-          </span>
-          <span
-            style={{
-              fontFamily: "'Fraunces', Georgia, serif",
-              fontSize: '10.5px',
-              fontWeight: 600,
-              letterSpacing: '0.04em',
-              textTransform: 'uppercase',
-              color: 'rgba(255, 255, 255, 0.92)',
-            }}
-          >
-            Finance &amp; Economics
-          </span>
-          <span
-            style={{
-              fontSize: '9px',
-              fontWeight: 700,
-              letterSpacing: '0.12em',
-              textTransform: 'uppercase',
-              color: 'rgba(255, 255, 255, 0.85)',
-              marginTop: '2px',
-            }}
-          >
-            Bengaluru
-          </span>
-          <span
-            style={{
-              fontSize: '8px',
-              fontStyle: 'italic',
-              fontWeight: 400,
-              color: 'rgba(255, 255, 255, 0.75)',
-            }}
-          >
-            (A constituent unit of MAHE, Manipal)
-          </span>
-        </div>
       </div>
 
       {/* ========================================================================= */}
