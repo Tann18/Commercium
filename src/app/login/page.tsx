@@ -200,7 +200,8 @@ export default function LoginPage() {
           left: 0,
           width: '67vw',
           height: '100vh',
-          clipPath: 'polygon(0 0, 100% 0, 74.5% 100%, 0 100%)',
+          clipPath:
+            'polygon(0 0, 98.5% 0, 95% 12%, 86.1% 12%, 86.1% 75%, 77.3% 88%, 73.7% 100%, 0 100%)',
           overflow: 'hidden',
           zIndex: 1,
           pointerEvents: 'none',
@@ -211,10 +212,14 @@ export default function LoginPage() {
           src="/campus-bg.jpg"
           alt="Manipal Campus Bengaluru"
           style={{
-            width: '100%',
-            height: '100%',
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: '122%',
+            height: '116%',
             objectFit: 'cover',
-            objectPosition: '70% center',
+            objectPosition: 'center',
+            transform: 'translate(-12%, 6.5%)',
             filter: 'brightness(1.04) contrast(1.02)',
           }}
         />
