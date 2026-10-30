@@ -198,9 +198,9 @@ export default function LoginPage() {
           position: 'absolute',
           top: 0,
           left: 0,
-          width: '100vw',
+          width: '67vw',
           height: '100vh',
-          clipPath: 'polygon(0 0, 66.5% 0, 49% 100%, 0 100%)',
+          clipPath: 'polygon(0 0, 100% 0, 74.5% 100%, 0 100%)',
           overflow: 'hidden',
           zIndex: 1,
           pointerEvents: 'none',
@@ -214,7 +214,8 @@ export default function LoginPage() {
             width: '100%',
             height: '100%',
             objectFit: 'cover',
-            objectPosition: 'left 21%',
+            objectPosition: '70% center',
+            filter: 'brightness(1.04) contrast(1.02)',
           }}
         />
       </div>
@@ -225,8 +226,8 @@ export default function LoginPage() {
       <div
         style={{
           position: 'absolute',
-          top: 'clamp(20px, 3.6vh, 32px)',
-          left: 'clamp(28px, 3.2vw, 42px)',
+          top: 'clamp(24px, 5.2vh, 36px)',
+          left: 'clamp(34px, 4.3vw, 50px)',
           zIndex: 10,
           userSelect: 'none',
         }}
@@ -235,11 +236,11 @@ export default function LoginPage() {
           src="/mahe-micfe-logo-white.png"
           alt="Manipal Institute of Commerce, Finance & Economics - Bengaluru"
           style={{
-            height: 'clamp(42px, 5.8vh, 58px)',
+            height: 'clamp(44px, 8.2vh, 58px)',
             width: 'auto',
             objectFit: 'contain',
             display: 'block',
-            filter: 'drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55))',
+            filter: 'drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45))',
           }}
         />
       </div>
@@ -250,8 +251,8 @@ export default function LoginPage() {
       <div
         style={{
           position: 'absolute',
-          left: '8.5vw',
-          top: '26vh',
+          left: 'clamp(60px, 8.6vw, 160px)',
+          top: 'clamp(90px, 26.8vh, 260px)',
           zIndex: 10,
           pointerEvents: 'none',
           userSelect: 'none',
@@ -260,7 +261,7 @@ export default function LoginPage() {
         <h1
           style={{
             fontFamily: "'Fraunces', Georgia, serif",
-            fontSize: 'clamp(50px, 5.4vw, 102px)',
+            fontSize: 'clamp(46px, 5.86vw, 92px)',
             fontWeight: 700,
             color: '#ffffff',
             lineHeight: 1,
@@ -284,11 +285,12 @@ export default function LoginPage() {
         {/* Accent Bar Under "Comm" */}
         <div
           style={{
-            width: 'clamp(56px, 5.6vw, 108px)',
-            height: 'clamp(4px, 0.45vh, 6px)',
+            width: 'clamp(54px, 6.84vw, 110px)',
+            height: 'clamp(3px, 0.5vh, 4.5px)',
             borderRadius: '9999px',
             background: 'linear-gradient(90deg, #ff6b35, #f04e23)',
-            marginTop: 'clamp(12px, 1.8vh, 22px)',
+            marginTop: 'clamp(18px, 3.2vh, 26px)',
+            marginLeft: '5px',
             boxShadow: '0 2px 8px rgba(240, 78, 35, 0.4)',
           }}
         />
@@ -300,15 +302,15 @@ export default function LoginPage() {
       <div
         style={{
           position: 'absolute',
-          left: '52.8vw',
-          right: '4.1vw',
-          top: '9.8vh',
-          bottom: '12.6vh',
+          left: 'clamp(530px, 57.7vw, 1108px)',
+          top: 'clamp(40px, 12vh, 120px)',
+          width: 'clamp(380px, 38.3vw, 450px)',
+          minHeight: 'clamp(450px, 78vh, 560px)',
           zIndex: 15,
-          background: 'linear-gradient(180deg, #fdf9f5 0%, #fcf4eb 100%)',
-          borderRadius: 'clamp(26px, 3.2vh, 34px)',
-          padding: 'clamp(32px, 4.6vh, 46px) clamp(24px, 2.8vw, 38px) clamp(28px, 4vh, 40px)',
-          boxShadow: '0 28px 75px -15px rgba(200, 80, 25, 0.22), 0 14px 40px rgba(0, 0, 0, 0.09)',
+          background: 'linear-gradient(180deg, #ffffff 0%, #fbf7f2 100%)',
+          borderRadius: '32px',
+          padding: 'clamp(36px, 7.5vh, 48px) clamp(28px, 3.5vw, 36px) clamp(28px, 5.8vh, 38px)',
+          boxShadow: '0 24px 60px -12px rgba(210, 95, 35, 0.22), 0 12px 32px rgba(0, 0, 0, 0.08)',
           border: '1.5px solid rgba(255, 255, 255, 0.95)',
           boxSizing: 'border-box',
           display: 'flex',
@@ -316,14 +318,15 @@ export default function LoginPage() {
           justifyContent: 'space-between',
         }}
       >
-        {/* Top Accent Dash */}
+        <div>
+          {/* Top Accent Dash */}
           <div
             style={{
-              width: 'clamp(40px, 3.8vw, 52px)',
-              height: 'clamp(3.5px, 0.4vh, 5px)',
+              width: '42px',
+              height: '3.5px',
               borderRadius: '9999px',
               background: 'linear-gradient(90deg, #ff6b35, #f04e23)',
-              marginBottom: 'clamp(14px, 2vh, 22px)',
+              marginBottom: '18px',
             }}
           />
 
@@ -331,12 +334,12 @@ export default function LoginPage() {
           <h2
             style={{
               fontFamily: "'Fraunces', Georgia, serif",
-              fontSize: 'clamp(38px, 4.2vh, 50px)',
+              fontSize: 'clamp(32px, 5.5vh, 40px)',
               fontWeight: 700,
               color: '#151413',
-              lineHeight: 1.08,
-              letterSpacing: '-0.03em',
-              margin: '0 0 clamp(6px, 1vh, 10px) 0',
+              lineHeight: 1.1,
+              letterSpacing: '-0.025em',
+              margin: '0 0 8px 0',
             }}
           >
             Welcome<span style={{ color: '#f04e23' }}>.</span>
@@ -344,10 +347,10 @@ export default function LoginPage() {
 
           <p
             style={{
-              fontSize: 'clamp(12.5px, 1.35vh, 15px)',
+              fontSize: '13px',
               color: '#6e6963',
-              lineHeight: 1.4,
-              margin: '0 0 clamp(14px, 2.2vh, 24px) 0',
+              lineHeight: 1.45,
+              margin: '0 0 24px 0',
               fontWeight: 400,
             }}
           >
@@ -359,8 +362,8 @@ export default function LoginPage() {
             style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(4, 1fr)',
-              gap: 'clamp(6px, 0.7vw, 10px)',
-              marginBottom: 'clamp(14px, 2.2vh, 24px)',
+              gap: '8px',
+              marginBottom: '26px',
             }}
           >
             {ROLES.map((r) => {
@@ -372,13 +375,14 @@ export default function LoginPage() {
                   type="button"
                   onClick={() => handleRoleSelect(r)}
                   style={{
-                    borderRadius: 'clamp(12px, 1.6vh, 16px)',
-                    padding: 'clamp(8px, 1.4vh, 13px) 4px',
+                    borderRadius: '14px',
+                    padding: '11px 4px',
+                    minHeight: '52px',
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    border: isSelected ? 'none' : '1px solid rgba(225, 215, 205, 0.8)',
+                    border: isSelected ? 'none' : '1px solid rgba(230, 222, 214, 0.8)',
                     cursor: 'pointer',
                     transition: 'all 0.2s ease',
                     fontFamily: 'inherit',
@@ -386,10 +390,10 @@ export default function LoginPage() {
                       ? {
                           background: 'linear-gradient(145deg, #ff6a33 0%, #ee4718 100%)',
                           color: '#ffffff',
-                          boxShadow: '0 8px 18px rgba(238, 71, 24, 0.38)',
+                          boxShadow: '0 6px 16px rgba(238, 71, 24, 0.35)',
                         }
                       : {
-                          backgroundColor: 'rgba(255, 255, 255, 0.6)',
+                          backgroundColor: 'rgba(255, 255, 255, 0.65)',
                           color: '#8c857b',
                         }),
                   }}
@@ -401,22 +405,22 @@ export default function LoginPage() {
                   }}
                   onMouseLeave={(e) => {
                     if (!isSelected) {
-                      e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.6)';
+                      e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.65)';
                       e.currentTarget.style.color = '#8c857b';
                     }
                   }}
                 >
                   <Icon
                     style={{
-                      height: 'clamp(18px, 2.2vh, 24px)',
-                      width: 'clamp(18px, 2.2vh, 24px)',
+                      height: '19px',
+                      width: '19px',
                       marginBottom: '4px',
                       strokeWidth: isSelected ? 2 : 1.75,
                     }}
                   />
                   <span
                     style={{
-                      fontSize: 'clamp(10px, 1.1vh, 12.5px)',
+                      fontSize: '11px',
                       fontWeight: isSelected ? 600 : 500,
                       lineHeight: 1,
                     }}
@@ -427,6 +431,7 @@ export default function LoginPage() {
               );
             })}
           </div>
+        </div>
 
         {/* Error Notice */}
         {error && (
@@ -543,12 +548,12 @@ export default function LoginPage() {
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '12px',
-                backgroundColor: 'rgba(255, 255, 255, 0.75)',
-                border: '1.5px solid rgba(230, 220, 210, 0.85)',
-                borderRadius: '16px',
-                padding: '13px 16px',
-                marginBottom: '14px',
+                gap: '10px',
+                backgroundColor: 'rgba(255, 255, 255, 0.85)',
+                border: '1.5px solid rgba(230, 222, 214, 0.85)',
+                borderRadius: '13px',
+                padding: '9px 14px',
+                marginBottom: '12px',
                 transition: 'all 0.2s ease',
               }}
               onFocus={(e) => {
@@ -557,12 +562,12 @@ export default function LoginPage() {
                 e.currentTarget.style.boxShadow = '0 0 0 3px rgba(240, 78, 35, 0.12)';
               }}
               onBlur={(e) => {
-                e.currentTarget.style.borderColor = 'rgba(230, 220, 210, 0.85)';
-                e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.75)';
+                e.currentTarget.style.borderColor = 'rgba(230, 222, 214, 0.85)';
+                e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.85)';
                 e.currentTarget.style.boxShadow = 'none';
               }}
             >
-              <Mail style={{ height: '18px', width: '18px', color: '#9c9489', flexShrink: 0 }} />
+              <Mail style={{ height: '16px', width: '16px', color: '#9c9489', flexShrink: 0 }} />
               <input
                 type="text"
                 required
@@ -573,7 +578,7 @@ export default function LoginPage() {
                   width: '100%',
                   border: 'none',
                   background: 'transparent',
-                  fontSize: '14px',
+                  fontSize: '13.5px',
                   fontWeight: 500,
                   color: '#211f1c',
                   outline: 'none',
@@ -587,12 +592,12 @@ export default function LoginPage() {
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '12px',
-                backgroundColor: 'rgba(255, 255, 255, 0.75)',
-                border: '1.5px solid rgba(230, 220, 210, 0.85)',
-                borderRadius: '16px',
-                padding: '13px 16px',
-                marginBottom: '22px',
+                gap: '10px',
+                backgroundColor: 'rgba(255, 255, 255, 0.85)',
+                border: '1.5px solid rgba(230, 222, 214, 0.85)',
+                borderRadius: '13px',
+                padding: '9px 14px',
+                marginBottom: '20px',
                 transition: 'all 0.2s ease',
               }}
               onFocus={(e) => {
@@ -601,12 +606,12 @@ export default function LoginPage() {
                 e.currentTarget.style.boxShadow = '0 0 0 3px rgba(240, 78, 35, 0.12)';
               }}
               onBlur={(e) => {
-                e.currentTarget.style.borderColor = 'rgba(230, 220, 210, 0.85)';
-                e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.75)';
+                e.currentTarget.style.borderColor = 'rgba(230, 222, 214, 0.85)';
+                e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.85)';
                 e.currentTarget.style.boxShadow = 'none';
               }}
             >
-              <Lock style={{ height: '18px', width: '18px', color: '#9c9489', flexShrink: 0 }} />
+              <Lock style={{ height: '16px', width: '16px', color: '#9c9489', flexShrink: 0 }} />
               <input
                 type={showPassword ? 'text' : 'password'}
                 required
@@ -616,7 +621,7 @@ export default function LoginPage() {
                   width: '100%',
                   border: 'none',
                   background: 'transparent',
-                  fontSize: '14px',
+                  fontSize: '13.5px',
                   fontWeight: 500,
                   color: '#211f1c',
                   outline: 'none',
@@ -639,9 +644,9 @@ export default function LoginPage() {
                 title={showPassword ? 'Hide password' : 'Show password'}
               >
                 {showPassword ? (
-                  <EyeOff style={{ height: '18px', width: '18px' }} />
+                  <EyeOff style={{ height: '16px', width: '16px' }} />
                 ) : (
-                  <Eye style={{ height: '18px', width: '18px' }} />
+                  <Eye style={{ height: '16px', width: '16px' }} />
                 )}
               </button>
             </div>
@@ -650,7 +655,7 @@ export default function LoginPage() {
             {requiresMfa && (
               <div
                 style={{
-                  borderRadius: '16px',
+                  borderRadius: '14px',
                   border: '1px solid rgba(240, 78, 35, 0.3)',
                   backgroundColor: 'rgba(240, 78, 35, 0.08)',
                   padding: '0.85rem',
@@ -699,11 +704,11 @@ export default function LoginPage() {
               disabled={loading}
               style={{
                 width: '100%',
-                borderRadius: '16px',
+                borderRadius: '14px',
                 background: 'linear-gradient(90deg, #ff6b32 0%, #f04e22 55%, #e63d15 100%)',
                 color: '#ffffff',
-                padding: '15px 22px',
-                fontSize: '14.5px',
+                padding: '11px 18px',
+                fontSize: '13.5px',
                 fontWeight: 600,
                 border: 'none',
                 cursor: loading ? 'not-allowed' : 'pointer',
@@ -711,7 +716,7 @@ export default function LoginPage() {
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '8px',
-                boxShadow: '0 10px 25px -4px rgba(240, 78, 34, 0.45)',
+                boxShadow: '0 8px 20px -3px rgba(240, 78, 34, 0.4)',
                 opacity: loading ? 0.6 : 1,
                 transition: 'all 0.2s ease',
                 fontFamily: 'inherit',
@@ -719,18 +724,18 @@ export default function LoginPage() {
               onMouseEnter={(e) => {
                 if (!loading) {
                   e.currentTarget.style.filter = 'brightness(1.04)';
-                  e.currentTarget.style.boxShadow = '0 10px 26px -4px rgba(240, 78, 34, 0.5)';
+                  e.currentTarget.style.boxShadow = '0 10px 24px -3px rgba(240, 78, 34, 0.5)';
                 }
               }}
               onMouseLeave={(e) => {
                 if (!loading) {
                   e.currentTarget.style.filter = 'none';
-                  e.currentTarget.style.boxShadow = '0 8px 22px -4px rgba(240, 78, 34, 0.42)';
+                  e.currentTarget.style.boxShadow = '0 8px 20px -3px rgba(240, 78, 34, 0.4)';
                 }
               }}
             >
               <span>{loading ? 'Signing in…' : `Sign in as ${selectedRole.label}`}</span>
-              <ArrowRight style={{ height: '16px', width: '16px' }} />
+              <ArrowRight style={{ height: '15px', width: '15px' }} />
             </button>
           </form>
         )}
