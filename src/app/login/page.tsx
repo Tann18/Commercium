@@ -235,8 +235,8 @@ export default function LoginPage() {
       <div
         style={{
           position: 'absolute',
-          top: '26px',
-          left: '36px',
+          top: 'clamp(20px, 3.6vh, 32px)',
+          left: 'clamp(28px, 3.2vw, 42px)',
           zIndex: 10,
           userSelect: 'none',
         }}
@@ -245,7 +245,7 @@ export default function LoginPage() {
           src="/mahe-micfe-logo-white.png"
           alt="Manipal Institute of Commerce, Finance & Economics - Bengaluru"
           style={{
-            height: 'clamp(46px, 4.4vw, 56px)',
+            height: 'clamp(42px, 5.8vh, 58px)',
             width: 'auto',
             objectFit: 'contain',
             display: 'block',
@@ -260,8 +260,8 @@ export default function LoginPage() {
       <div
         style={{
           position: 'absolute',
-          left: '88px',
-          top: '158px',
+          left: '8.5vw',
+          top: '26vh',
           zIndex: 10,
           pointerEvents: 'none',
           userSelect: 'none',
@@ -270,13 +270,14 @@ export default function LoginPage() {
         <h1
           style={{
             fontFamily: "'Fraunces', Georgia, serif",
-            fontSize: '50px',
+            fontSize: 'clamp(50px, 5.4vw, 102px)',
             fontWeight: 700,
             color: '#ffffff',
             lineHeight: 1,
             letterSpacing: '-0.02em',
             textShadow: '0 4px 20px rgba(0, 0, 0, 0.35)',
             margin: 0,
+            whiteSpace: 'nowrap',
           }}
         >
           Commercium{' '}
@@ -293,147 +294,149 @@ export default function LoginPage() {
         {/* Accent Bar Under "Comm" */}
         <div
           style={{
-            width: '60px',
-            height: '4px',
+            width: 'clamp(56px, 5.6vw, 108px)',
+            height: 'clamp(4px, 0.45vh, 6px)',
             borderRadius: '9999px',
             background: 'linear-gradient(90deg, #ff6b35, #f04e23)',
-            marginTop: '14px',
+            marginTop: 'clamp(12px, 1.8vh, 22px)',
             boxShadow: '0 2px 8px rgba(240, 78, 35, 0.4)',
           }}
         />
       </div>
 
       {/* ========================================================================= */}
-      {/* 4. THE FLOATING WHITE CARD (COMPACT, NEAT & INTERSECTING REFERENCE TARGET) */}
+      {/* 4. THE FLOATING WHITE CARD (EXACT 1:1 REPLICA OF DESIGN TARGET)           */}
       {/* ========================================================================= */}
       <div
         style={{
           position: 'absolute',
-          left: 'calc(66.5% - 88px)',
-          top: '50%',
-          transform: 'translateY(-50%)',
+          left: '52.8vw',
+          right: '4.1vw',
+          top: '9.8vh',
+          bottom: '12.6vh',
           zIndex: 15,
-          width: '395px',
-          maxWidth: 'calc(100vw - 32px)',
           background: 'linear-gradient(180deg, #fdf9f5 0%, #fcf4eb 100%)',
-          borderRadius: '30px',
-          padding: '36px 30px 38px',
-          boxShadow: '0 25px 65px -12px rgba(200, 80, 25, 0.2), 0 12px 35px rgba(0, 0, 0, 0.08)',
+          borderRadius: 'clamp(26px, 3.2vh, 34px)',
+          padding: 'clamp(32px, 4.6vh, 46px) clamp(24px, 2.8vw, 38px) clamp(28px, 4vh, 40px)',
+          boxShadow: '0 28px 75px -15px rgba(200, 80, 25, 0.22), 0 14px 40px rgba(0, 0, 0, 0.09)',
           border: '1.5px solid rgba(255, 255, 255, 0.95)',
           boxSizing: 'border-box',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
         }}
       >
         {/* Top Accent Dash */}
-        <div
-          style={{
-            width: '42px',
-            height: '3.5px',
-            borderRadius: '9999px',
-            background: 'linear-gradient(90deg, #ff6b35, #f04e23)',
-            marginBottom: '18px',
-          }}
-        />
+          <div
+            style={{
+              width: 'clamp(40px, 3.8vw, 52px)',
+              height: 'clamp(3.5px, 0.4vh, 5px)',
+              borderRadius: '9999px',
+              background: 'linear-gradient(90deg, #ff6b35, #f04e23)',
+              marginBottom: 'clamp(14px, 2vh, 22px)',
+            }}
+          />
 
-        {/* Heading */}
-        <h2
-          style={{
-            fontFamily: "'Fraunces', Georgia, serif",
-            fontSize: '40px',
-            fontWeight: 700,
-            color: '#151413',
-            lineHeight: 1.08,
-            letterSpacing: '-0.03em',
-            margin: '0 0 6px 0',
-          }}
-        >
-          Welcome<span style={{ color: '#f04e23' }}>.</span>
-        </h2>
+          {/* Heading */}
+          <h2
+            style={{
+              fontFamily: "'Fraunces', Georgia, serif",
+              fontSize: 'clamp(38px, 4.2vh, 50px)',
+              fontWeight: 700,
+              color: '#151413',
+              lineHeight: 1.08,
+              letterSpacing: '-0.03em',
+              margin: '0 0 clamp(6px, 1vh, 10px) 0',
+            }}
+          >
+            Welcome<span style={{ color: '#f04e23' }}>.</span>
+          </h2>
 
-        <p
-          style={{
-            fontSize: '13px',
-            color: '#6e6963',
-            lineHeight: 1.4,
-            margin: '0 0 20px 0',
-            fontWeight: 400,
-          }}
-        >
-          Choose your role and sign in to access your event portal.
-        </p>
+          <p
+            style={{
+              fontSize: 'clamp(12.5px, 1.35vh, 15px)',
+              color: '#6e6963',
+              lineHeight: 1.4,
+              margin: '0 0 clamp(14px, 2.2vh, 24px) 0',
+              fontWeight: 400,
+            }}
+          >
+            Choose your role and sign in to access your event portal.
+          </p>
 
-        {/* 4-Role Selector Grid */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(4, 1fr)',
-            gap: '8px',
-            marginBottom: '20px',
-          }}
-        >
-          {ROLES.map((r) => {
-            const Icon = r.icon;
-            const isSelected = selectedRole.key === r.key;
-            return (
-              <button
-                key={r.key}
-                type="button"
-                onClick={() => handleRoleSelect(r)}
-                style={{
-                  borderRadius: '14px',
-                  padding: '10px 4px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  border: isSelected ? 'none' : '1px solid rgba(225, 215, 205, 0.8)',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  fontFamily: 'inherit',
-                  ...(isSelected
-                    ? {
-                        background: 'linear-gradient(145deg, #ff6a33 0%, #ee4718 100%)',
-                        color: '#ffffff',
-                        boxShadow: '0 6px 16px rgba(238, 71, 24, 0.35)',
-                      }
-                    : {
-                        backgroundColor: 'rgba(255, 255, 255, 0.6)',
-                        color: '#8c857b',
-                      }),
-                }}
-                onMouseEnter={(e) => {
-                  if (!isSelected) {
-                    e.currentTarget.style.backgroundColor = '#ffffff';
-                    e.currentTarget.style.color = '#2b2824';
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  if (!isSelected) {
-                    e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.6)';
-                    e.currentTarget.style.color = '#8c857b';
-                  }
-                }}
-              >
-                <Icon
+          {/* 4-Role Selector Grid */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(4, 1fr)',
+              gap: 'clamp(6px, 0.7vw, 10px)',
+              marginBottom: 'clamp(14px, 2.2vh, 24px)',
+            }}
+          >
+            {ROLES.map((r) => {
+              const Icon = r.icon;
+              const isSelected = selectedRole.key === r.key;
+              return (
+                <button
+                  key={r.key}
+                  type="button"
+                  onClick={() => handleRoleSelect(r)}
                   style={{
-                    height: '20px',
-                    width: '20px',
-                    marginBottom: '4px',
-                    strokeWidth: isSelected ? 2 : 1.75,
+                    borderRadius: 'clamp(12px, 1.6vh, 16px)',
+                    padding: 'clamp(8px, 1.4vh, 13px) 4px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    border: isSelected ? 'none' : '1px solid rgba(225, 215, 205, 0.8)',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                    fontFamily: 'inherit',
+                    ...(isSelected
+                      ? {
+                          background: 'linear-gradient(145deg, #ff6a33 0%, #ee4718 100%)',
+                          color: '#ffffff',
+                          boxShadow: '0 8px 18px rgba(238, 71, 24, 0.38)',
+                        }
+                      : {
+                          backgroundColor: 'rgba(255, 255, 255, 0.6)',
+                          color: '#8c857b',
+                        }),
                   }}
-                />
-                <span
-                  style={{
-                    fontSize: '11px',
-                    fontWeight: isSelected ? 600 : 500,
-                    lineHeight: 1,
+                  onMouseEnter={(e) => {
+                    if (!isSelected) {
+                      e.currentTarget.style.backgroundColor = '#ffffff';
+                      e.currentTarget.style.color = '#2b2824';
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (!isSelected) {
+                      e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.6)';
+                      e.currentTarget.style.color = '#8c857b';
+                    }
                   }}
                 >
-                  {r.label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                  <Icon
+                    style={{
+                      height: 'clamp(18px, 2.2vh, 24px)',
+                      width: 'clamp(18px, 2.2vh, 24px)',
+                      marginBottom: '4px',
+                      strokeWidth: isSelected ? 2 : 1.75,
+                    }}
+                  />
+                  <span
+                    style={{
+                      fontSize: 'clamp(10px, 1.1vh, 12.5px)',
+                      fontWeight: isSelected ? 600 : 500,
+                      lineHeight: 1,
+                    }}
+                  >
+                    {r.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
 
         {/* Error Notice */}
         {error && (
