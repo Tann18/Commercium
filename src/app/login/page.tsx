@@ -201,7 +201,7 @@ export default function LoginPage() {
           width: '100vw',
           height: '100vh',
           clipPath:
-            'polygon(0 0, 66.11% 0, 63.38% 11.81%, 57.71% 67.88%, 49.51% 100%, 0 100%)',
+            'polygon(0 0, 66.11% 0, 63.38% 13.5%, 57.71% 69.4%, 49.51% 100%, 0 100%)',
           overflow: 'hidden',
           zIndex: 1,
           pointerEvents: 'none',
@@ -215,8 +215,9 @@ export default function LoginPage() {
             position: 'absolute',
             top: 0,
             left: 0,
-            width: '100%',
             height: '100%',
+            width: 'auto',
+            minWidth: '68vw',
             objectFit: 'cover',
             objectPosition: 'left top',
             filter: 'brightness(1.04) contrast(1.02)',
@@ -306,20 +307,20 @@ export default function LoginPage() {
       <div
         style={{
           position: 'absolute',
-          left: 'clamp(320px, 57.71vw, 1108px)',
-          top: 'clamp(40px, 11.81vh, 120px)',
-          width: 'clamp(380px, 38.18vw, 733px)',
-          minHeight: 'clamp(450px, 79.34vh, 856px)',
+          left: 'clamp(500px, 57.71vw, 1108px)',
+          top: '50%',
+          transform: 'translateY(-50%)',
+          width: 'clamp(380px, 38.18vw, 420px)',
+          minHeight: 'auto',
           zIndex: 15,
           background: 'linear-gradient(180deg, #ffffff 0%, #fbf7f2 100%)',
           borderRadius: '32px',
-          padding: 'clamp(36px, 7.5vh, 48px) clamp(28px, 3.5vw, 36px) clamp(28px, 5.8vh, 38px)',
+          padding: '38px 32px 34px 32px',
           boxShadow: '0 24px 60px -12px rgba(210, 95, 35, 0.22), 0 12px 32px rgba(0, 0, 0, 0.08)',
           border: '1.5px solid rgba(255, 255, 255, 0.95)',
           boxSizing: 'border-box',
           display: 'flex',
           flexDirection: 'column',
-          justifyContent: 'space-between',
         }}
       >
         <div>
