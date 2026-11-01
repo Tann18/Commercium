@@ -1,5 +1,6 @@
 import React from 'react';
 import './globals.css';
+import './lovable.css';
 
 export const metadata = {
   title: 'Commercium 3.0 — Collegiate Competition Platform',

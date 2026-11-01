@@ -180,11 +180,11 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="relative min-h-screen w-full overflow-hidden font-sans flex flex-col lg:block">
+    <div className="relative flex min-h-screen flex-col overflow-hidden font-sans lg:block">
       {/* ========================================================================= */}
       {/* 1. LEFT HERO: CAMPUS BACKDROP, OFFICIAL BRANDING & TITLE                  */}
       {/* ========================================================================= */}
-      <div className="relative h-72 shrink-0 overflow-hidden sm:h-96 lg:absolute lg:top-0 lg:bottom-0 lg:left-0 lg:h-full lg:w-[65%]">
+      <div className="relative h-72 shrink-0 overflow-hidden sm:h-96 lg:absolute lg:inset-y-0 lg:left-0 lg:h-full lg:w-[64%]">
         <img
           src="/campus-lovable.png"
           alt="Manipal Institute of Commerce, Finance & Economics campus, Benguluru"
@@ -195,26 +195,27 @@ export default function LoginPage() {
         <img
           src="/institute-logo-white-lovable.png"
           alt="Manipal Institute of Commerce, Finance & Economics, Benguluru — Inspired by Life"
-          className="absolute left-6 top-6 sm:left-10 sm:top-10 h-12 sm:h-16 lg:h-20 w-auto z-10 drop-shadow-md"
+          className="absolute left-5 top-5 z-10 h-10 w-auto sm:left-10 sm:top-10 sm:h-16 lg:h-20"
         />
 
-        <div className="absolute bottom-10 left-6 z-10 max-w-3xl sm:left-10 lg:bottom-auto lg:left-[10%] lg:top-[38%]">
+        <div className="absolute bottom-12 left-5 z-10 max-w-3xl sm:left-10 lg:bottom-auto lg:left-[12.5%] lg:top-[24%]">
           <h1 className="whitespace-nowrap font-display text-4xl font-bold tracking-tight text-white drop-shadow-[0_4px_18px_rgba(0,0,0,0.45)] sm:text-5xl lg:text-6xl xl:text-7xl">
             Commercium{' '}
             <span className="bg-gradient-to-r from-primary to-primary-glow bg-clip-text text-transparent">
               3.0
             </span>
           </h1>
+          <div className="mt-4 h-px w-36 bg-gradient-to-r from-primary via-primary/60 to-transparent" />
         </div>
       </div>
 
       {/* ========================================================================= */}
       {/* 2. RIGHT SECTION: WARM BEIGE DIAGONAL & WELCOME CARD                      */}
       {/* ========================================================================= */}
-      <section className="relative z-10 -mt-8 flex flex-1 items-center justify-center px-6 pb-12 pt-16 sm:-mt-10 lg:-mt-0 lg:ml-auto lg:min-h-screen lg:w-[42%] lg:px-0">
+      <section className="relative z-10 -mt-8 flex flex-1 items-center justify-center px-6 pb-12 pt-16 sm:-mt-10 lg:-mt-0 lg:ml-auto lg:min-h-screen lg:w-[40%] lg:px-0">
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-background [-webkit-clip-path:polygon(0_2.5rem,100%_0,100%_100%,0_100%)] [clip-path:polygon(0_2.5rem,100%_0,100%_100%,0_100%)] lg:[-webkit-clip-path:polygon(14%_0,100%_0,100%_100%,0_100%)] lg:[clip-path:polygon(14%_0,100%_0,100%_100%,0_100%)]"
+          className="absolute inset-0 bg-background [-webkit-clip-path:polygon(0_2.5rem,100%_0,100%_100%,0_100%)] [clip-path:polygon(0_2.5rem,100%_0,100%_100%,0_100%)] lg:[-webkit-clip-path:polygon(10%_0,100%_0,100%_100%,0_100%)] lg:[clip-path:polygon(10%_0,100%_0,100%_100%,0_100%)]"
         />
 
         <div className="relative z-10 mx-auto w-full max-w-md lg:-translate-x-8">
@@ -324,7 +325,7 @@ export default function LoginPage() {
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder={selectedRole.placeholder}
-                    aria-label="Email or ID"
+                    aria-label="Email address"
                     className="h-[52px] w-full rounded-xl border border-input bg-card pl-11 pr-4 text-sm text-card-foreground outline-none transition placeholder:text-muted-foreground/70 focus:border-ring focus:ring-2 focus:ring-ring/40"
                   />
                 </div>
