@@ -10,7 +10,7 @@ export interface UserSessionPayload {
 }
 
 export interface LoginResult {
-  status: 'AUTHENTICATED' | 'MFA_REQUIRED' | 'LOCKED' | 'INVALID_CREDENTIALS';
+  status: 'AUTHENTICATED' | 'MFA_REQUIRED' | 'LOCKED' | 'INVALID_CREDENTIALS' | 'SERVICE_UNAVAILABLE';
   sessionToken?: string;
   userId?: string;
   requiresMfa?: boolean;

@@ -20,11 +20,61 @@ export class AuthDAL {
     ipAddress: string,
     userAgent: string
   ): Promise<LoginResult> {
+    if (
+      !username ||
+      typeof username !== 'string' ||
+      username.trim().length === 0 ||
+      username.length > 255 ||
+      !password ||
+      typeof password !== 'string' ||
+      password.length === 0 ||
+      password.length > 1024
+    ) {
+      if (ipAddress) {
+        await RateLimiter.recordLoginFailure(ipAddress, typeof username === 'string' ? username.slice(0, 100) : 'unknown');
+      }
+      return { status: 'INVALID_CREDENTIALS', message: 'Invalid username or password' };
+    }
+
+    // Check client IP rate limits before expensive password verification
+    // 1. Check if this specific username is being hammered from this IP (targeted brute force)
+    const userIpLimit = await RateLimiter.checkLoginUserIpLimit(ipAddress, username);
+    if (!userIpLimit.allowed) {
+      if (userIpLimit.serviceUnavailable) {
+        return {
+          status: 'SERVICE_UNAVAILABLE',
+          message: 'Authentication service temporarily unavailable. Please try again shortly.',
+        };
+      }
+      return {
+        status: 'LOCKED',
+        lockoutExpiresAt: userIpLimit.resetAt,
+        message: 'Too many failed login attempts for this user from your network. Please try again later.',
+      };
+    }
+
+    // 2. Check global IP limit to stop high-speed password spraying across accounts
+    const ipLimit = await RateLimiter.checkLoginIpLimit(ipAddress);
+    if (!ipLimit.allowed) {
+      if (ipLimit.serviceUnavailable) {
+        return {
+          status: 'SERVICE_UNAVAILABLE',
+          message: 'Authentication service temporarily unavailable. Please try again shortly.',
+        };
+      }
+      return {
+        status: 'LOCKED',
+        lockoutExpiresAt: ipLimit.resetAt,
+        message: 'Too many failed login attempts from this network. Please try again later.',
+      };
+    }
+
     const user = await prisma.user.findUnique({
       where: { username },
     });
 
     if (!user) {
+      await RateLimiter.recordLoginFailure(ipAddress, username);
       return { status: 'INVALID_CREDENTIALS', message: 'Invalid username or password' };
     }
 
@@ -45,6 +95,7 @@ export class AuthDAL {
     const passwordValid = await CredentialService.verifyPassword(password, user.passwordHash);
 
     if (!passwordValid) {
+      await RateLimiter.recordLoginFailure(ipAddress, username);
       const { newFailureCount, lockedUntilUtc } = CredentialService.computeFailedAttempt(user.failedLoginCount);
       await prisma.user.update({
         where: { id: user.id },
@@ -67,6 +118,9 @@ export class AuthDAL {
         message: `Invalid credentials. ${5 - newFailureCount} attempts remaining before account lockout.`,
       };
     }
+
+    // Successful credentials: reset client user-IP rate-limit tracker
+    await RateLimiter.resetLoginUserIp(ipAddress, username);
 
     // Check if MFA is required before resetting failed attempts
     if (user.encryptedMfaKey) {
@@ -207,6 +261,7 @@ export class AuthDAL {
       where: { id: sessionId, userId },
       data: { revokedAtUtc: new Date() },
     });
+    SessionResolver.invalidateUserSessions(userId);
   }
 
   /**
@@ -217,6 +272,7 @@ export class AuthDAL {
       where: { userId, revokedAtUtc: null },
       data: { revokedAtUtc: new Date() },
     });
+    SessionResolver.invalidateUserSessions(userId);
   }
 
   /**

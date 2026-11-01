@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { AuthDAL } from '@/server/dal/auth';
 import { SessionResolver } from '@/server/dal/session-resolver';
 import { ParticipantVerificationDAL } from '@/server/dal/participant-verification';
+import { extractClientIp } from '@/server/auth/proxy-ip';
 
 export async function POST(request: NextRequest) {
   try {
@@ -15,15 +16,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const forwarded = request.headers.get('x-forwarded-for');
-    const trustProxy = process.env.TRUST_PROXY === 'true' || process.env.NODE_ENV === 'production';
-    let ipAddress = '127.0.0.1';
-    if (trustProxy && forwarded) {
-      const parts = forwarded.split(',').map((p) => p.trim()).filter(Boolean);
-      if (parts.length > 0) ipAddress = parts[0];
-    } else if (forwarded) {
-      ipAddress = forwarded.split(',')[0].trim();
-    }
+    const ipAddress = extractClientIp(request.headers);
     const userAgent = request.headers.get('user-agent') || 'HTTP Client';
 
     const loginResult = await AuthDAL.loginWithCredentials(username, password, ipAddress, userAgent);
@@ -36,13 +29,21 @@ export async function POST(request: NextRequest) {
     }
 
     if (loginResult.status === 'LOCKED') {
+      const isRateLimited = loginResult.message?.includes('Too many failed');
       return NextResponse.json(
         {
-          status: 'LOCKED',
+          status: isRateLimited ? 'RATE_LIMITED' : 'LOCKED',
           lockoutExpiresAt: loginResult.lockoutExpiresAt,
           message: loginResult.message,
         },
-        { status: 423 }
+        { status: isRateLimited ? 429 : 423 }
+      );
+    }
+
+    if (loginResult.status === 'SERVICE_UNAVAILABLE') {
+      return NextResponse.json(
+        { status: 'SERVICE_UNAVAILABLE', message: loginResult.message || 'Authentication service temporarily unavailable' },
+        { status: 503 }
       );
     }
 

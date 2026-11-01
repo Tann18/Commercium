@@ -108,10 +108,16 @@ export class SnapshotCoordinator {
     this.inMemoryOwnerToken = active ? ownerToken || 'in-memory-token' : null;
   }
 
+  static clearCache(): void {
+    this.inMemoryActive = false;
+    this.inMemoryOwnerToken = null;
+  }
+
   /**
    * Checks whether the system is currently quiesced for a snapshot backup.
    * Inspects in-memory state, the dedicated _backup_quiescence_lease table,
-   * and fallback _security_rate_limits table.
+   * and fallback _security_rate_limits table directly from PostgreSQL.
+   * Direct database queries guarantee strict multi-instance safety without stale negative cache windows.
    */
   static async isQuiesced(dbClient?: PrismaClient): Promise<boolean> {
     if (this.inMemoryActive) {

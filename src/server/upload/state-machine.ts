@@ -1,8 +1,9 @@
 import { randomUUID } from 'crypto';
 import { prisma as defaultPrisma } from '../db/client';
-import { StorageDriver, FinalizeUploadInput, FinalizeUploadResult } from './types';
+import { StorageDriver, FinalizeUploadInput, FinalizeUploadResult, StorageObjectMetadata } from './types';
 import { PrismaClient, SubmissionVersionStatus, UploadAttemptStatus } from '@prisma/client';
 import { SnapshotCoordinator } from '../backup/snapshot-coordinator';
+import { validateOoxmlPackage } from './ooxml-validator';
 
 export class UploadStateMachine {
   private db: PrismaClient;
@@ -43,6 +44,7 @@ export class UploadStateMachine {
       status: UploadAttemptStatus;
       createdAtUtc: Date;
       expiresAtUtc: Date;
+      expectedMimeType: string;
     }>;
 
     if (!isRecovery) {
@@ -56,6 +58,7 @@ export class UploadStateMachine {
           status: UploadAttemptStatus;
           createdAtUtc: Date;
           expiresAtUtc: Date;
+          expectedMimeType: string;
         }>
       >`
         UPDATE "UploadAttempt"
@@ -67,7 +70,7 @@ export class UploadStateMachine {
             (status IN ('RESERVED'::"UploadAttemptStatus", 'UPLOADING'::"UploadAttemptStatus") AND "expiresAtUtc" > NOW())
             OR (status = 'VERIFYING'::"UploadAttemptStatus" AND "leaseExpiresAtUtc" < NOW() AND "createdAtUtc" >= NOW() - INTERVAL '2 hours')
           )
-        RETURNING id, "submissionId", "quarantineKey", "maxBytes", status, "createdAtUtc", "expiresAtUtc";
+        RETURNING id, "submissionId", "quarantineKey", "maxBytes", status, "createdAtUtc", "expiresAtUtc", "expectedMimeType";
       `;
     } else {
       // Path B: Disconnection Recovery Claim (Strict 2-hour window from creation)
@@ -80,6 +83,7 @@ export class UploadStateMachine {
           status: UploadAttemptStatus;
           createdAtUtc: Date;
           expiresAtUtc: Date;
+          expectedMimeType: string;
         }>
       >`
         UPDATE "UploadAttempt"
@@ -94,7 +98,7 @@ export class UploadStateMachine {
             OR (status IN ('RESERVED'::"UploadAttemptStatus", 'UPLOADING'::"UploadAttemptStatus") AND "expiresAtUtc" <= NOW())
             OR (status = 'VERIFYING'::"UploadAttemptStatus" AND "leaseExpiresAtUtc" < NOW())
           )
-        RETURNING id, "submissionId", "quarantineKey", "maxBytes", status, "createdAtUtc", "expiresAtUtc";
+        RETURNING id, "submissionId", "quarantineKey", "maxBytes", status, "createdAtUtc", "expiresAtUtc", "expectedMimeType";
       `;
     }
 
@@ -106,6 +110,8 @@ export class UploadStateMachine {
       });
 
       if (existing?.status === UploadAttemptStatus.FINALIZED && existing.submissionVersion) {
+        // Opportunistic cleanup retry: ensure quarantine object is purged on idempotent retries
+        void this.storageDriver.deleteObject(quarantineBucket, existing.quarantineKey).catch(() => {});
         const isCurrent = existing.submissionVersion.status !== SubmissionVersionStatus.SUPERSEDED;
         return {
           status: 'ALREADY_FINALIZED',
@@ -137,6 +143,7 @@ export class UploadStateMachine {
       deadlineUtc: Date;
       gracePeriodSeconds: number;
       allowLateSubmissions: boolean;
+      allowedMimeTypes?: string[];
     };
     const submissionId = claimedAttempt.submissionId;
 
@@ -158,10 +165,39 @@ export class UploadStateMachine {
     // Phase 2: Storage I/O Outside Database Transaction
     // =========================================================================
     try {
-      const storageObj = await this.storageDriver.headObject(
-        quarantineBucket,
-        claimedAttempt.quarantineKey
-      );
+      let storageObj: StorageObjectMetadata | null = null;
+      let verifiedSha256: string | null = null;
+      let headerBytes: Buffer | null = null;
+
+      // Prefer single-pass inspectObject when supported to collapse HeadObject + GetObject into 1 network round-trip
+      if (typeof this.storageDriver.inspectObject === 'function') {
+        const inspected = await this.storageDriver.inspectObject(
+          quarantineBucket,
+          claimedAttempt.quarantineKey,
+          undefined,
+          8
+        );
+
+        if (inspected && inspected.contentLength !== undefined && inspected.lastModified && inspected.versionId) {
+          storageObj = {
+            versionId: inspected.versionId,
+            eTag: inspected.eTag || '',
+            contentLength: inspected.contentLength,
+            lastModified: inspected.lastModified,
+            sha256: inspected.sha256,
+          };
+          verifiedSha256 = inspected.sha256;
+          headerBytes = inspected.headerBytes;
+        }
+      }
+
+      // Fallback to separate headObject if inspectObject was not supported or did not return full metadata
+      if (!storageObj) {
+        storageObj = await this.storageDriver.headObject(
+          quarantineBucket,
+          claimedAttempt.quarantineKey
+        );
+      }
 
       if (!storageObj) {
         if (!isRecovery && claimedAttempt.expiresAtUtc > new Date()) {
@@ -207,9 +243,10 @@ export class UploadStateMachine {
         return { status: 'REJECTED', rejectionReason: 'MAX_FILE_SIZE_EXCEEDED' };
       }
 
-      // Trustworthy SHA-256 Checksum Verification & Magic Bytes Inspection
-      let verifiedSha256 = storageObj.sha256;
-      let headerBytes: Buffer | null = null;
+      // Trustworthy SHA-256 Checksum Verification & Magic Bytes Inspection (if not already inspected above)
+      if (!verifiedSha256) {
+        verifiedSha256 = storageObj.sha256 || null;
+      }
 
       if (!verifiedSha256 && typeof this.storageDriver.inspectObject === 'function') {
         try {
@@ -217,10 +254,12 @@ export class UploadStateMachine {
             quarantineBucket,
             claimedAttempt.quarantineKey,
             storageObj.versionId,
-            8
+            2048
           );
-          verifiedSha256 = inspected.sha256;
-          headerBytes = inspected.headerBytes;
+          if (inspected) {
+            verifiedSha256 = inspected.sha256;
+            headerBytes = inspected.headerBytes;
+          }
         } catch {
           verifiedSha256 = null;
         }
@@ -259,7 +298,7 @@ export class UploadStateMachine {
           claimedAttempt.quarantineKey,
           storageObj.versionId,
           0,
-          7
+          Math.min(2047, Math.max(7, Number(storageObj.contentLength) - 1))
         );
       }
 
@@ -278,6 +317,83 @@ export class UploadStateMachine {
         );
         await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
         return { status: 'REJECTED', rejectionReason: 'CORRUPTED_OR_DISALLOWED_MAGIC_BYTES' };
+      }
+
+      // Defense: Verify MIME type agreement with reservation
+      if (claimedAttempt.expectedMimeType && mimeType !== claimedAttempt.expectedMimeType) {
+        await this.markTerminal(attemptId, leaseToken, UploadAttemptStatus.REJECTED, 'MIME_TYPE_MISMATCH');
+        await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
+        return { status: 'REJECTED', rejectionReason: 'MIME_TYPE_MISMATCH' };
+      }
+
+      // Defense: Verify MIME type is permitted by round
+      if (round.allowedMimeTypes && round.allowedMimeTypes.length > 0 && !round.allowedMimeTypes.includes(mimeType)) {
+        await this.markTerminal(attemptId, leaseToken, UploadAttemptStatus.REJECTED, 'MIME_TYPE_DISALLOWED');
+        await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
+        return { status: 'REJECTED', rejectionReason: 'MIME_TYPE_DISALLOWED' };
+      }
+
+      // Defense: Verify magic bytes strictly agree with MIME type
+      if (mimeType === 'application/pdf' && (!isPdf || isZip)) {
+        await this.markTerminal(attemptId, leaseToken, UploadAttemptStatus.REJECTED, 'MAGIC_BYTES_MIME_MISMATCH');
+        await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
+        return { status: 'REJECTED', rejectionReason: 'MAGIC_BYTES_MIME_MISMATCH' };
+      }
+
+      // Defense: Verify OOXML packages strictly conform to ISO/IEC 29500 OpenXML structure
+      const isOoxmlClaim =
+        mimeType.includes('openxmlformats') ||
+        mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+        mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+        mimeType === 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+
+      if (isOoxmlClaim) {
+        if (!isZip || isPdf) {
+          await this.markTerminal(attemptId, leaseToken, UploadAttemptStatus.REJECTED, 'MAGIC_BYTES_MIME_MISMATCH');
+          await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
+          return { status: 'REJECTED', rejectionReason: 'MAGIC_BYTES_MIME_MISMATCH' };
+        }
+
+        // Fetch object buffer from quarantine storage for in-memory OOXML package validation
+        let ooxmlBuffer: Buffer;
+        try {
+          if (typeof this.storageDriver.getObject === 'function') {
+            ooxmlBuffer = await this.storageDriver.getObject(
+              quarantineBucket,
+              claimedAttempt.quarantineKey,
+              storageObj.versionId
+            );
+          } else {
+            ooxmlBuffer = await this.storageDriver.getRangedBytes(
+              quarantineBucket,
+              claimedAttempt.quarantineKey,
+              storageObj.versionId,
+              0,
+              Number(storageObj.contentLength) - 1
+            );
+          }
+        } catch {
+          await this.markTerminal(attemptId, leaseToken, UploadAttemptStatus.REJECTED, 'STORAGE_READ_ERROR');
+          await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
+          return { status: 'REJECTED', rejectionReason: 'STORAGE_READ_ERROR' };
+        }
+
+        const ooxmlValidation = await validateOoxmlPackage(ooxmlBuffer, mimeType);
+        if (!ooxmlValidation.valid) {
+          const reason = ooxmlValidation.rejectionReason || 'OOXML_PACKAGE_INVALID';
+          await this.markTerminal(attemptId, leaseToken, UploadAttemptStatus.REJECTED, reason);
+          await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
+          return { status: 'REJECTED', rejectionReason: reason };
+        }
+      }
+
+      if (
+        (mimeType === 'application/zip' || mimeType.includes('zip')) &&
+        (!isZip || isPdf)
+      ) {
+        await this.markTerminal(attemptId, leaseToken, UploadAttemptStatus.REJECTED, 'MAGIC_BYTES_MIME_MISMATCH');
+        await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
+        return { status: 'REJECTED', rejectionReason: 'MAGIC_BYTES_MIME_MISMATCH' };
       }
 
       // Authoritative UTC deadline evaluation
@@ -310,19 +426,9 @@ export class UploadStateMachine {
       });
       const acceptedDestinationVersionId = copyResult.destVersionId;
 
-      // Persist verified storage metadata on attempt before atomic DB commit
-      await this.db.uploadAttempt.updateMany({
-        where: { id: attemptId, leaseToken },
-        data: {
-          quarantineSourceVersionId,
-          verifiedChecksumSha256: verifiedSha256,
-          verifiedSizeBytes: storageObj.contentLength,
-          storageReceiptTimestampUtc: storageObj.lastModified,
-        },
-      });
-
       // =========================================================================
       // Phase 3: Atomically Fenced Commit via PL/pgSQL Function finalize_submission_attempt
+      // Verified metadata is passed directly, eliminating intermediate UPDATE round-trips.
       // =========================================================================
       const finalizeRows = await this.db.$queryRaw<
         Array<{
@@ -340,7 +446,11 @@ export class UploadStateMachine {
           ${destKey},
           ${acceptedDestinationVersionId},
           ${fileName},
-          ${mimeType}
+          ${mimeType},
+          ${quarantineSourceVersionId},
+          ${verifiedSha256},
+          ${storageObj.contentLength},
+          ${storageObj.lastModified}
         );
       `;
 
@@ -354,8 +464,13 @@ export class UploadStateMachine {
       const finalVersionStatus = res.o_version_status;
       const becomesCurrentVersion = res.o_is_current;
 
-      // Cleanup quarantine object
-      await this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey);
+      // Non-blocking fire-and-forget quarantine cleanup (atomic commit already succeeded)
+      this.storageDriver.deleteObject(quarantineBucket, claimedAttempt.quarantineKey).catch((cleanupErr) => {
+        console.warn(
+          `[UploadStateMachine] Non-fatal: failed to delete quarantine object ${claimedAttempt.quarantineKey}:`,
+          cleanupErr?.message || cleanupErr
+        );
+      });
 
       return {
         status: finalVersionStatus,

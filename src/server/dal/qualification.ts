@@ -305,10 +305,15 @@ export class QualificationDAL {
     return enriched;
   }
 
+  static clearDecisionCache(): void {
+    // Multi-instance safe: qualification decisions are authoritatively validated against PostgreSQL live.
+  }
+
   /**
-   * Asserts whether a team is qualified to participate in a destination round.
+   * Asserts that a team is authorized to submit for a given round.
    * If the round is the destination of an approved qualification decision,
    * the team must be explicitly marked QUALIFIED in that decision.
+   * Direct database queries guarantee strict multi-instance safety without stale decision windows.
    */
   static async assertTeamQualifiedForRound(roundId: string, teamId: string): Promise<void> {
     const upstreamDecision = await prisma.roundQualificationDecision.findFirst({
@@ -318,7 +323,9 @@ export class QualificationDAL {
       },
       orderBy: { createdAtUtc: 'desc' },
       include: {
-        records: true,
+        records: {
+          select: { teamId: true, status: true },
+        },
       },
     });
 

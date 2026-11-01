@@ -2,7 +2,33 @@ import { createHash } from 'crypto';
 import { prisma } from '../db/client';
 import { SessionContext, AuthenticationError } from './types';
 
+export interface CachedSessionRecord {
+  context: SessionContext;
+  cachedAt: number;
+}
+
 export class SessionResolver {
+  /**
+   * Clears the in-memory session cache (retained for backward compatibility).
+   */
+  static clearCache(): void {
+    // Multi-instance safe: sessions are authoritatively validated against PostgreSQL live.
+  }
+
+  /**
+   * Invalidates a single session entry from the in-memory cache by token hash (backward compatibility).
+   */
+  static invalidateSession(tokenHash: string): void {
+    // Multi-instance safe: sessions are authoritatively validated against PostgreSQL live.
+  }
+
+  /**
+   * Invalidates all cached sessions belonging to a specific user ID (backward compatibility).
+   */
+  static invalidateUserSessions(userId: string): void {
+    // Multi-instance safe: sessions are authoritatively validated against PostgreSQL live.
+  }
+
   /**
    * Hashes the raw session token with SHA-256 to look up the DB record.
    */
@@ -89,12 +115,12 @@ export class SessionResolver {
       throw new AuthenticationError('User account is temporarily locked');
     }
 
-    return {
+    const resolvedContext: SessionContext = {
       session: {
         id: session.id,
         userId: session.userId,
         expiresAtUtc: session.expiresAtUtc,
-        ipAddress: session.ipAddress,
+        ipAddress: clientIp || session.ipAddress,
         userAgent: session.userAgent,
       },
       user: {
@@ -105,5 +131,7 @@ export class SessionResolver {
         isActive: session.user.isActive,
       },
     };
+
+    return resolvedContext;
   }
 }

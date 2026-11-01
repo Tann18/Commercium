@@ -27,6 +27,11 @@ if (isTestEnvironment) {
     'postgresql://postgres:postgres@localhost:5432/commercium?schema=public&connection_limit=30&pool_timeout=10';
 }
 
+if (connectionUrl && !connectionUrl.includes('connection_limit=')) {
+  const sep = connectionUrl.includes('?') ? '&' : '?';
+  connectionUrl = `${connectionUrl}${sep}connection_limit=45&pool_timeout=20`;
+}
+
 export const prisma = new PrismaClient({
   datasources: {
     db: {

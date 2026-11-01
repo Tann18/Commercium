@@ -529,7 +529,7 @@ export class QualificationEngine {
     // 1. Authorization: Administrator only
     AuthDAL.requireRole(ctx, [Role.ADMIN]);
 
-    return await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       // 2. Lock source Round for serialization
       await tx.$queryRaw`SELECT id FROM "Round" WHERE id = ${roundId} FOR UPDATE;`;
 
@@ -730,6 +730,42 @@ export class QualificationEngine {
         });
       }
 
+      // 9b. Clean up ghost placeholder team submissions in destination round for teams that are no longer qualified
+      if (destRoundId && destinationRound) {
+        const qualifiedTeamIds = new Set(
+          recordResults
+            .filter((r) => r.status === TeamQualificationStatus.QUALIFIED)
+            .map((r) => r.teamId)
+        );
+
+        const eliminatedPlaceholders = await tx.teamSubmission.findMany({
+          where: {
+            roundId: destRoundId,
+            teamId: { notIn: Array.from(qualifiedTeamIds) },
+            currentVersionId: null,
+          },
+          select: { id: true },
+        });
+
+        if (eliminatedPlaceholders.length > 0) {
+          const placeholderIds = eliminatedPlaceholders.map((p) => p.id);
+
+          // Delete any unfinalized upload attempts attached to these unsubmitted placeholders
+          await tx.uploadAttempt.deleteMany({
+            where: {
+              submissionId: { in: placeholderIds },
+            },
+          });
+
+          // Delete the empty placeholder submissions
+          await tx.teamSubmission.deleteMany({
+            where: {
+              id: { in: placeholderIds },
+            },
+          });
+        }
+      }
+
       // 10. Audit Log Entry
       const qualifiedCount = recordResults.filter((r) => r.status === TeamQualificationStatus.QUALIFIED).length;
       const eliminatedCount = recordResults.filter((r) => r.status === TeamQualificationStatus.ELIMINATED).length;
@@ -768,6 +804,15 @@ export class QualificationEngine {
         records: recordResults,
       };
     });
+
+    try {
+      const { QualificationDAL } = await import('../dal/qualification');
+      QualificationDAL.clearDecisionCache();
+    } catch {
+      // Non-fatal if DAL import fails
+    }
+
+    return result;
   }
 
   /**

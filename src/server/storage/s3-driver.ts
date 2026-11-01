@@ -143,15 +143,9 @@ export class S3StorageDriver implements StorageDriver {
   }
 
   /**
-   * Concurrently computes full-object SHA-256 digest and extracts leading header bytes
-   * in a single streaming pass, eliminating redundant range-GET requests.
+   * Retrieves full object buffer from storage
    */
-  async inspectObject(
-    bucket: string,
-    key: string,
-    versionId?: string,
-    headerByteCount: number = 8
-  ): Promise<{ sha256: string; headerBytes: Buffer }> {
+  async getObject(bucket: string, key: string, versionId?: string): Promise<Buffer> {
     const hasValidVersion =
       versionId && versionId !== 'default_version' && versionId !== 'null';
 
@@ -165,6 +159,47 @@ export class S3StorageDriver implements StorageDriver {
 
     if (!res.Body) {
       throw new Error(`Failed to read object body for s3://${bucket}/${key}`);
+    }
+
+    const byteArray = await res.Body.transformToByteArray();
+    return Buffer.from(byteArray);
+  }
+
+  /**
+   * Concurrently computes full-object SHA-256 digest, extracts leading header bytes,
+   * and returns full storage metadata in a single streaming pass, eliminating redundant HeadObject requests.
+   */
+  async inspectObject(
+    bucket: string,
+    key: string,
+    versionId?: string,
+    headerByteCount: number = 8
+  ): Promise<import('../upload/types').InspectObjectResult | null> {
+    const hasValidVersion =
+      versionId && versionId !== 'default_version' && versionId !== 'null';
+
+    let res;
+    try {
+      res = await this.client.send(
+        new GetObjectCommand({
+          Bucket: bucket,
+          Key: key,
+          VersionId: hasValidVersion ? versionId : undefined,
+        })
+      );
+    } catch (err: any) {
+      if (
+        err.name === 'NoSuchKey' ||
+        err.name === 'NotFound' ||
+        err.$metadata?.httpStatusCode === 404
+      ) {
+        return null;
+      }
+      throw err;
+    }
+
+    if (!res.Body) {
+      return null;
     }
 
     const hash = createHash('sha256');
@@ -191,6 +226,10 @@ export class S3StorageDriver implements StorageDriver {
     return {
       sha256: hash.digest('hex'),
       headerBytes,
+      contentLength: BigInt(res.ContentLength || 0),
+      lastModified: res.LastModified || new Date(),
+      versionId: res.VersionId || 'default_version',
+      eTag: res.ETag ? res.ETag.replace(/"/g, '') : '',
     };
   }
 
@@ -199,8 +238,11 @@ export class S3StorageDriver implements StorageDriver {
    * Used when the storage provider does not provide native ChecksumSHA256 in HeadObject.
    */
   async computeObjectSha256(bucket: string, key: string, versionId?: string): Promise<string> {
-    const { sha256 } = await this.inspectObject(bucket, key, versionId, 0);
-    return sha256;
+    const result = await this.inspectObject(bucket, key, versionId, 0);
+    if (!result) {
+      throw new Error(`Failed to compute sha256: object not found for s3://${bucket}/${key}`);
+    }
+    return result.sha256;
   }
 
   /**

@@ -24,6 +24,14 @@ export interface ReserveUploadResult {
 }
 
 export class UploadReservationDAL {
+  static clearCaches(): void {
+    // Multi-instance safe: round and membership are authoritatively validated against PostgreSQL live.
+  }
+
+  static invalidateRound(roundId?: string): void {
+    // Multi-instance safe: round and membership are authoritatively validated against PostgreSQL live.
+  }
+
   /**
    * Authorizes and reserves a single upload attempt, returning a presigned quarantine PUT URL
    */
@@ -62,6 +70,7 @@ export class UploadReservationDAL {
           if (!t) throw new NotFoundError('Team not found');
           return t;
         }
+
         const member = await prisma.teamMember.findFirst({
           where: { userId: ctx.user.id, teamId },
           include: { team: true },
@@ -116,32 +125,83 @@ export class UploadReservationDAL {
     let submission = existingSubmission;
 
     if (!submission) {
-      submission = await prisma.teamSubmission.create({
-        data: {
-          roomId: round.roomId,
-          roundId,
-          teamId,
-        },
-      });
+      try {
+        submission = await prisma.teamSubmission.upsert({
+          where: {
+            roundId_teamId: {
+              roundId,
+              teamId,
+            },
+          },
+          create: {
+            roomId: round.roomId,
+            roundId,
+            teamId,
+          },
+          update: {},
+        });
+      } catch (err: any) {
+        if (err?.code === 'P2002' || err?.message?.includes('Unique constraint failed')) {
+          submission = await prisma.teamSubmission.findUniqueOrThrow({
+            where: {
+              roundId_teamId: {
+                roundId,
+                teamId,
+              },
+            },
+          });
+        } else {
+          throw err;
+        }
+      }
     }
 
-    // 5. Generate attempt ID and quarantine object key
+    // 5. Bound concurrent active unfinalized upload attempts to prevent reservation flooding (DoS)
+    // Serialized per team via row-level lock on the parent TeamSubmission row within an atomic transaction.
     const attemptId = randomUUID();
     const quarantineKey = `quarantine/${roundId}/${teamId}/${attemptId}.bin`;
     const attemptExpiresAtUtc = new Date(Date.now() + 15 * 60 * 1000); // 15-minute reservation window
 
-    // 6. Insert UploadAttempt row
-    await prisma.uploadAttempt.create({
-      data: {
-        id: attemptId,
-        submissionId: submission.id,
-        quarantineKey,
-        expectedMimeType,
-        maxBytes: round.maxFileSizeBytes,
-        status: UploadAttemptStatus.RESERVED,
-        clientIp: '127.0.0.1',
-        expiresAtUtc: attemptExpiresAtUtc,
-      },
+    await prisma.$transaction(async (tx) => {
+      // Exclusively lock the parent TeamSubmission row to serialize concurrent reservations for this team
+      await tx.$executeRaw`
+        SELECT id FROM "TeamSubmission"
+        WHERE id = ${submission.id}
+        FOR UPDATE;
+      `;
+
+      const activeAttemptsCount = await tx.uploadAttempt.count({
+        where: {
+          submissionId: submission.id,
+          status: {
+            in: [
+              UploadAttemptStatus.RESERVED,
+              UploadAttemptStatus.UPLOADING,
+              UploadAttemptStatus.VERIFYING,
+            ],
+          },
+          expiresAtUtc: { gt: new Date() },
+        },
+      });
+
+      if (activeAttemptsCount >= 5) {
+        throw new AuthorizationError(
+          'Too many active unfinalized upload attempts for this team. Please finalize or wait for existing attempts to expire.'
+        );
+      }
+
+      await tx.uploadAttempt.create({
+        data: {
+          id: attemptId,
+          submissionId: submission.id,
+          quarantineKey,
+          expectedMimeType,
+          maxBytes: round.maxFileSizeBytes,
+          status: UploadAttemptStatus.RESERVED,
+          clientIp: '127.0.0.1',
+          expiresAtUtc: attemptExpiresAtUtc,
+        },
+      });
     });
 
     // 7. Generate presigned URL

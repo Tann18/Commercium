@@ -6,8 +6,18 @@ export interface StorageObjectMetadata {
   sha256?: string | null;
 }
 
+export interface InspectObjectResult {
+  sha256: string;
+  headerBytes: Buffer;
+  contentLength?: bigint;
+  lastModified?: Date;
+  versionId?: string;
+  eTag?: string;
+}
+
 export interface StorageDriver {
   headObject(bucket: string, key: string, versionId?: string): Promise<StorageObjectMetadata | null>;
+  getObject?(bucket: string, key: string, versionId?: string): Promise<Buffer>;
   getRangedBytes(bucket: string, key: string, versionId: string, start: number, end: number): Promise<Buffer>;
   computeObjectSha256?(bucket: string, key: string, versionId?: string): Promise<string>;
   inspectObject?(
@@ -15,7 +25,7 @@ export interface StorageDriver {
     key: string,
     versionId?: string,
     headerByteCount?: number
-  ): Promise<{ sha256: string; headerBytes: Buffer }>;
+  ): Promise<InspectObjectResult | null>;
   copyObject(params: {
     sourceBucket: string;
     sourceKey: string;
