@@ -181,9 +181,7 @@ export default function LoginPage() {
 
   return (
     <div className="relative flex min-h-screen flex-col overflow-hidden font-sans lg:block">
-      {/* ========================================================================= */}
-      {/* 1. LEFT HERO: CAMPUS BACKDROP, OFFICIAL BRANDING & TITLE                  */}
-      {/* ========================================================================= */}
+      {/* 1. CAMPUS HERO (EXACT LOVABLE MARKUP) */}
       <div className="relative h-72 shrink-0 overflow-hidden sm:h-96 lg:absolute lg:inset-y-0 lg:left-0 lg:h-full lg:w-[64%]">
         <img
           src="/campus-lovable.png"
@@ -191,39 +189,28 @@ export default function LoginPage() {
           className="absolute inset-0 h-full w-full object-cover object-[35%_center]"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-black/15 to-black/40 lg:to-transparent" />
-        
         <img
           src="/institute-logo-white-lovable.png"
           alt="Manipal Institute of Commerce, Finance & Economics, Benguluru — Inspired by Life"
           className="absolute left-5 top-5 z-10 h-10 w-auto sm:left-10 sm:top-10 sm:h-16 lg:h-20"
         />
-
         <div className="absolute bottom-12 left-5 z-10 max-w-3xl sm:left-10 lg:bottom-auto lg:left-[12.5%] lg:top-[24%]">
           <h1 className="whitespace-nowrap font-display text-4xl font-bold tracking-tight text-white drop-shadow-[0_4px_18px_rgba(0,0,0,0.45)] sm:text-5xl lg:text-6xl xl:text-7xl">
-            Commercium{' '}
-            <span className="bg-gradient-to-r from-primary to-primary-glow bg-clip-text text-transparent">
-              3.0
-            </span>
+            Commercium <span className="bg-gradient-to-r from-primary to-primary-glow bg-clip-text text-transparent">3.0</span>
           </h1>
           <div className="mt-4 h-px w-36 bg-gradient-to-r from-primary via-primary/60 to-transparent" />
         </div>
       </div>
 
-      {/* ========================================================================= */}
-      {/* 2. RIGHT SECTION: WARM BEIGE DIAGONAL & WELCOME CARD                      */}
-      {/* ========================================================================= */}
+      {/* 2. RIGHT DIAGONAL SECTION & CARD (EXACT LOVABLE MARKUP) */}
       <section className="relative z-10 -mt-8 flex flex-1 items-center justify-center px-6 pb-12 pt-16 sm:-mt-10 lg:-mt-0 lg:ml-auto lg:min-h-screen lg:w-[40%] lg:px-0">
         <div
           aria-hidden="true"
           className="absolute inset-0 bg-background [-webkit-clip-path:polygon(0_2.5rem,100%_0,100%_100%,0_100%)] [clip-path:polygon(0_2.5rem,100%_0,100%_100%,0_100%)] lg:[-webkit-clip-path:polygon(10%_0,100%_0,100%_100%,0_100%)] lg:[clip-path:polygon(10%_0,100%_0,100%_100%,0_100%)]"
         />
-
         <div className="relative z-10 mx-auto w-full max-w-md lg:-translate-x-8">
           <div className="rounded-3xl bg-card p-8 shadow-2xl sm:p-10 lg:p-11 lg:shadow-[0_35px_90px_-25px_rgba(50,25,0,0.4)]">
-            {/* Top Accent Dash */}
             <div className="h-1.5 w-14 rounded-full bg-gradient-to-r from-primary to-primary-glow" />
-
-            {/* Heading */}
             <h2 className="mt-5 font-display text-4xl font-bold text-card-foreground">
               Welcome<span className="text-primary">.</span>
             </h2>
@@ -231,12 +218,8 @@ export default function LoginPage() {
               Choose your role and sign in to access your event portal.
             </p>
 
-            {/* 4-Role Selector Tabs */}
-            <div
-              role="tablist"
-              aria-label="Select your role"
-              className="mt-7 grid grid-cols-4 gap-1 rounded-2xl bg-muted p-1"
-            >
+            {/* Role Tablist */}
+            <div role="tablist" aria-label="Select your role" className="mt-7 grid grid-cols-4 gap-1 rounded-2xl bg-muted p-1">
               {ROLES.map((r) => {
                 const Icon = r.icon;
                 const isSelected = selectedRole.key === r.key;
@@ -254,20 +237,18 @@ export default function LoginPage() {
                     }`}
                   >
                     <Icon className="h-4 w-4" />
-                    <span>{r.label}</span>
+                    {r.label}
                   </button>
                 );
               })}
             </div>
 
-            {/* Error Notification */}
             {error && (
               <div className="mt-4 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs font-medium text-destructive">
                 {error}
               </div>
             )}
 
-            {/* Desk Verification Mode OR Standard Credentials Form */}
             {requiresVerification ? (
               <form onSubmit={handleVerificationSubmit} className="mt-6 space-y-4">
                 <div className="rounded-2xl border border-primary/30 bg-primary/10 p-4">
@@ -281,7 +262,6 @@ export default function LoginPage() {
                     Please request your 6-digit one-time code from your room coordinator at desk ({verificationRoom}).
                   </p>
                 </div>
-
                 <input
                   type="text"
                   required
@@ -292,7 +272,6 @@ export default function LoginPage() {
                   placeholder="849201"
                   className="h-[52px] w-full rounded-xl border border-input bg-card text-center font-mono text-2xl tracking-[0.3em] text-card-foreground outline-none transition placeholder:text-muted-foreground/60 focus:border-ring focus:ring-2 focus:ring-ring/40"
                 />
-
                 <div className="flex gap-2 pt-1">
                   <button
                     type="button"
@@ -316,11 +295,10 @@ export default function LoginPage() {
               </form>
             ) : (
               <form onSubmit={handleSubmit} className="mt-6 space-y-5">
-                {/* Email or Identifier Input */}
                 <div className="relative">
                   <Mail className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <input
-                    type="text"
+                    type="email"
                     required
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
@@ -330,7 +308,6 @@ export default function LoginPage() {
                   />
                 </div>
 
-                {/* Password Input */}
                 <div className="relative">
                   <Lock className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <input
@@ -352,7 +329,6 @@ export default function LoginPage() {
                   </button>
                 </div>
 
-                {/* Optional MFA Code Input */}
                 {requiresMfa && (
                   <div className="rounded-xl border border-primary/30 bg-primary/10 p-3.5">
                     <label className="block text-[10px] font-bold uppercase tracking-wider text-primary">
@@ -369,7 +345,6 @@ export default function LoginPage() {
                   </div>
                 )}
 
-                {/* Submit Button */}
                 <button
                   type="submit"
                   disabled={loading}
