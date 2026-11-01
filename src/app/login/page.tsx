@@ -2,10 +2,10 @@
 
 import React, { useState } from 'react';
 import {
-  Users,
+  UserRound,
   ClipboardList,
   Gavel,
-  ShieldCheck,
+  Shield,
   Mail,
   Lock,
   Eye,
@@ -17,7 +17,7 @@ import {
 interface RoleOption {
   key: string;
   label: string;
-  icon: React.ComponentType<{ style?: React.CSSProperties }>;
+  icon: React.ComponentType<{ className?: string }>;
   idLabel: string;
   placeholder: string;
   defaultEmail: string;
@@ -28,7 +28,7 @@ const ROLES: RoleOption[] = [
   {
     key: 'participant',
     label: 'Participant',
-    icon: Users,
+    icon: UserRound,
     idLabel: 'Team code or Email',
     placeholder: 'team1@commercium.io',
     defaultEmail: 'team1@commercium.io',
@@ -55,7 +55,7 @@ const ROLES: RoleOption[] = [
   {
     key: 'admin',
     label: 'Admin',
-    icon: ShieldCheck,
+    icon: Shield,
     idLabel: 'Admin ID or Email',
     placeholder: 'admin@commercium.io',
     defaultEmail: 'admin@commercium.io',
@@ -180,570 +180,209 @@ export default function LoginPage() {
   };
 
   return (
-    <div
-      style={{
-        position: 'relative',
-        width: '100vw',
-        height: '100vh',
-        overflow: 'hidden',
-        background: 'linear-gradient(135deg, #fdfbf7 0%, #faede4 60%, #f5e4d5 100%)',
-        fontFamily: "'Manrope', system-ui, -apple-system, sans-serif",
-      }}
-    >
+    <div className="relative flex min-h-screen flex-col overflow-hidden font-sans lg:block">
       {/* ========================================================================= */}
-      {/* 1. CAMPUS PHOTO BACKDROP (STRAIGHT DIAGONAL SLICE TO MATCH SPEC)           */}
+      {/* 1. LEFT HERO: CAMPUS BACKDROP, OFFICIAL BRANDING & TITLE                  */}
       {/* ========================================================================= */}
-      <div
-        style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          width: '100vw',
-          height: '100vh',
-          clipPath: 'polygon(0 0, 68% 0, 50% 100%, 0 100%)',
-          overflow: 'hidden',
-          zIndex: 1,
-          pointerEvents: 'none',
-          userSelect: 'none',
-        }}
-      >
+      <div className="relative h-72 shrink-0 overflow-hidden sm:h-96 lg:absolute lg:inset-y-0 lg:left-0 lg:h-full lg:w-[64%]">
         <img
-          src="/campus-bg.jpg"
-          alt="Manipal Campus Bengaluru"
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            height: '100%',
-            width: 'auto',
-            minWidth: '68vw',
-            objectFit: 'cover',
-            objectPosition: 'left top',
-            filter: 'brightness(1.04) contrast(1.02)',
-          }}
+          src="/campus-lovable.png"
+          alt="Manipal Institute of Commerce, Finance & Economics campus, Benguluru"
+          className="absolute inset-0 h-full w-full object-cover object-[35%_center]"
         />
-      </div>
-
-      {/* ========================================================================= */}
-      {/* 2. OFFICIAL TOP-LEFT BRANDING (FROM BRAND IDENTITY PDF - LINEAR LOGO)     */}
-      {/* ========================================================================= */}
-      <div
-        style={{
-          position: 'absolute',
-          top: 'clamp(24px, 5.2vh, 36px)',
-          left: 'clamp(34px, 4.3vw, 50px)',
-          zIndex: 10,
-          userSelect: 'none',
-        }}
-      >
+        <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-black/15 to-black/40 lg:to-transparent" />
+        
         <img
-          src="/mahe-micfe-logo-white.png"
-          alt="Manipal Institute of Commerce, Finance & Economics - Bengaluru"
-          style={{
-            height: 'clamp(44px, 8.2vh, 58px)',
-            width: 'auto',
-            objectFit: 'contain',
-            display: 'block',
-            filter: 'drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45))',
-          }}
+          src="/institute-logo-white-lovable.png"
+          alt="Manipal Institute of Commerce, Finance & Economics, Benguluru — Inspired by Life"
+          className="absolute left-5 top-5 z-10 h-10 w-auto sm:left-10 sm:top-10 sm:h-16 lg:h-20"
         />
-      </div>
 
-      {/* ========================================================================= */}
-      {/* 3. HERO TITLE: "Commercium 3.0" (ABOVE BUILDINGS, BELOW MANIPAL LOGO)     */}
-      {/* ========================================================================= */}
-      <div
-        style={{
-          position: 'absolute',
-          left: 'clamp(50px, 8.6vw, 160px)',
-          top: 'clamp(92px, 18.5vh, 145px)',
-          zIndex: 10,
-          pointerEvents: 'none',
-          userSelect: 'none',
-        }}
-      >
-        <h1
-          style={{
-            fontFamily: "'Fraunces', Georgia, serif",
-            fontSize: 'clamp(42px, 5.6vw, 86px)',
-            fontWeight: 700,
-            color: '#ffffff',
-            lineHeight: 1,
-            letterSpacing: '-0.02em',
-            textShadow: '0 4px 20px rgba(0, 0, 0, 0.35)',
-            margin: 0,
-            whiteSpace: 'nowrap',
-          }}
-        >
-          Commercium{' '}
-          <span
-            style={{
-              background: 'linear-gradient(135deg, #ff8a4c 0%, #ff6b35 50%, #f04e23 100%)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent',
-            }}
-          >
-            3.0
-          </span>
-        </h1>
-        {/* Accent Bar Under "Comm" */}
-        <div
-          style={{
-            width: 'clamp(54px, 6.84vw, 110px)',
-            height: 'clamp(3px, 0.5vh, 4.5px)',
-            borderRadius: '9999px',
-            background: 'linear-gradient(90deg, #ff6b35, #f04e23)',
-            marginTop: 'clamp(14px, 2.2vh, 18px)',
-            marginLeft: '5px',
-            boxShadow: '0 2px 8px rgba(240, 78, 35, 0.4)',
-          }}
-        />
-      </div>
-
-      {/* ========================================================================= */}
-      {/* 4. THE FLOATING WHITE CARD (ENLARGED LENGTH & WIDTH, ZERO GAP IN MIDDLE)  */}
-      {/* ========================================================================= */}
-      <div
-        style={{
-          position: 'absolute',
-          left: 'clamp(480px, 55vw, 1100px)',
-          top: '50%',
-          transform: 'translateY(-50%)',
-          width: 'clamp(410px, 41vw, 470px)',
-          minHeight: 'auto',
-          zIndex: 15,
-          background: 'linear-gradient(180deg, #ffffff 0%, #fbf7f2 100%)',
-          borderRadius: '34px',
-          padding: '44px 36px 40px 36px',
-          boxShadow: '0 24px 64px -12px rgba(210, 95, 35, 0.25), 0 12px 36px rgba(0, 0, 0, 0.08)',
-          border: '1.5px solid rgba(255, 255, 255, 0.95)',
-          boxSizing: 'border-box',
-          display: 'flex',
-          flexDirection: 'column',
-        }}
-      >
-        <div>
-          {/* Top Accent Dash */}
-          <div
-            style={{
-              width: '44px',
-              height: '3.5px',
-              borderRadius: '9999px',
-              background: 'linear-gradient(90deg, #ff6b35, #f04e23)',
-              marginBottom: '18px',
-            }}
-          />
-
-          {/* Heading */}
-          <h2
-            style={{
-              fontFamily: "'Fraunces', Georgia, serif",
-              fontSize: 'clamp(34px, 5.8vh, 42px)',
-              fontWeight: 700,
-              color: '#151413',
-              lineHeight: 1.1,
-              letterSpacing: '-0.025em',
-              margin: '0 0 10px 0',
-            }}
-          >
-            Welcome<span style={{ color: '#f04e23' }}>.</span>
-          </h2>
-
-          <p
-            style={{
-              fontSize: '13.5px',
-              color: '#6e6963',
-              lineHeight: 1.5,
-              margin: '0 0 28px 0',
-              fontWeight: 400,
-            }}
-          >
-            Choose your role and sign in to access your event portal.
-          </p>
-
-          {/* 4-Role Selector Grid */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(4, 1fr)',
-              gap: '10px',
-              marginBottom: '28px',
-            }}
-          >
-            {ROLES.map((r) => {
-              const Icon = r.icon;
-              const isSelected = selectedRole.key === r.key;
-              return (
-                <button
-                  key={r.key}
-                  type="button"
-                  onClick={() => handleRoleSelect(r)}
-                  style={{
-                    borderRadius: '16px',
-                    padding: '13px 4px',
-                    minHeight: '56px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    border: isSelected ? 'none' : '1px solid rgba(230, 222, 214, 0.8)',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s ease',
-                    fontFamily: 'inherit',
-                    ...(isSelected
-                      ? {
-                          background: 'linear-gradient(145deg, #ff6a33 0%, #ee4718 100%)',
-                          color: '#ffffff',
-                          boxShadow: '0 6px 16px rgba(238, 71, 24, 0.35)',
-                        }
-                      : {
-                          backgroundColor: 'rgba(255, 255, 255, 0.65)',
-                          color: '#8c857b',
-                        }),
-                  }}
-                  onMouseEnter={(e) => {
-                    if (!isSelected) {
-                      e.currentTarget.style.backgroundColor = '#ffffff';
-                      e.currentTarget.style.color = '#2b2824';
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    if (!isSelected) {
-                      e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.65)';
-                      e.currentTarget.style.color = '#8c857b';
-                    }
-                  }}
-                >
-                  <Icon
-                    style={{
-                      height: '20px',
-                      width: '20px',
-                      marginBottom: '5px',
-                      strokeWidth: isSelected ? 2 : 1.75,
-                    }}
-                  />
-                  <span
-                    style={{
-                      fontSize: '11.5px',
-                      fontWeight: isSelected ? 600 : 500,
-                      lineHeight: 1,
-                    }}
-                  >
-                    {r.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+        <div className="absolute bottom-12 left-5 z-10 max-w-3xl sm:left-10 lg:bottom-auto lg:left-[12.5%] lg:top-[24%]">
+          <h1 className="whitespace-nowrap font-display text-4xl font-bold tracking-tight text-white drop-shadow-[0_4px_18px_rgba(0,0,0,0.45)] sm:text-5xl lg:text-6xl xl:text-7xl">
+            Commercium{' '}
+            <span className="bg-gradient-to-r from-primary to-primary-glow bg-clip-text text-transparent">
+              3.0
+            </span>
+          </h1>
+          <div className="mt-4 h-px w-36 bg-gradient-to-r from-primary via-primary/60 to-transparent" />
         </div>
+      </div>
 
-        {/* Error Notice */}
-        {error && (
-          <div
-            style={{
-              marginBottom: '1rem',
-              borderRadius: '12px',
-              border: '1px solid rgba(239, 68, 68, 0.25)',
-              backgroundColor: 'rgba(239, 68, 68, 0.08)',
-              padding: '0.75rem',
-              fontSize: '0.75rem',
-              color: '#dc2626',
-              fontWeight: 500,
-            }}
-          >
-            {error}
-          </div>
-        )}
+      {/* ========================================================================= */}
+      {/* 2. RIGHT SECTION: WARM BEIGE DIAGONAL & WELCOME CARD                      */}
+      {/* ========================================================================= */}
+      <section className="relative z-10 -mt-8 flex flex-1 items-center justify-center px-6 pb-12 pt-16 sm:-mt-10 lg:-mt-0 lg:ml-auto lg:min-h-screen lg:w-[40%] lg:px-0">
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-background [-webkit-clip-path:polygon(0_2.5rem,100%_0,100%_100%,0_100%)] [clip-path:polygon(0_2.5rem,100%_0,100%_100%,0_100%)] lg:[-webkit-clip-path:polygon(10%_0,100%_0,100%_100%,0_100%)] lg:[clip-path:polygon(10%_0,100%_0,100%_100%,0_100%)]"
+        />
 
-        {/* Desk Verification Mode OR Standard Credentials Form */}
-        {requiresVerification ? (
-          <form onSubmit={handleVerificationSubmit} style={{ marginTop: '1rem' }}>
+        <div className="relative z-10 mx-auto w-full max-w-md lg:-translate-x-8">
+          <div className="rounded-3xl bg-card p-8 shadow-2xl sm:p-10 lg:p-11 lg:shadow-[0_35px_90px_-25px_rgba(50,25,0,0.4)]">
+            {/* Top Accent Dash */}
+            <div className="h-1.5 w-14 rounded-full bg-gradient-to-r from-primary to-primary-glow" />
+
+            {/* Heading */}
+            <h2 className="mt-5 font-display text-4xl font-bold text-card-foreground">
+              Welcome<span className="text-primary">.</span>
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              Choose your role and sign in to access your event portal.
+            </p>
+
+            {/* 4-Role Selector Tabs */}
             <div
-              style={{
-                borderRadius: '16px',
-                border: '1px solid rgba(240, 78, 35, 0.25)',
-                backgroundColor: 'rgba(240, 78, 35, 0.06)',
-                padding: '1rem',
-                marginBottom: '1rem',
-              }}
+              role="tablist"
+              aria-label="Select your role"
+              className="mt-7 grid grid-cols-4 gap-1 rounded-2xl bg-muted p-1"
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <UserCheck style={{ height: '16px', width: '16px', color: '#f04e23' }} />
-                <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#171615' }}>
-                  Desk Verification Required
-                </span>
-              </div>
-              <p style={{ fontSize: '0.75rem', color: '#6e6963', marginTop: '6px', lineHeight: 1.4 }}>
-                Please request your 6-digit one-time code from your room coordinator at desk ({verificationRoom}).
-              </p>
+              {ROLES.map((r) => {
+                const Icon = r.icon;
+                const isSelected = selectedRole.key === r.key;
+                return (
+                  <button
+                    key={r.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    onClick={() => handleRoleSelect(r)}
+                    className={`flex flex-col items-center gap-1 rounded-xl px-0.5 py-3 text-[10px] font-medium leading-none transition-all duration-200 ${
+                      isSelected
+                        ? 'bg-gradient-to-r from-primary to-primary-glow text-primary-foreground shadow-md'
+                        : 'text-muted-foreground hover:bg-card hover:text-foreground'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                    <span>{r.label}</span>
+                  </button>
+                );
+              })}
             </div>
 
-            <input
-              type="text"
-              required
-              maxLength={6}
-              autoFocus
-              value={verificationCode}
-              onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, ''))}
-              placeholder="849201"
-              style={{
-                width: '100%',
-                borderRadius: '14px',
-                border: '1px solid #eee8df',
-                backgroundColor: '#fbf9f6',
-                padding: '0.75rem',
-                textAlign: 'center',
-                fontSize: '1.5rem',
-                fontFamily: 'monospace',
-                letterSpacing: '0.3em',
-                outline: 'none',
-                color: '#171615',
-                marginBottom: '1rem',
-                boxSizing: 'border-box',
-              }}
-            />
-
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <button
-                type="button"
-                onClick={() => {
-                  setRequiresVerification(false);
-                  setVerificationCode('');
-                  setError(null);
-                }}
-                style={{
-                  flex: 1,
-                  borderRadius: '14px',
-                  border: '1px solid #eee8df',
-                  backgroundColor: '#fbf9f6',
-                  padding: '0.75rem',
-                  fontSize: '0.8rem',
-                  fontWeight: 500,
-                  color: '#6e6963',
-                  cursor: 'pointer',
-                }}
-              >
-                Change Account
-              </button>
-              <button
-                type="submit"
-                disabled={loading || verificationCode.length !== 6}
-                style={{
-                  flex: 1,
-                  borderRadius: '14px',
-                  background: 'linear-gradient(90deg, #ff6b32 0%, #f04e22 55%, #e63d15 100%)',
-                  color: '#ffffff',
-                  padding: '0.75rem',
-                  fontSize: '0.8rem',
-                  fontWeight: 600,
-                  border: 'none',
-                  cursor: 'pointer',
-                  opacity: loading || verificationCode.length !== 6 ? 0.55 : 1,
-                }}
-              >
-                {loading ? 'Verifying…' : 'Verify & Enter'}
-              </button>
-            </div>
-          </form>
-        ) : (
-          <form onSubmit={handleSubmit}>
-            {/* Email / Username Field */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                backgroundColor: 'rgba(255, 255, 255, 0.85)',
-                border: '1.5px solid rgba(230, 222, 214, 0.85)',
-                borderRadius: '15px',
-                padding: '11px 16px',
-                marginBottom: '14px',
-                transition: 'all 0.2s ease',
-              }}
-              onFocus={(e) => {
-                e.currentTarget.style.borderColor = '#f04e23';
-                e.currentTarget.style.backgroundColor = '#ffffff';
-                e.currentTarget.style.boxShadow = '0 0 0 3px rgba(240, 78, 35, 0.12)';
-              }}
-              onBlur={(e) => {
-                e.currentTarget.style.borderColor = 'rgba(230, 222, 214, 0.85)';
-                e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.85)';
-                e.currentTarget.style.boxShadow = 'none';
-              }}
-            >
-              <Mail style={{ height: '17px', width: '17px', color: '#9c9489', flexShrink: 0 }} />
-              <input
-                type="text"
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder={selectedRole.placeholder}
-                style={{
-                  width: '100%',
-                  border: 'none',
-                  background: 'transparent',
-                  fontSize: '14px',
-                  fontWeight: 500,
-                  color: '#211f1c',
-                  outline: 'none',
-                  fontFamily: 'inherit',
-                }}
-              />
-            </div>
-
-            {/* Password Field */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                backgroundColor: 'rgba(255, 255, 255, 0.85)',
-                border: '1.5px solid rgba(230, 222, 214, 0.85)',
-                borderRadius: '15px',
-                padding: '11px 16px',
-                marginBottom: '22px',
-                transition: 'all 0.2s ease',
-              }}
-              onFocus={(e) => {
-                e.currentTarget.style.borderColor = '#f04e23';
-                e.currentTarget.style.backgroundColor = '#ffffff';
-                e.currentTarget.style.boxShadow = '0 0 0 3px rgba(240, 78, 35, 0.12)';
-              }}
-              onBlur={(e) => {
-                e.currentTarget.style.borderColor = 'rgba(230, 222, 214, 0.85)';
-                e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.85)';
-                e.currentTarget.style.boxShadow = 'none';
-              }}
-            >
-              <Lock style={{ height: '17px', width: '17px', color: '#9c9489', flexShrink: 0 }} />
-              <input
-                type={showPassword ? 'text' : 'password'}
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                style={{
-                  width: '100%',
-                  border: 'none',
-                  background: 'transparent',
-                  fontSize: '14px',
-                  fontWeight: 500,
-                  color: '#211f1c',
-                  outline: 'none',
-                  fontFamily: 'inherit',
-                  letterSpacing: showPassword ? 'normal' : '0.14em',
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  padding: 0,
-                  cursor: 'pointer',
-                  color: '#9c9489',
-                  display: 'flex',
-                  alignItems: 'center',
-                }}
-                title={showPassword ? 'Hide password' : 'Show password'}
-              >
-                {showPassword ? (
-                  <EyeOff style={{ height: '17px', width: '17px' }} />
-                ) : (
-                  <Eye style={{ height: '17px', width: '17px' }} />
-                )}
-              </button>
-            </div>
-
-            {/* MFA Code if required */}
-            {requiresMfa && (
-              <div
-                style={{
-                  borderRadius: '14px',
-                  border: '1px solid rgba(240, 78, 35, 0.3)',
-                  backgroundColor: 'rgba(240, 78, 35, 0.08)',
-                  padding: '0.85rem',
-                  marginBottom: '1rem',
-                }}
-              >
-                <label
-                  style={{
-                    display: 'block',
-                    fontSize: '0.75rem',
-                    fontWeight: 600,
-                    color: '#f04e23',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.05em',
-                    marginBottom: '4px',
-                  }}
-                >
-                  6-Digit Authenticator Code (TOTP)
-                </label>
-                <input
-                  type="text"
-                  maxLength={6}
-                  placeholder="000000"
-                  value={mfaCode}
-                  onChange={(e) => setMfaCode(e.target.value)}
-                  style={{
-                    width: '100%',
-                    borderRadius: '12px',
-                    border: '1px solid #eee8df',
-                    backgroundColor: '#ffffff',
-                    padding: '0.6rem',
-                    textAlign: 'center',
-                    fontSize: '1.25rem',
-                    fontFamily: 'monospace',
-                    letterSpacing: '0.2em',
-                    outline: 'none',
-                    boxSizing: 'border-box',
-                  }}
-                />
+            {/* Error Notification */}
+            {error && (
+              <div className="mt-4 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs font-medium text-destructive">
+                {error}
               </div>
             )}
 
-            {/* Submit Button */}
-            <button
-              type="submit"
-              disabled={loading}
-              style={{
-                width: '100%',
-                borderRadius: '16px',
-                background: 'linear-gradient(90deg, #ff6b32 0%, #f04e22 55%, #e63d15 100%)',
-                color: '#ffffff',
-                padding: '13px 20px',
-                fontSize: '14.5px',
-                fontWeight: 600,
-                border: 'none',
-                cursor: loading ? 'not-allowed' : 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '8px',
-                boxShadow: '0 8px 20px -3px rgba(240, 78, 34, 0.4)',
-                opacity: loading ? 0.6 : 1,
-                transition: 'all 0.2s ease',
-                fontFamily: 'inherit',
-              }}
-              onMouseEnter={(e) => {
-                if (!loading) {
-                  e.currentTarget.style.filter = 'brightness(1.04)';
-                  e.currentTarget.style.boxShadow = '0 10px 24px -3px rgba(240, 78, 34, 0.5)';
-                }
-              }}
-              onMouseLeave={(e) => {
-                if (!loading) {
-                  e.currentTarget.style.filter = 'none';
-                  e.currentTarget.style.boxShadow = '0 8px 20px -3px rgba(240, 78, 34, 0.4)';
-                }
-              }}
-            >
-              <span>{loading ? 'Signing in…' : `Sign in as ${selectedRole.label}`}</span>
-              <ArrowRight style={{ height: '15px', width: '15px' }} />
-            </button>
-          </form>
-        )}
-      </div>
+            {/* Desk Verification Mode OR Standard Credentials Form */}
+            {requiresVerification ? (
+              <form onSubmit={handleVerificationSubmit} className="mt-6 space-y-4">
+                <div className="rounded-2xl border border-primary/30 bg-primary/10 p-4">
+                  <div className="flex items-center gap-2">
+                    <UserCheck className="h-4 w-4 text-primary" />
+                    <span className="text-xs font-semibold text-card-foreground">
+                      Desk Verification Required
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                    Please request your 6-digit one-time code from your room coordinator at desk ({verificationRoom}).
+                  </p>
+                </div>
+
+                <input
+                  type="text"
+                  required
+                  maxLength={6}
+                  autoFocus
+                  value={verificationCode}
+                  onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, ''))}
+                  placeholder="849201"
+                  className="h-[52px] w-full rounded-xl border border-input bg-card text-center font-mono text-2xl tracking-[0.3em] text-card-foreground outline-none transition placeholder:text-muted-foreground/60 focus:border-ring focus:ring-2 focus:ring-ring/40"
+                />
+
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRequiresVerification(false);
+                      setVerificationCode('');
+                      setError(null);
+                    }}
+                    className="flex-1 rounded-xl border border-input bg-muted/60 py-3 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                  >
+                    Change Account
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={loading || verificationCode.length !== 6}
+                    className="flex-1 rounded-xl bg-gradient-to-r from-primary to-primary-glow py-3 text-xs font-semibold text-primary-foreground shadow-lg shadow-primary/30 transition hover:brightness-105 disabled:opacity-60"
+                  >
+                    {loading ? 'Verifying…' : 'Verify & Enter'}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleSubmit} className="mt-6 space-y-5">
+                {/* Email or Identifier Input */}
+                <div className="relative">
+                  <Mail className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <input
+                    type="text"
+                    required
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder={selectedRole.placeholder}
+                    aria-label="Email or ID"
+                    className="h-[52px] w-full rounded-xl border border-input bg-card pl-11 pr-4 text-sm text-card-foreground outline-none transition placeholder:text-muted-foreground/70 focus:border-ring focus:ring-2 focus:ring-ring/40"
+                  />
+                </div>
+
+                {/* Password Input */}
+                <div className="relative">
+                  <Lock className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Password"
+                    aria-label="Password"
+                    className="h-[52px] w-full rounded-xl border border-input bg-card pl-11 pr-12 text-sm text-card-foreground outline-none transition placeholder:text-muted-foreground/70 focus:border-ring focus:ring-2 focus:ring-ring/40"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition hover:text-foreground"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+
+                {/* Optional MFA Code Input */}
+                {requiresMfa && (
+                  <div className="rounded-xl border border-primary/30 bg-primary/10 p-3.5">
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-primary">
+                      6-Digit Authenticator Code (TOTP)
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={6}
+                      placeholder="000000"
+                      value={mfaCode}
+                      onChange={(e) => setMfaCode(e.target.value)}
+                      className="mt-1.5 h-10 w-full rounded-lg border border-input bg-card text-center font-mono text-lg tracking-widest text-card-foreground outline-none focus:border-ring"
+                    />
+                  </div>
+                )}
+
+                {/* Submit Button */}
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-primary to-primary-glow text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/30 transition duration-200 hover:brightness-105 active:scale-[0.99] disabled:opacity-60"
+                >
+                  <span>{loading ? 'Signing in…' : `Sign in as ${selectedRole.label}`}</span>
+                  {!loading && <ArrowRight className="h-4 w-4" />}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

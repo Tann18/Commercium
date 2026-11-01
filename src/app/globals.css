@@ -335,3 +335,63 @@
   cursor: not-allowed;
   transform: none;
 }
+
+/* ==========================================================================
+   Lovable 3.0 Landing Design System Tokens & Utilities
+   ========================================================================== */
+:root {
+  --primary-glow: oklch(60% 0.19 32);
+}
+
+.font-display {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+.font-sans {
+  font-family: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
+}
+
+.to-primary-glow {
+  --tw-gradient-to: var(--primary-glow);
+  --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
+}
+
+.from-primary {
+  --tw-gradient-from: var(--primary);
+  --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
+}
+
+.drop-shadow-\[0_4px_18px_rgba\(0\,0\,0\,0\.45\)\] {
+  filter: drop-shadow(0 4px 18px rgba(0, 0, 0, 0.45));
+}
+
+.lg\:shadow-\[0_35px_90px_-25px_rgba\(50\,25\,0\,0\.4\)\] {
+  box-shadow: 0 35px 90px -25px rgba(50, 25, 0, 0.4);
+}
+
+.object-\[35\%_center\] {
+  object-position: 35% center;
+}
+
+.h-\[52px\] {
+  height: 52px;
+}
+
+.\[-webkit-clip-path\:polygon\(0_2\.5rem\,100\%_0\,100\%_100\%\,0_100\%\)\] {
+  -webkit-clip-path: polygon(0 2.5rem, 100% 0, 100% 100%, 0 100%);
+}
+
+.\[clip-path\:polygon\(0_2\.5rem\,100\%_0\,100\%_100\%\,0_100\%\)\] {
+  clip-path: polygon(0 2.5rem, 100% 0, 100% 100%, 0 100%);
+}
+
+@media (min-width: 1024px) {
+  .lg\:\[-webkit-clip-path\:polygon\(10\%_0\,100\%_0\,100\%_100\%\,0_100\%\)\] {
+    -webkit-clip-path: polygon(10% 0, 100% 0, 100% 100%, 0 100%);
+  }
+
+  .lg\:\[clip-path\:polygon\(10\%_0\,100\%_0\,100\%_100\%\,0_100\%\)\] {
+    clip-path: polygon(10% 0, 100% 0, 100% 100%, 0 100%);
+  }
+}
+
