@@ -180,11 +180,11 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-screen flex-col overflow-hidden font-sans lg:block">
+    <div className="relative min-h-screen w-full overflow-hidden font-sans flex flex-col lg:block">
       {/* ========================================================================= */}
       {/* 1. LEFT HERO: CAMPUS BACKDROP, OFFICIAL BRANDING & TITLE                  */}
       {/* ========================================================================= */}
-      <div className="relative h-72 shrink-0 overflow-hidden sm:h-96 lg:absolute lg:inset-y-0 lg:left-0 lg:h-full lg:w-[65%]">
+      <div className="relative h-72 shrink-0 overflow-hidden sm:h-96 lg:absolute lg:top-0 lg:bottom-0 lg:left-0 lg:h-full lg:w-[65%]">
         <img
           src="/campus-lovable.png"
           alt="Manipal Institute of Commerce, Finance & Economics campus, Benguluru"

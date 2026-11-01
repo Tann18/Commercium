@@ -401,5 +401,127 @@
   .lg\:\[clip-path\:polygon\(14\%_0\,100\%_0\,100\%_100\%\,0_100\%\)\] {
     clip-path: polygon(14% 0, 100% 0, 100% 100%, 0 100%);
   }
+
+  .lg\:block {
+    display: block;
+  }
+  .lg\:absolute {
+    position: absolute;
+  }
+  .lg\:inset-y-0 {
+    top: 0;
+    bottom: 0;
+  }
+  .lg\:top-0 {
+    top: 0;
+  }
+  .lg\:bottom-0 {
+    bottom: 0;
+  }
+  .lg\:left-0 {
+    left: 0;
+  }
+  .lg\:h-full {
+    height: 100%;
+  }
+  .lg\:w-\[65\%\] {
+    width: 65%;
+  }
+  .lg\:w-\[64\%\] {
+    width: 64%;
+  }
+  .lg\:w-\[42\%\] {
+    width: 42%;
+  }
+  .lg\:w-\[40\%\] {
+    width: 40%;
+  }
+  .lg\:ml-auto {
+    margin-left: auto;
+  }
+  .lg\:min-h-screen {
+    min-height: 100vh;
+  }
+  .lg\:px-0 {
+    padding-left: 0;
+    padding-right: 0;
+  }
+  .lg\:-mt-0 {
+    margin-top: 0;
+  }
+  .lg\:-translate-x-8 {
+    transform: translateX(-2rem);
+  }
+  .lg\:p-11 {
+    padding: 2.75rem;
+  }
+  .lg\:bottom-auto {
+    bottom: auto;
+  }
+  .lg\:left-\[10\%\] {
+    left: 10%;
+  }
+  .lg\:left-\[12\.5\%\] {
+    left: 12.5%;
+  }
+  .lg\:top-\[38\%\] {
+    top: 38%;
+  }
+  .lg\:top-\[24\%\] {
+    top: 24%;
+  }
+  .lg\:text-6xl {
+    font-size: 3.75rem;
+    line-height: 1;
+  }
+  .lg\:text-7xl {
+    font-size: 4.5rem;
+    line-height: 1;
+  }
+  .lg\:h-20 {
+    height: 5rem;
+  }
+  .lg\:to-transparent {
+    --tw-gradient-to: transparent;
+  }
+}
+
+.h-72 {
+  height: 18rem;
+}
+.object-cover {
+  object-fit: cover;
+}
+
+@media (min-width: 640px) {
+  .sm\:h-96 {
+    height: 24rem;
+  }
+  .sm\:h-16 {
+    height: 4rem;
+  }
+  .sm\:left-10 {
+    left: 2.5rem;
+  }
+  .sm\:top-10 {
+    top: 2.5rem;
+  }
+  .sm\:p-10 {
+    padding: 2.5rem;
+  }
+  .sm\:-mt-10 {
+    margin-top: -2.5rem;
+  }
+  .sm\:text-5xl {
+    font-size: 3rem;
+    line-height: 1;
+  }
+}
+
+@media (min-width: 1280px) {
+  .xl\:text-7xl {
+    font-size: 4.5rem;
+    line-height: 1;
+  }
 }
 
