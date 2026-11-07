@@ -337,35 +337,19 @@
 }
 
 /* ==========================================================================
-   Commercium 3.0 Contained Login Layout Styles (Target Architecture - Image 1)
+   Commercium 3.0 Full-Bleed Login Layout Styles (Target Architecture)
    ========================================================================== */
-.login-outer-wrapper {
+.login-page-container {
   position: relative;
   min-height: 100vh;
   width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 14px 18px;
-  background-color: #121214;
-  box-sizing: border-box;
-  overflow: hidden;
-}
-
-.login-main-container {
-  position: relative;
-  width: 100%;
-  height: calc(100vh - 28px);
-  max-width: 1560px;
-  max-height: 860px;
-  border-radius: 22px;
-  overflow: hidden;
+  overflow-x: hidden;
   background-color: #fbf5ed;
   background-image: 
     radial-gradient(circle at 86% 82%, rgba(249, 115, 22, 0.12) 0%, rgba(251, 245, 237, 0) 55%),
     radial-gradient(circle at 62% 88%, rgba(249, 115, 22, 0.07) 0%, rgba(251, 245, 237, 0) 40%);
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), 0 4px 12px rgba(0, 0, 0, 0.25);
   display: flex;
+  flex-direction: column;
 }
 
 /* 1. Background Clipped Layer: Campus Photo (64% top to 60% bottom) */
@@ -407,7 +391,7 @@
   justify-content: space-between;
   width: 100%;
   height: 100%;
-  padding: 0 48px;
+  padding: 0 54px;
 }
 
 /* Left Branding */
@@ -646,18 +630,10 @@
 
 /* Responsive Overrides (< 1024px) */
 @media (max-width: 1023px) {
-  .login-outer-wrapper {
-    padding: 0;
+  .login-page-container {
     overflow-y: auto;
     height: auto;
     min-height: 100vh;
-  }
-  .login-main-container {
-    height: auto;
-    min-height: 100vh;
-    border-radius: 0;
-    flex-direction: column;
-    box-shadow: none;
   }
   .login-bg-layer {
     position: relative;

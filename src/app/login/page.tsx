@@ -180,43 +180,42 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="login-outer-wrapper">
-      <div className="login-main-container">
-        {/* ========================================================================= */}
-        {/* 1. LAYER 1: CLIPPED CAMPUS BACKGROUND (DIAGONAL CUT 64% TOP -> 60% BOT)   */}
-        {/* ========================================================================= */}
-        <div className="login-bg-layer" aria-hidden="true">
+    <div className="login-page-container">
+      {/* ========================================================================= */}
+      {/* 1. LAYER 1: CLIPPED CAMPUS BACKGROUND (DIAGONAL CUT 64% TOP -> 60% BOT)   */}
+      {/* ========================================================================= */}
+      <div className="login-bg-layer" aria-hidden="true">
+        <img
+          src="/campus-lovable.png"
+          alt="Manipal Institute of Commerce, Finance & Economics campus, Bengaluru"
+          className="login-bg-image"
+        />
+        <div className="login-bg-overlay" />
+      </div>
+
+      {/* ========================================================================= */}
+      {/* 2. LAYER 2: FOREGROUND CONTENT (TWO-COLUMN DESKTOP, RESPONSIVE STACK)     */}
+      {/* ========================================================================= */}
+      <div className="login-foreground">
+        {/* Left Branding Area (Independent from Background) */}
+        <div className="login-branding-area">
           <img
-            src="/campus-lovable.png"
-            alt="Manipal Institute of Commerce, Finance & Economics campus, Bengaluru"
-            className="login-bg-image"
+            src="/institute-logo-target.png"
+            alt="Manipal Institute of Commerce, Finance & Economics, Bengaluru — Inspired by Life"
+            className="login-logo"
           />
-          <div className="login-bg-overlay" />
+
+          <div className="login-heading-box">
+            <h1 className="login-heading">
+              Commercium <span className="login-heading-accent">3.0</span>
+            </h1>
+            <div className="login-heading-underline" />
+          </div>
         </div>
 
-        {/* ========================================================================= */}
-        {/* 2. LAYER 2: FOREGROUND CONTENT (TWO-COLUMN DESKTOP, RESPONSIVE STACK)     */}
-        {/* ========================================================================= */}
-        <div className="login-foreground">
-          {/* Left Branding Area (Independent from Background) */}
-          <div className="login-branding-area">
-            <img
-              src="/institute-logo-target.png"
-              alt="Manipal Institute of Commerce, Finance & Economics, Bengaluru — Inspired by Life"
-              className="login-logo"
-            />
-
-            <div className="login-heading-box">
-              <h1 className="login-heading">
-                Commercium <span className="login-heading-accent">3.0</span>
-              </h1>
-              <div className="login-heading-underline" />
-            </div>
-          </div>
-
-          {/* Right Login Card Area */}
-          <div className="login-card-area">
-            <div className="login-card">
+        {/* Right Login Card Area */}
+        <div className="login-card-area">
+          <div className="login-card">
               {/* Top Accent Dash */}
               <div className="login-card-dash" />
 
@@ -445,6 +444,5 @@ export default function LoginPage() {
         </div>
       </div>
     </div>
-  </div>
   );
 }
