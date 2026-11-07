@@ -180,59 +180,60 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="login-page-container">
-      {/* ========================================================================= */}
-      {/* 1. LAYER 1: CLIPPED CAMPUS BACKGROUND (DIAGONAL CUT 66% TOP -> 49.5% BOT) */}
-      {/* ========================================================================= */}
-      <div className="login-bg-layer" aria-hidden="true">
-        <img
-          src="/campus-lovable.png"
-          alt="Manipal Institute of Commerce, Finance & Economics campus, Bengaluru"
-          className="login-bg-image"
-        />
-        <div className="login-bg-overlay" />
-      </div>
-
-      {/* ========================================================================= */}
-      {/* 2. LAYER 2: FOREGROUND CONTENT (TWO-COLUMN DESKTOP, RESPONSIVE STACK)     */}
-      {/* ========================================================================= */}
-      <div className="login-foreground">
-        {/* Left Branding Area (Independent from Background) */}
-        <div className="login-branding-area">
+    <div className="login-outer-wrapper">
+      <div className="login-main-container">
+        {/* ========================================================================= */}
+        {/* 1. LAYER 1: CLIPPED CAMPUS BACKGROUND (DIAGONAL CUT 64% TOP -> 60% BOT)   */}
+        {/* ========================================================================= */}
+        <div className="login-bg-layer" aria-hidden="true">
           <img
-            src="/institute-logo-target.png"
-            alt="Manipal Institute of Commerce, Finance & Economics, Bengaluru — Inspired by Life"
-            className="login-logo"
+            src="/campus-lovable.png"
+            alt="Manipal Institute of Commerce, Finance & Economics campus, Bengaluru"
+            className="login-bg-image"
           />
-
-          <div className="login-heading-box">
-            <h1 className="login-heading">
-              Commercium <span className="login-heading-accent">3.0</span>
-            </h1>
-            <div className="login-heading-underline" />
-          </div>
+          <div className="login-bg-overlay" />
         </div>
 
-        {/* Right Login Card Area */}
-        <div className="login-card-area">
-          <div className="login-card">
-            {/* Top Accent Dash */}
-            <div className="login-card-dash" />
+        {/* ========================================================================= */}
+        {/* 2. LAYER 2: FOREGROUND CONTENT (TWO-COLUMN DESKTOP, RESPONSIVE STACK)     */}
+        {/* ========================================================================= */}
+        <div className="login-foreground">
+          {/* Left Branding Area (Independent from Background) */}
+          <div className="login-branding-area">
+            <img
+              src="/institute-logo-target.png"
+              alt="Manipal Institute of Commerce, Finance & Economics, Bengaluru — Inspired by Life"
+              className="login-logo"
+            />
 
-            {/* Heading */}
-            <h2 className="login-welcome-title">
-              Welcome<span style={{ color: '#ea580c' }}>.</span>
-            </h2>
-            <p className="login-welcome-desc">
-              Choose your role and sign in to access your event portal.
-            </p>
+            <div className="login-heading-box">
+              <h1 className="login-heading">
+                Commercium <span className="login-heading-accent">3.0</span>
+              </h1>
+              <div className="login-heading-underline" />
+            </div>
+          </div>
 
-            {/* Role Tablist */}
-            <div
-              role="tablist"
-              aria-label="Select your role"
-              className="login-roles"
-            >
+          {/* Right Login Card Area */}
+          <div className="login-card-area">
+            <div className="login-card">
+              {/* Top Accent Dash */}
+              <div className="login-card-dash" />
+
+              {/* Heading */}
+              <h2 className="login-welcome-title">
+                Welcome<span style={{ color: '#ea580c' }}>.</span>
+              </h2>
+              <p className="login-welcome-desc">
+                Choose your role and sign in to access your event portal.
+              </p>
+
+              {/* Role Tablist */}
+              <div
+                role="tablist"
+                aria-label="Select your role"
+                className="login-roles"
+              >
               {ROLES.map((r) => {
                 const Icon = r.icon;
                 const isSelected = selectedRole.key === r.key;
@@ -444,5 +445,6 @@ export default function LoginPage() {
         </div>
       </div>
     </div>
+  </div>
   );
 }
