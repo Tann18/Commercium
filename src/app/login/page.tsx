@@ -197,13 +197,14 @@ export default function LoginPage() {
       {/* 2. LAYER 2: FOREGROUND CONTENT (TWO-COLUMN DESKTOP, RESPONSIVE STACK)     */}
       {/* ========================================================================= */}
       <div className="login-foreground">
-        {/* Left Branding Area (Independent from Background) */}
+        {/* Left Area: Commercium 3.0 in Sky */}
         <div className="login-branding-area">
-          <img
-            src="/institute-logo-target.png"
-            alt="Manipal Institute of Commerce, Finance & Economics, Bengaluru — Inspired by Life"
-            className="login-logo"
-          />
+          <div className="login-heading-box">
+            <h1 className="login-heading">
+              Commercium <span className="login-heading-accent">3.0</span>
+            </h1>
+            <div className="login-heading-underline" />
+          </div>
 
           <div className="login-campus-pill">
             <span className="login-campus-dot" />
@@ -211,17 +212,15 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {/* Right Login Card Area */}
+        {/* Right Area: Manipal Logo + Login Card */}
         <div className="login-card-area">
-          {/* Header floating above the card */}
-          <div className="login-header-above">
-            <div className="login-header-badge-row">
-              <span className="login-header-badge">MICFE BENGALURU</span>
-              <span className="login-header-edition">Annual Symposium</span>
-            </div>
-            <h1 className="login-header-title">
-              Commercium <span className="login-header-accent">3.0</span>
-            </h1>
+          {/* Manipal Institute Logo on the Right */}
+          <div className="login-right-logo-box">
+            <img
+              src="/mahe-micfe-logo-color.png"
+              alt="Manipal Institute of Commerce, Finance & Economics, Bengaluru — Inspired by Life"
+              className="login-right-logo"
+            />
           </div>
 
           <div className="login-card">
