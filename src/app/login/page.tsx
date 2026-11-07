@@ -205,16 +205,25 @@ export default function LoginPage() {
             className="login-logo"
           />
 
-          <div className="login-heading-box">
-            <h1 className="login-heading">
-              Commercium <span className="login-heading-accent">3.0</span>
-            </h1>
-            <div className="login-heading-underline" />
+          <div className="login-campus-pill">
+            <span className="login-campus-dot" />
+            MAHE Bengaluru Campus
           </div>
         </div>
 
         {/* Right Login Card Area */}
         <div className="login-card-area">
+          {/* Header floating above the card */}
+          <div className="login-header-above">
+            <div className="login-header-badge-row">
+              <span className="login-header-badge">MICFE BENGALURU</span>
+              <span className="login-header-edition">Annual Symposium</span>
+            </div>
+            <h1 className="login-header-title">
+              Commercium <span className="login-header-accent">3.0</span>
+            </h1>
+          </div>
+
           <div className="login-card">
               {/* Top Accent Dash */}
               <div className="login-card-dash" />
