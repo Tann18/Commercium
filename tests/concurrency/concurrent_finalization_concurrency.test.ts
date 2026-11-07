@@ -4,6 +4,7 @@ import { truncateDatabase } from '../helpers/db';
 import { Role, RoundStatus, UploadAttemptStatus, SubmissionVersionStatus } from '@prisma/client';
 import { S3StorageDriver } from '../../src/server/storage/s3-driver';
 import { UploadStateMachine } from '../../src/server/upload/state-machine';
+import { CreateBucketCommand } from '@aws-sdk/client-s3';
 import { randomUUID } from 'crypto';
 
 describe('PERF & CONCURRENCY: Upload Finalization Concurrency Optimization', () => {
@@ -16,6 +17,15 @@ describe('PERF & CONCURRENCY: Upload Finalization Concurrency Optimization', () 
 
   beforeAll(async () => {
     await truncateDatabase();
+
+    const s3Client = storageDriver.getClient();
+    for (const bucket of [quarantineBucket, acceptedBucket]) {
+      try {
+        await s3Client.send(new CreateBucketCommand({ Bucket: bucket }));
+      } catch {
+        // Bucket already exists
+      }
+    }
 
     const event = await prisma.event.create({
       data: {

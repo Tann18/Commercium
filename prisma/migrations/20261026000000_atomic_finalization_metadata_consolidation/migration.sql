@@ -62,13 +62,13 @@ DECLARE
   v_is_current BOOLEAN := false;
   v_is_newer BOOLEAN := false;
 BEGIN
-  -- 1. Lock parent Round row with FOR SHARE to allow concurrent submissions in the same round
+  -- 1. Lock parent Round row with FOR SHARE OF r to allow concurrent submissions in the same round
   SELECT r.id, r.status, r."deadlineUtc", r."gracePeriodSeconds", r."allowLateSubmissions"
   INTO v_round_id, v_round_status, v_deadline, v_grace_seconds, v_allow_late
   FROM "Round" r
   JOIN "TeamSubmission" ts ON ts."roundId" = r.id
   WHERE ts.id = p_submission_id
-  FOR SHARE;
+  FOR SHARE OF r;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Round not found for submission %', p_submission_id;
