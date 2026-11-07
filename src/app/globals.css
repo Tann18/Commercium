@@ -352,18 +352,16 @@
   flex-direction: column;
 }
 
-/* 1. Background Clipped Layer: Campus Photo (64% top to 60% bottom) */
+/* 1. Background Layer: High-res Campus Photo (Straight vertical division at 60%) */
 .login-bg-layer {
   position: absolute;
   top: 0;
   left: 0;
-  width: 100%;
+  width: 60%;
   height: 100%;
   z-index: 1;
   overflow: hidden;
   pointer-events: none;
-  clip-path: polygon(0 0, 64% 0, 60% 100%, 0 100%);
-  -webkit-clip-path: polygon(0 0, 64% 0, 60% 100%, 0 100%);
 }
 
 .login-bg-image {
@@ -372,13 +370,13 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: left 27%;
+  object-position: left top;
 }
 
 .login-bg-overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.40) 0%, rgba(0, 0, 0, 0.14) 38%, rgba(0, 0, 0, 0.36) 100%);
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.40) 0%, rgba(0, 0, 0, 0.12) 36%, rgba(0, 0, 0, 0.38) 100%);
 }
 
 /* 2. Foreground Layout */
@@ -413,7 +411,7 @@
 
 .login-heading-box {
   position: absolute;
-  top: 29%;
+  top: clamp(110px, 16vh, 145px);
   left: 84px;
 }
 

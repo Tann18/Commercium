@@ -182,11 +182,11 @@ export default function LoginPage() {
   return (
     <div className="login-page-container">
       {/* ========================================================================= */}
-      {/* 1. LAYER 1: CLIPPED CAMPUS BACKGROUND (DIAGONAL CUT 64% TOP -> 60% BOT)   */}
+      {/* 1. LAYER 1: HIGH-RES CAMPUS BACKGROUND (CLEAN STRAIGHT SPLIT AT 60%)       */}
       {/* ========================================================================= */}
       <div className="login-bg-layer" aria-hidden="true">
         <img
-          src="/campus-lovable.png"
+          src="/campus-highres.jpg"
           alt="Manipal Institute of Commerce, Finance & Economics campus, Bengaluru"
           className="login-bg-image"
         />
