@@ -43,7 +43,12 @@ describe('OPS-03: Backup, Restore and Migration-Upgrade Verification Suite', () 
   const testSigningKey = 'test_manifest_secret_key_12345';
   process.env.BACKUP_MANIFEST_SIGNING_KEY = testSigningKey;
 
-  const baseDbHost = 'postgresql://ledgermind:ledgermind@localhost:5432';
+  const configuredDbUrl =
+    process.env.TEST_DATABASE_URL ||
+    process.env.DATABASE_URL ||
+    'postgresql://ledgermind:ledgermind@localhost:5432/commercium_disposable_ci';
+  const parsedDb = new URL(configuredDbUrl);
+  const baseDbHost = `${parsedDb.protocol}//${parsedDb.username}${parsedDb.password ? ':' + parsedDb.password : ''}@${parsedDb.host}`;
 
   // Dedicated disposable databases
   const srcDbName = `commercium_disp_ops03_src_${testRunId}`;
@@ -98,9 +103,18 @@ describe('OPS-03: Backup, Restore and Migration-Upgrade Verification Suite', () 
     if (dbMatch) {
       assertApprovedDisposableDatabase(dbMatch[1]);
     }
-    execSync(`docker exec ledgermind-postgres psql -U ledgermind -d postgres -c "${sql.replace(/"/g, '\\"')}"`, {
-      stdio: 'pipe',
-    });
+    const hasLocalPsql = execSync('which psql 2>/dev/null || true').toString().trim();
+    if (hasLocalPsql) {
+      execSync(`psql "${baseDbHost}/postgres" -c "${sql.replace(/"/g, '\\"')}"`, {
+        stdio: 'pipe',
+      });
+    } else {
+      const container = process.env.POSTGRES_CONTAINER || 'ledgermind-postgres';
+      const pgUser = parsedDb.username || 'ledgermind';
+      execSync(`docker exec ${container} psql -U ${pgUser} -d postgres -c "${sql.replace(/"/g, '\\"')}"`, {
+        stdio: 'pipe',
+      });
+    }
   }
 
   async function cleanS3Bucket(bucketName: string) {

@@ -47,7 +47,9 @@ export class SessionResolver {
 
     // Mock session token handling for demonstrations and load-testing
     if (rawToken.startsWith('mock_session_')) {
-      if (process.env.ALLOW_TEST_MOCK_SESSIONS === 'true') {
+      if (process.env.NODE_ENV === 'production') {
+        throw new AuthenticationError('Mock session tokens are strictly forbidden in production');
+      } else if (process.env.ALLOW_TEST_MOCK_SESSIONS === 'true') {
         const isJudge = rawToken.includes('judge');
         const isAdmin = rawToken.includes('admin');
         const isCoord = rawToken.includes('coord');
@@ -68,8 +70,6 @@ export class SessionResolver {
             isActive: true,
           },
         };
-      } else if (process.env.NODE_ENV === 'production') {
-        throw new AuthenticationError('Mock session tokens are strictly forbidden in production');
       } else {
         throw new AuthenticationError('Mock session tokens are disabled');
       }

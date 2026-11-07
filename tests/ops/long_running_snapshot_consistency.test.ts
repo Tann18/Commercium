@@ -7,6 +7,7 @@ import { PrismaClient, Role, RoundStatus, UploadAttemptStatus } from '@prisma/cl
 import {
   S3Client,
   CreateBucketCommand,
+  PutBucketVersioningCommand,
   PutObjectCommand,
   DeleteObjectsCommand,
   DeleteBucketCommand,
@@ -45,7 +46,12 @@ describe('OPS-03CLOSE-FINAL: Snapshot Consistency Under Long-Running Backups', (
   const testSigningKey = 'test_snapshot_secret_key_long_running_123';
   process.env.BACKUP_MANIFEST_SIGNING_KEY = testSigningKey;
 
-  const baseDbHost = 'postgresql://ledgermind:ledgermind@localhost:5432';
+  const configuredDbUrl =
+    process.env.TEST_DATABASE_URL ||
+    process.env.DATABASE_URL ||
+    'postgresql://ledgermind:ledgermind@localhost:5432/commercium_disposable_ci';
+  const parsedDb = new URL(configuredDbUrl);
+  const baseDbHost = `${parsedDb.protocol}//${parsedDb.username}${parsedDb.password ? ':' + parsedDb.password : ''}@${parsedDb.host}`;
 
   // Dedicated disposable test databases
   const srcDbName = `commercium_disp_lr_src_${testRunId}`;
@@ -79,9 +85,18 @@ describe('OPS-03CLOSE-FINAL: Snapshot Consistency Under Long-Running Backups', (
     if (dbMatch) {
       assertApprovedDisposableDatabase(dbMatch[1]);
     }
-    execSync(`docker exec ledgermind-postgres psql -U ledgermind -d postgres -c "${sql.replace(/"/g, '\\"')}"`, {
-      stdio: 'pipe',
-    });
+    const hasLocalPsql = execSync('which psql 2>/dev/null || true').toString().trim();
+    if (hasLocalPsql) {
+      execSync(`psql "${baseDbHost}/postgres" -c "${sql.replace(/"/g, '\\"')}"`, {
+        stdio: 'pipe',
+      });
+    } else {
+      const container = process.env.POSTGRES_CONTAINER || 'ledgermind-postgres';
+      const pgUser = parsedDb.username || 'ledgermind';
+      execSync(`docker exec ${container} psql -U ${pgUser} -d postgres -c "${sql.replace(/"/g, '\\"')}"`, {
+        stdio: 'pipe',
+      });
+    }
   }
 
   async function cleanS3Bucket(bucketName: string) {
@@ -122,7 +137,12 @@ describe('OPS-03CLOSE-FINAL: Snapshot Consistency Under Long-Running Backups', (
     await s3Client.send(new CreateBucketCommand({ Bucket: dstAcceptedBucket }));
 
     // Enable versioning on source accepted bucket
-    execSync(`docker exec commercium-minio mc version enable localminio/${srcAcceptedBucket}`, { stdio: 'pipe' });
+    await s3Client.send(
+      new PutBucketVersioningCommand({
+        Bucket: srcAcceptedBucket,
+        VersioningConfiguration: { Status: 'Enabled' },
+      })
+    );
 
     // 2. Create disposable source database and apply canonical migrations
     executePsql(`DROP DATABASE IF EXISTS "${srcDbName}";`);

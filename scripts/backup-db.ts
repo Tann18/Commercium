@@ -119,11 +119,12 @@ export async function createDatabaseBackup(options?: {
 
   // Execute pg_dump using PostgreSQL custom format (-Fc)
   // Check if pg_dump is available on host, otherwise use container
+  const libpqUrl = dbUrl.split('?')[0];
   let pgVersion = 'PostgreSQL 16';
   try {
     const hasLocalPgDump = execSync('which pg_dump 2>/dev/null || true').toString().trim();
     if (hasLocalPgDump) {
-      execSync(`pg_dump -Fc -d "${dbUrl}" > "${dumpFile}"`, { stdio: ['ignore', 'pipe', 'inherit'] });
+      execSync(`pg_dump -Fc -d "${libpqUrl}" > "${dumpFile}"`, { stdio: ['ignore', 'pipe', 'inherit'] });
       pgVersion = execSync('pg_dump --version').toString().trim();
     } else {
       execSync(

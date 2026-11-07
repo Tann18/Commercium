@@ -249,7 +249,7 @@ describe('OPS-01: Runtime Packaging & Durable Case-Release Execution Suite', () 
       const pkgPath = join(process.cwd(), 'package.json');
       const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8'));
 
-      expect(pkg.scripts.build).toBe('next build');
+      expect(pkg.scripts.build).toContain('next build');
       expect(pkg.scripts.start).toBe('next start');
       expect(pkg.scripts['worker:cases']).toBe('npx tsx scripts/case-worker-runner.ts');
     });

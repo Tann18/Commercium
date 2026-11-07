@@ -98,11 +98,13 @@ export async function restoreDatabase(options: RestoreDatabaseOptions): Promise<
   }
   console.log(`[Restore-DB] ✅ Manifest signature (HMAC-SHA-256) and dump SHA-256 verified.`);
 
+  const libpqTargetUrl = targetDatabaseUrl.split('?')[0];
+
   // Ensure target database exists in PostgreSQL
   try {
     const hasLocalPsql = execSync('which psql 2>/dev/null || true').toString().trim();
     if (hasLocalPsql) {
-      execSync(`psql "${targetDatabaseUrl.replace(/\/[^/]+$/, '/postgres')}" -c "CREATE DATABASE \\"${database}\\";" 2>/dev/null || true`);
+      execSync(`psql "${libpqTargetUrl.replace(/\/[^/]+$/, '/postgres')}" -c "CREATE DATABASE \\"${database}\\";" 2>/dev/null || true`);
     } else {
       execSync(
         `docker exec ${container} psql -U "${user}" -d postgres -c "CREATE DATABASE \\"${database}\\";" 2>/dev/null || true`
@@ -118,7 +120,7 @@ export async function restoreDatabase(options: RestoreDatabaseOptions): Promise<
   try {
     const hasLocalPgRestore = execSync('which pg_restore 2>/dev/null || true').toString().trim();
     if (hasLocalPgRestore) {
-      execSync(`pg_restore -Fc ${cleanFlags} --exit-on-error -d "${targetDatabaseUrl}" "${dumpFilePath}"`, {
+      execSync(`pg_restore -Fc ${cleanFlags} --exit-on-error -d "${libpqTargetUrl}" "${dumpFilePath}"`, {
         stdio: ['ignore', 'inherit', 'inherit'],
       });
     } else {

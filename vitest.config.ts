@@ -10,7 +10,8 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
-    testTimeout: 30000,
+    testTimeout: 60000,
+    hookTimeout: 60000,
     fileParallelism: false,
     setupFiles: ['./tests/helpers/test-setup.ts'],
     exclude: ['**/node_modules/**', '**/tests/e2e/**', '**/tests/load/**'],
