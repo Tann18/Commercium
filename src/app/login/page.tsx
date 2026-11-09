@@ -217,11 +217,6 @@ export default function LoginPage() {
             </h1>
             <div className="login-heading-underline" />
           </div>
-
-          <div className="login-campus-pill">
-            <span className="login-campus-dot" />
-            MAHE Bengaluru Campus
-          </div>
         </div>
 
         {/* Right Area: Manipal Logo + Login Card */}
