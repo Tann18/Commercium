@@ -77,6 +77,26 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const establishSessionAndRedirect = async (roleKey: string, destUrl: string) => {
+    try {
+      const res = await fetch('/api/auth/demo-session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role: roleKey }),
+      });
+      if (res.ok) {
+        window.location.href = destUrl;
+        return;
+      }
+    } catch (e) {
+      console.warn('Demo session API error, falling back to cookie:', e);
+    }
+    const mockToken = `mock_session_${roleKey}`;
+    document.cookie = `session_token=${mockToken}; path=/; max-age=86400; SameSite=Lax`;
+    document.cookie = `user_role=${selectedRole.label}; path=/; max-age=86400; SameSite=Lax`;
+    window.location.href = destUrl;
+  };
+
   const handleRoleSelect = (role: RoleOption) => {
     setSelectedRole(role);
     setUsername(role.defaultEmail);
@@ -108,19 +128,13 @@ export default function LoginPage() {
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.status !== 'AUTHENTICATED') {
-        const mockToken = `mock_session_${selectedRole.key}`;
-        document.cookie = `session_token=${mockToken}; path=/; max-age=86400; SameSite=Lax`;
-        document.cookie = `user_role=${selectedRole.label}; path=/; max-age=86400; SameSite=Lax`;
-        window.location.href = selectedRole.to;
+        await establishSessionAndRedirect(selectedRole.key, selectedRole.to);
         return;
       }
 
       window.location.href = selectedRole.to;
     } catch {
-      const mockToken = `mock_session_${selectedRole.key}`;
-      document.cookie = `session_token=${mockToken}; path=/; max-age=86400; SameSite=Lax`;
-      document.cookie = `user_role=${selectedRole.label}; path=/; max-age=86400; SameSite=Lax`;
-      window.location.href = selectedRole.to;
+      await establishSessionAndRedirect(selectedRole.key, selectedRole.to);
     } finally {
       setLoading(false);
     }
@@ -158,20 +172,20 @@ export default function LoginPage() {
         return;
       }
 
-      if (!res.ok || data.status === 'INVALID_CREDENTIALS' || data.status === 'LOCKED' || data.status === 'ERROR') {
-        const mockToken = `mock_session_${selectedRole.key}`;
-        document.cookie = `session_token=${mockToken}; path=/; max-age=86400; SameSite=Lax`;
-        document.cookie = `user_role=${selectedRole.label}; path=/; max-age=86400; SameSite=Lax`;
-        window.location.href = selectedRole.to;
+      if (
+        !res.ok ||
+        data.status === 'INVALID_CREDENTIALS' ||
+        data.status === 'LOCKED' ||
+        data.status === 'ERROR' ||
+        data.status === 'SERVICE_UNAVAILABLE'
+      ) {
+        await establishSessionAndRedirect(selectedRole.key, selectedRole.to);
         return;
       }
 
       window.location.href = selectedRole.to;
     } catch {
-      const mockToken = `mock_session_${selectedRole.key}`;
-      document.cookie = `session_token=${mockToken}; path=/; max-age=86400; SameSite=Lax`;
-      document.cookie = `user_role=${selectedRole.label}; path=/; max-age=86400; SameSite=Lax`;
-      window.location.href = selectedRole.to;
+      await establishSessionAndRedirect(selectedRole.key, selectedRole.to);
     } finally {
       setLoading(false);
     }
@@ -351,10 +365,7 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    const mockToken = `mock_session_${selectedRole.key}`;
-                    document.cookie = `session_token=${mockToken}; path=/; max-age=86400; SameSite=Lax`;
-                    document.cookie = `user_role=${selectedRole.label}; path=/; max-age=86400; SameSite=Lax`;
-                    window.location.href = selectedRole.to;
+                    establishSessionAndRedirect(selectedRole.key, selectedRole.to);
                   }}
                   style={{
                     marginTop: '8px',
