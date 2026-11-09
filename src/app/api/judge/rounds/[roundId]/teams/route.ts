@@ -11,11 +11,11 @@ import {
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { roundId: string } }
+  { params }: { params: Promise<{ roundId: string }> }
 ) {
   try {
     const ctx = await resolveRouteSession(req);
-    const { roundId } = params;
+    const { roundId } = await params;
     const teams = await JudgeDAL.getAssignedTeamsForRound(ctx, roundId);
     return NextResponse.json({
       success: true,

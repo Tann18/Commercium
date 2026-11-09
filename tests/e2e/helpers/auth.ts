@@ -1,18 +1,44 @@
-import { Page, expect } from '@playwright/test';
+import { Page, expect, request } from '@playwright/test';
 
 export async function loginAs(page: Page, email: string, password = 'Password123!') {
   await page.goto('/login');
-  await page.waitForLoadState('domcontentloaded');
+  await page.getByLabel('Email address').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
 
-  const usernameInput = page.locator('input[type="text"]');
-  const passwordInput = page.locator('input[type="password"]');
+  const login = page.waitForResponse((response) => response.url().endsWith('/api/auth/login'));
+  await page.getByRole('button', { name: /^Sign in as/ }).click();
+  const deskCode = page.getByLabel('Desk verification code');
+  const needsDeskCode = await Promise.race([
+    deskCode.waitFor({ state: 'visible' }).then(() => true),
+    page.waitForURL((url) => url.pathname !== '/login').then(() => false),
+  ]);
 
-  await usernameInput.fill(email);
-  await passwordInput.fill(password);
+  if (needsDeskCode) {
+    const result = await (await login).json();
+    const staff = await request.newContext({ baseURL: new URL(page.url()).origin });
+    try {
+      const staffLogin = await staff.post('/api/auth/login', {
+        data: { username: 'admin@commercium.io', password: 'Password123!' },
+      });
+      expect((await staffLogin.json()).role).toBe('ADMIN');
 
-  await page.click('button[type="submit"]');
+      const rooms = await (await staff.get('/api/rooms')).json();
+      const room = rooms.data.find((candidate: { name: string }) => candidate.name === result.roomName);
+      expect(room).toBeDefined();
+      const checkIns = await (await staff.get('/api/coordinator/verifications', {
+        params: { roomId: room.id },
+      })).json();
+      const checkIn = checkIns.verifications.find(
+        (entry: { username: string; status: string }) => entry.username === email && entry.status === 'PENDING'
+      );
+      expect(checkIn).toBeDefined();
+      await deskCode.fill(checkIn.code);
+      await page.getByRole('button', { name: 'Verify & Enter' }).click();
+    } finally {
+      await staff.dispose();
+    }
+  }
 
-  // Wait for redirect away from /login
   await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 15000 });
 }
 

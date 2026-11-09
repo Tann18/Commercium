@@ -4,7 +4,7 @@ import { ParticipantVerificationDAL } from '@/server/dal/participant-verificatio
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const sessionToken = request.cookies.get('session_token')?.value;
@@ -13,7 +13,7 @@ export async function POST(
     }
 
     const ctx = await SessionResolver.resolveSession(sessionToken);
-    const verificationId = params.id;
+    const verificationId = (await params).id;
 
     const result = await ParticipantVerificationDAL.approveDeskVerification(ctx, verificationId);
     return NextResponse.json(result);

@@ -11,11 +11,11 @@ import {
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { evaluationId: string } }
+  { params }: { params: Promise<{ evaluationId: string }> }
 ) {
   try {
     const ctx = await resolveRouteSession(req);
-    const { evaluationId } = params;
+    const { evaluationId } = await params;
     const evaluation = await EvaluationDAL.getEvaluation(ctx, evaluationId);
     return NextResponse.json({
       success: true,

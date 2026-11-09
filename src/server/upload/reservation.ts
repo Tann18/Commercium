@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { prisma } from '../db/client';
 import { SessionContext, AuthorizationError, NotFoundError } from '../dal/types';
 import { AuthDAL } from '../dal/auth';
+import { SessionResolver } from '../dal/session-resolver';
 import { S3StorageDriver } from '../storage/s3-driver';
 import { Role, RoundStatus, UploadAttemptStatus } from '@prisma/client';
 import { SnapshotCoordinator } from '../backup/snapshot-coordinator';
@@ -56,17 +57,7 @@ export class UploadReservationDAL {
     // Run independent read validations concurrently in a single parallel burst
     const [team, round, existingSubmission] = await Promise.all([
       (async () => {
-        const isVercel = Boolean(process.env.VERCEL || process.env.NEXT_PUBLIC_VERCEL_URL);
-        if (
-          (process.env.NODE_ENV !== 'production' || isVercel) &&
-          (process.env.ALLOW_TEST_MOCK_SESSIONS === 'true' || isVercel) &&
-          ctx.session?.id?.startsWith('sess_mock_session_')
-        ) {
-          const t = await prisma.team.findUnique({ where: { id: teamId } });
-          if (!t) throw new NotFoundError('Team not found');
-          return t;
-        }
-        if (ctx.user.role === Role.ADMIN) {
+        if (ctx.user.role === Role.ADMIN || SessionResolver.isMockSession(ctx.session?.id)) {
           const t = await prisma.team.findUnique({ where: { id: teamId } });
           if (!t) throw new NotFoundError('Team not found');
           return t;

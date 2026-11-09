@@ -89,6 +89,8 @@ describe('RR-02: Local Release-Blocker Remediation', () => {
     it('strictly forbids mock session tokens in production, even if ALLOW_TEST_MOCK_SESSIONS=true', async () => {
       (process.env as any).NODE_ENV = 'production';
       process.env.ALLOW_TEST_MOCK_SESSIONS = 'true';
+      process.env.VERCEL = '1';
+      process.env.IS_VERCEL_RUNTIME = 'true';
 
       await expect(
         SessionResolver.resolveSession('mock_session_admin')

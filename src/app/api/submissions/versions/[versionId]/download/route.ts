@@ -4,11 +4,11 @@ import { SubmissionDAL } from '@/server/dal/submission';
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { versionId: string } }
+  { params }: { params: Promise<{ versionId: string }> }
 ) {
   try {
     const ctx = await resolveRouteSession(req);
-    const result = await SubmissionDAL.getSubmissionVersionDownloadUrl(ctx, params.versionId);
+    const result = await SubmissionDAL.getSubmissionVersionDownloadUrl(ctx, (await params).versionId);
     return NextResponse.json({
       success: true,
       data: result,

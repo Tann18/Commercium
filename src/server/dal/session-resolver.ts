@@ -8,6 +8,12 @@ export interface CachedSessionRecord {
 }
 
 export class SessionResolver {
+  static isMockSession(sessionId?: string): boolean {
+    return process.env.NODE_ENV !== 'production' &&
+      process.env.ALLOW_TEST_MOCK_SESSIONS === 'true' &&
+      sessionId?.startsWith('sess_mock_session_') === true;
+  }
+
   /**
    * Clears the in-memory session cache (retained for backward compatibility).
    */
@@ -47,15 +53,10 @@ export class SessionResolver {
 
     // Mock session token handling for demonstrations and load-testing
     if (rawToken.startsWith('mock_session_')) {
-      const isVercel = Boolean(
-        process.env.VERCEL ||
-        process.env.NEXT_PUBLIC_VERCEL_URL ||
-        process.env.NEXT_DEPLOYMENT_TARGET === 'vercel' ||
-        process.env.IS_VERCEL_RUNTIME === 'true'
-      );
-      if (process.env.NODE_ENV === 'production' && !isVercel) {
+      if (process.env.NODE_ENV === 'production') {
         throw new AuthenticationError('Mock session tokens are strictly forbidden in production');
-      } else if (process.env.ALLOW_TEST_MOCK_SESSIONS === 'true' || isVercel) {
+      }
+      if (this.isMockSession(`sess_${rawToken}`)) {
         const isJudge = rawToken.includes('judge');
         const isAdmin = rawToken.includes('admin');
         const isCoord = rawToken.includes('coord');
@@ -76,9 +77,8 @@ export class SessionResolver {
             isActive: true,
           },
         };
-      } else {
-        throw new AuthenticationError('Mock session tokens are disabled');
       }
+      throw new AuthenticationError('Mock session tokens are disabled');
     }
 
     const tokenHash = this.hashToken(rawToken);

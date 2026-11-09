@@ -351,21 +351,23 @@ describe('Phase 9: Adversarial Security Vulnerability Reproduction & Regression 
     it('prioritizes cf-connecting-ip over untrusted x-forwarded-for header', () => {
       const headers = new Headers({
         'x-forwarded-for': '203.0.113.195, 70.41.3.18',
+        'x-origin-verify': 'test-ingress-secret',
         'cf-connecting-ip': '198.51.100.44',
       });
 
-      // Defense: MUST return the edge-verified cf-connecting-ip, not client-supplied x-forwarded-for
-      expect(extractClientIp(headers)).toBe('198.51.100.44');
+      expect(extractClientIp(headers, { trustedProxySecret: '' })).toBe('127.0.0.1');
+      expect(extractClientIp(headers, { trustedProxyType: 'auto', trustedProxySecret: 'test-ingress-secret' })).toBe('198.51.100.44');
     });
 
     it('prioritizes x-real-ip over untrusted x-forwarded-for header when cf-connecting-ip is absent', () => {
       const headers = new Headers({
         'x-forwarded-for': '203.0.113.195, 70.41.3.18',
+        'x-origin-verify': 'test-ingress-secret',
         'x-real-ip': '198.51.100.88',
       });
 
       // Defense: MUST return the reverse-proxy x-real-ip
-      expect(extractClientIp(headers)).toBe('198.51.100.88');
+      expect(extractClientIp(headers, { trustedProxyType: 'auto', trustedProxySecret: 'test-ingress-secret' })).toBe('198.51.100.88');
     });
   });
 

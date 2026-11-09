@@ -22,6 +22,8 @@ describe('SEC-02: Authentication and MFA Hardening Suite', () => {
     process.env.SESSION_SECRET = TEST_SESSION_SECRET_LEGACY;
     process.env.MFA_IP_MAX_ATTEMPTS = '5';
     process.env.MFA_WINDOW_SECONDS = '900';
+    process.env.TRUSTED_PROXY_TYPE = 'reverse_proxy';
+    process.env.TRUSTED_PROXY_SECRET = 'mfa-proxy-test';
   });
 
   afterAll(() => {
@@ -375,6 +377,7 @@ describe('SEC-02: Authentication and MFA Hardening Suite', () => {
         headers: {
           'Content-Type': 'application/json',
           'x-forwarded-for': testIp,
+          'x-origin-verify': 'mfa-proxy-test',
         },
         body: JSON.stringify({
           username: mfaUserEmail,
@@ -472,6 +475,7 @@ describe('SEC-02: Authentication and MFA Hardening Suite', () => {
           headers: {
             'Content-Type': 'application/json',
             'x-forwarded-for': burstIp,
+            'x-origin-verify': 'mfa-proxy-test',
           },
           body: JSON.stringify({
             username: user.username,
@@ -525,6 +529,7 @@ describe('SEC-02: Authentication and MFA Hardening Suite', () => {
             headers: {
               'Content-Type': 'application/json',
               'x-forwarded-for': lockIp,
+              'x-origin-verify': 'mfa-proxy-test',
             },
             body: JSON.stringify({
               username: mfaUserEmail,
@@ -598,8 +603,10 @@ describe('SEC-02: Authentication and MFA Hardening Suite', () => {
         'Vitest Session Agent'
       );
 
+      expect(sessionToken).toBeDefined();
+
       // 2. Resolve session context
-      const ctx = await SessionResolver.resolveSession(sessionToken);
+      const ctx = await SessionResolver.resolveSession(sessionToken!);
       expect(ctx.user.id).toBe(mfaUserId);
       expect(ctx.session.id).toBeDefined();
 
@@ -607,7 +614,7 @@ describe('SEC-02: Authentication and MFA Hardening Suite', () => {
       await AuthDAL.revokeSession(ctx.session.id, mfaUserId);
 
       // 4. Resolving revoked session must reject
-      await expect(SessionResolver.resolveSession(sessionToken)).rejects.toThrow(
+      await expect(SessionResolver.resolveSession(sessionToken!)).rejects.toThrow(
         /Session has been revoked/i
       );
     });

@@ -254,11 +254,12 @@ describe('OPS-01: Runtime Packaging & Durable Case-Release Execution Suite', () 
       expect(pkg.scripts['worker:cases']).toBe('npx tsx scripts/case-worker-runner.ts');
     });
 
-    it('verifies next.config.mjs enables instrumentationHook for background server runner', () => {
-      const configPath = join(process.cwd(), 'next.config.mjs');
-      const content = readFileSync(configPath, 'utf-8');
+    it('verifies the background runner uses the Next.js instrumentation file convention', () => {
+      const hookPath = join(process.cwd(), 'src', 'instrumentation.ts');
+      const content = readFileSync(hookPath, 'utf-8');
 
-      expect(content).toContain('instrumentationHook: true');
+      expect(content).toContain('export async function register()');
+      expect(content).toContain('CaseScheduler.startBackgroundRunner(');
     });
 
     it('verifies docker compose configuration contains both web and worker services', () => {

@@ -20,8 +20,6 @@ interface RoleOption {
   icon: React.ComponentType<{ className?: string }>;
   idLabel: string;
   placeholder: string;
-  defaultEmail: string;
-  to: string;
 }
 
 const ROLES: RoleOption[] = [
@@ -31,8 +29,6 @@ const ROLES: RoleOption[] = [
     icon: UserRound,
     idLabel: 'Team code or Email',
     placeholder: 'team1@commercium.io',
-    defaultEmail: 'team1@commercium.io',
-    to: '/participant',
   },
   {
     key: 'coordinator',
@@ -40,8 +36,6 @@ const ROLES: RoleOption[] = [
     icon: ClipboardList,
     idLabel: 'Coordinator ID or Email',
     placeholder: 'coord1@commercium.io',
-    defaultEmail: 'coord1@commercium.io',
-    to: '/coordinator',
   },
   {
     key: 'judge',
@@ -49,8 +43,6 @@ const ROLES: RoleOption[] = [
     icon: Gavel,
     idLabel: 'Judge ID or Email',
     placeholder: 'judge1@commercium.io',
-    defaultEmail: 'judge1@commercium.io',
-    to: '/judge',
   },
   {
     key: 'admin',
@@ -58,86 +50,36 @@ const ROLES: RoleOption[] = [
     icon: Shield,
     idLabel: 'Admin ID or Email',
     placeholder: 'admin@commercium.io',
-    defaultEmail: 'admin@commercium.io',
-    to: '/admin',
   },
 ];
 
+const ROLE_DESTINATIONS: Record<string, string> = {
+  ADMIN: '/admin',
+  COORDINATOR: '/coordinator',
+  JUDGE: '/judge',
+  PARTICIPANT: '/participant',
+};
+
 export default function LoginPage() {
   const [selectedRole, setSelectedRole] = useState<RoleOption>(ROLES[0]);
-  const [username, setUsername] = useState(ROLES[0].defaultEmail);
-  const [password, setPassword] = useState('Password123!');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [mfaCode, setMfaCode] = useState('');
   const [requiresMfa, setRequiresMfa] = useState(false);
   const [requiresVerification, setRequiresVerification] = useState(false);
   const [verificationCode, setVerificationCode] = useState('');
   const [verificationRoom, setVerificationRoom] = useState('');
-  const [userIdForVerification, setUserIdForVerification] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const establishSessionAndRedirect = async (roleKey: string, destUrl: string) => {
-    try {
-      const res = await fetch('/api/auth/demo-session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ role: roleKey }),
-      });
-      if (res.ok) {
-        window.location.href = destUrl;
-        return;
-      }
-    } catch (e) {
-      console.warn('Demo session API error, falling back to cookie:', e);
-    }
-    const mockToken = `mock_session_${roleKey}`;
-    document.cookie = `session_token=${mockToken}; path=/; max-age=86400; SameSite=Lax`;
-    document.cookie = `user_role=${selectedRole.label}; path=/; max-age=86400; SameSite=Lax`;
-    window.location.href = destUrl;
-  };
-
   const handleRoleSelect = (role: RoleOption) => {
     setSelectedRole(role);
-    setUsername(role.defaultEmail);
-    setPassword('Password123!');
     setRequiresMfa(false);
+    setMfaCode('');
     setRequiresVerification(false);
     setVerificationCode('');
     setError(null);
-  };
-
-  const handleVerificationSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!verificationCode || verificationCode.trim().length !== 6) {
-      setError('Please enter a valid 6-digit verification code.');
-      return;
-    }
-    setLoading(true);
-    setError(null);
-
-    try {
-      const res = await fetch('/api/auth/verify-code', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: userIdForVerification,
-          code: verificationCode.trim(),
-        }),
-      });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.status !== 'AUTHENTICATED') {
-        await establishSessionAndRedirect(selectedRole.key, selectedRole.to);
-        return;
-      }
-
-      window.location.href = selectedRole.to;
-    } catch {
-      await establishSessionAndRedirect(selectedRole.key, selectedRole.to);
-    } finally {
-      setLoading(false);
-    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -161,31 +103,25 @@ export default function LoginPage() {
       if (data.status === 'VERIFICATION_REQUIRED') {
         setRequiresVerification(true);
         setVerificationRoom(data.roomName || 'Assigned Room');
-        setUserIdForVerification(data.userId);
-        setLoading(false);
+        setMfaCode('');
         return;
       }
 
       if (data.status === 'MFA_REQUIRED') {
         setRequiresMfa(true);
-        setLoading(false);
+        if (!res.ok) setError(data.message || 'Enter a valid authenticator code.');
         return;
       }
 
-      if (
-        !res.ok ||
-        data.status === 'INVALID_CREDENTIALS' ||
-        data.status === 'LOCKED' ||
-        data.status === 'ERROR' ||
-        data.status === 'SERVICE_UNAVAILABLE'
-      ) {
-        await establishSessionAndRedirect(selectedRole.key, selectedRole.to);
+      const destination = ROLE_DESTINATIONS[data.role];
+      if (res.ok && data.status === 'AUTHENTICATED' && destination) {
+        window.location.href = destination;
         return;
       }
 
-      window.location.href = selectedRole.to;
+      setError(data.message || 'Unable to sign in. Please try again.');
     } catch {
-      await establishSessionAndRedirect(selectedRole.key, selectedRole.to);
+      setError('Unable to reach the sign-in service. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -287,7 +223,7 @@ export default function LoginPage() {
             )}
 
             {requiresVerification ? (
-              <form onSubmit={handleVerificationSubmit} className="login-form">
+              <form onSubmit={handleSubmit} className="login-form">
                 <div
                   style={{
                     borderRadius: '16px',
@@ -312,6 +248,8 @@ export default function LoginPage() {
                   required
                   maxLength={6}
                   autoFocus
+                  inputMode="numeric"
+                  aria-label="Desk verification code"
                   value={verificationCode}
                   onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, ''))}
                   placeholder="849201"
@@ -325,12 +263,30 @@ export default function LoginPage() {
                   }}
                 />
 
+                {requiresMfa && (
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    aria-label="Authenticator code"
+                    placeholder="Current authenticator code"
+                    required
+                    maxLength={6}
+                    value={mfaCode}
+                    onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, ''))}
+                    className="login-input"
+                  />
+                )}
+
                 <div style={{ display: 'flex', gap: '8px', paddingTop: '4px' }}>
                   <button
                     type="button"
                     onClick={() => {
                       setRequiresVerification(false);
                       setVerificationCode('');
+                      setRequiresMfa(false);
+                      setMfaCode('');
+                      setPassword('');
                       setError(null);
                     }}
                     style={{
@@ -357,26 +313,6 @@ export default function LoginPage() {
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    establishSessionAndRedirect(selectedRole.key, selectedRole.to);
-                  }}
-                  style={{
-                    marginTop: '8px',
-                    background: 'none',
-                    border: 'none',
-                    color: '#ea580c',
-                    fontSize: '11px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    textAlign: 'center',
-                    width: '100%',
-                    textDecoration: 'underline',
-                  }}
-                >
-                  Direct Entry as Demo {selectedRole.label} →
-                </button>
               </form>
             ) : (
               <form onSubmit={handleSubmit} className="login-form">
@@ -392,6 +328,7 @@ export default function LoginPage() {
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder={selectedRole.placeholder}
                     aria-label="Email address"
+                    autoComplete="username"
                     className="login-input"
                   />
                 </div>
@@ -408,6 +345,7 @@ export default function LoginPage() {
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Password"
                     aria-label="Password"
+                    autoComplete="current-password"
                     className={`login-input ${!showPassword ? 'login-input-pwd' : ''}`}
                   />
                   <button
@@ -446,6 +384,9 @@ export default function LoginPage() {
                       type="text"
                       maxLength={6}
                       placeholder="000000"
+                      aria-label="Authenticator code"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
                       value={mfaCode}
                       onChange={(e) => setMfaCode(e.target.value)}
                       style={{

@@ -95,6 +95,8 @@ services:
       BACKUP_MANIFEST_SIGNING_KEY: ${BACKUP_MANIFEST_SIGNING_KEY:-}
       ENABLE_IN_PROCESS_SCHEDULER: "false"
       ALLOW_TEST_MOCK_SESSIONS: "false"
+      TRUSTED_PROXY_TYPE: ${TRUSTED_PROXY_TYPE:-direct}
+      TRUSTED_PROXY_SECRET: ${TRUSTED_PROXY_SECRET:-}
     depends_on:
       postgres:
         condition: service_healthy

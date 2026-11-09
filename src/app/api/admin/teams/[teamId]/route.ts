@@ -33,7 +33,7 @@ function getErrorResponse(err: any, fallbackMessage: string) {
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: Promise<{ teamId: string }> | { teamId: string } }
+  { params }: { params: Promise<{ teamId: string }> }
 ) {
   try {
     const ctx = await resolveRouteSession(req);
@@ -53,7 +53,7 @@ export async function GET(
 
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: Promise<{ teamId: string }> | { teamId: string } }
+  { params }: { params: Promise<{ teamId: string }> }
 ) {
   try {
     const ctx = await resolveRouteSession(req);

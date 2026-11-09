@@ -5,11 +5,11 @@ import { AuthenticationError, AuthorizationError, NotFoundError } from '@/server
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { caseId: string } }
+  { params }: { params: Promise<{ caseId: string }> }
 ) {
   try {
     const ctx = await resolveRouteSession(req);
-    const result = await CaseDAL.getCaseDownloadUrl(ctx, params.caseId);
+    const result = await CaseDAL.getCaseDownloadUrl(ctx, (await params).caseId);
     return NextResponse.json({
       success: true,
       data: {

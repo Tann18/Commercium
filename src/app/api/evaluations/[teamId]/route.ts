@@ -11,11 +11,11 @@ import {
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { teamId: string } }
+  { params }: { params: Promise<{ teamId: string }> }
 ) {
   try {
     const ctx = await resolveRouteSession(request);
-    const { teamId } = params;
+    const { teamId } = await params;
     const { searchParams } = new URL(request.url);
     const roundId = searchParams.get('roundId');
 
@@ -50,11 +50,11 @@ export async function GET(
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { teamId: string } }
+  { params }: { params: Promise<{ teamId: string }> }
 ) {
   try {
     const ctx = await resolveRouteSession(request);
-    const { teamId } = params;
+    const { teamId } = await params;
     const body = await request.json();
     const { evaluationId, roundId, scores, feedback, isDraft, finalize } = body;
 

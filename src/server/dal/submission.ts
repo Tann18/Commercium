@@ -1,6 +1,7 @@
 import { prisma } from '../db/client';
 import { SessionContext, AuthenticationError, AuthorizationError, NotFoundError } from './types';
 import { AuthDAL } from './auth';
+import { SessionResolver } from './session-resolver';
 import {
   Role,
   UploadAttempt,
@@ -134,12 +135,7 @@ export class SubmissionDAL {
 
     // Participant must be an authorized member of the submitting team
     if (ctx.user.role === Role.PARTICIPANT) {
-      const isVercel = Boolean(process.env.VERCEL || process.env.NEXT_PUBLIC_VERCEL_URL);
-      if (
-        (process.env.NODE_ENV !== 'production' || isVercel) &&
-        (process.env.ALLOW_TEST_MOCK_SESSIONS === 'true' || isVercel) &&
-        ctx.session?.id?.startsWith('sess_mock_session_')
-      ) {
+      if (SessionResolver.isMockSession(ctx.session?.id)) {
         return { attempt, submission: attempt.submission as any };
       }
       if (!attempt.submission.team.members || attempt.submission.team.members.length === 0) {

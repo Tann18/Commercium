@@ -415,33 +415,38 @@ describe('Phase 6: Backend Security & Data Integrity Audit Regression Suite', ()
     });
 
     it('authoritatively extracts client IP behind production reverse proxies and normalizes IPv6', () => {
+      const proxy = { trustedProxyType: 'auto', trustedProxySecret: 'test-ingress-secret' } as const;
       // Multi-hop x-forwarded-for chain: first IP is original client
       const headersForwarded = new Headers({
+        'x-origin-verify': proxy.trustedProxySecret,
         'x-forwarded-for': '203.0.113.195, 70.41.3.18, 150.172.238.178',
       });
-      expect(extractClientIp(headersForwarded)).toBe('203.0.113.195');
+      expect(extractClientIp(headersForwarded, proxy)).toBe('203.0.113.195');
 
       // x-real-ip header
       const headersRealIp = new Headers({
+        'x-origin-verify': proxy.trustedProxySecret,
         'x-real-ip': '198.51.100.77',
       });
-      expect(extractClientIp(headersRealIp)).toBe('198.51.100.77');
+      expect(extractClientIp(headersRealIp, proxy)).toBe('198.51.100.77');
 
       // Cloudflare cf-connecting-ip header
       const headersCf = new Headers({
+        'x-origin-verify': proxy.trustedProxySecret,
         'cf-connecting-ip': '192.0.2.44',
       });
-      expect(extractClientIp(headersCf)).toBe('192.0.2.44');
+      expect(extractClientIp(headersCf, proxy)).toBe('192.0.2.44');
 
       // IPv4-mapped IPv6 address normalization
       const headersIpv6 = new Headers({
+        'x-origin-verify': proxy.trustedProxySecret,
         'x-forwarded-for': '::ffff:198.51.100.5',
       });
-      expect(extractClientIp(headersIpv6)).toBe('198.51.100.5');
+      expect(extractClientIp(headersIpv6, proxy)).toBe('198.51.100.5');
 
       // Direct local connection fallback
       const headersEmpty = new Headers({});
-      expect(extractClientIp(headersEmpty)).toBe('127.0.0.1');
+      expect(extractClientIp(headersEmpty, proxy)).toBe('127.0.0.1');
     });
   });
 

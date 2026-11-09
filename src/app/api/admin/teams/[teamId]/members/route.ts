@@ -33,7 +33,7 @@ function getErrorResponse(err: any, fallbackMessage: string) {
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: Promise<{ teamId: string }> | { teamId: string } }
+  { params }: { params: Promise<{ teamId: string }> }
 ) {
   try {
     const ctx = await resolveRouteSession(req);
@@ -58,7 +58,7 @@ export async function POST(
 
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: Promise<{ teamId: string }> | { teamId: string } }
+  { params }: { params: Promise<{ teamId: string }> }
 ) {
   try {
     const ctx = await resolveRouteSession(req);

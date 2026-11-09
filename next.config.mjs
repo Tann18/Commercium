@@ -1,15 +1,11 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  env: {
-    NEXT_DEPLOYMENT_TARGET: process.env.VERCEL ? 'vercel' : '',
-  },
+  serverExternalPackages: ['@prisma/client', '@node-rs/argon2'],
   experimental: {
-    serverComponentsExternalPackages: ['@prisma/client', '@node-rs/argon2'],
     serverActions: {
       bodySizeLimit: '60mb',
     },
-    instrumentationHook: true,
   },
   async headers() {
     return [

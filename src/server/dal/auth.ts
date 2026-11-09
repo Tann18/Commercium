@@ -6,7 +6,8 @@ import { RateLimiter } from '../auth/rate-limiter';
 import { SessionResolver } from './session-resolver';
 import { SessionContext, AuthenticationError, AuthorizationError, NotFoundError } from './types';
 import { LoginResult } from '../auth/types';
-import { Role, PrismaClient } from '@prisma/client';
+import { Role, Prisma, PrismaClient, User } from '@prisma/client';
+import { ParticipantVerificationDAL } from './participant-verification';
 
 const SESSION_TTL_HOURS = 24;
 
@@ -18,7 +19,9 @@ export class AuthDAL {
     username: string,
     password: string,
     ipAddress: string,
-    userAgent: string
+    userAgent: string,
+    mfaCode?: string,
+    verificationCode?: string
   ): Promise<LoginResult> {
     if (
       !username ||
@@ -122,16 +125,51 @@ export class AuthDAL {
     // Successful credentials: reset client user-IP rate-limit tracker
     await RateLimiter.resetLoginUserIp(ipAddress, username);
 
-    // Check if MFA is required before resetting failed attempts
     if (user.encryptedMfaKey) {
-      return {
-        status: 'MFA_REQUIRED',
-        userId: user.id,
-        requiresMfa: true,
-      };
+      if (typeof mfaCode !== 'string' || !/^\d{6}$/.test(mfaCode.trim())) {
+        return { status: 'MFA_REQUIRED', userId: user.id, requiresMfa: true };
+      }
+      try {
+        return await this.verifyMfaAndEstablishSession(user.id, mfaCode, ipAddress, userAgent, verificationCode);
+      } catch (err) {
+        if (!(err instanceof AuthenticationError)) throw err;
+        const message = err.message;
+        if (message.includes('temporarily locked') || message.includes('locked due to')) {
+          return { status: 'LOCKED', message };
+        }
+        if (message.includes('Too many failed')) return { status: 'RATE_LIMITED', message };
+        return { status: 'MFA_FAILED', message, requiresMfa: true };
+      }
     }
 
-    // Reset failed login counter upon complete authentication (for non-MFA users)
+    return this.completeLogin(user, ipAddress, userAgent, verificationCode);
+  }
+
+  private static async completeLogin(
+    user: User,
+    ipAddress: string,
+    userAgent: string,
+    verificationCode?: string
+  ): Promise<LoginResult> {
+    if (user.role === Role.PARTICIPANT) {
+      if (verificationCode !== undefined) {
+        return ParticipantVerificationDAL.verifyCodeAndLogin(user, verificationCode, ipAddress, userAgent);
+      }
+
+      try {
+        const { roomName, expiresAtUtc } = await ParticipantVerificationDAL.requestDeskCode(user.id, ipAddress);
+        return {
+          status: 'VERIFICATION_REQUIRED',
+          roomName,
+          expiresAtUtc,
+          message: 'Coordinator desk verification required. Please request your access code at the desk.',
+        };
+      } catch (err) {
+        // Unassigned participants retain their existing access to the waiting page.
+        if (!(err instanceof NotFoundError)) throw err;
+      }
+    }
+
     if (user.failedLoginCount > 0 || user.lockedUntilUtc) {
       await prisma.user.update({
         where: { id: user.id },
@@ -139,13 +177,8 @@ export class AuthDAL {
       });
     }
 
-    // Create session
     const sessionToken = await this.createSession(user.id, ipAddress, userAgent);
-    return {
-      status: 'AUTHENTICATED',
-      sessionToken,
-      userId: user.id,
-    };
+    return { status: 'AUTHENTICATED', sessionToken, userId: user.id };
   }
 
   /**
@@ -155,8 +188,9 @@ export class AuthDAL {
     userId: string,
     mfaCode: string,
     ipAddress: string,
-    userAgent: string
-  ): Promise<{ sessionToken: string }> {
+    userAgent: string,
+    verificationCode?: string
+  ): Promise<LoginResult> {
     // 1. Resolve User and verify account state first
     const user = await prisma.user.findUnique({
       where: { id: userId },
@@ -217,30 +251,24 @@ export class AuthDAL {
       throw new AuthenticationError(`Invalid or expired MFA code. ${remaining} attempts remaining before account lockout.`);
     }
 
-    // 5. Successful verification: Reset IP and user failure counters
     await RateLimiter.resetMfaIp(ipAddress);
-
-    if (user.failedLoginCount > 0 || user.lockedUntilUtc) {
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { failedLoginCount: 0, lockedUntilUtc: null },
-      });
-    }
-
-    // 6. Establish authenticated session
-    const sessionToken = await this.createSession(user.id, ipAddress, userAgent);
-    return { sessionToken };
+    return this.completeLogin(user, ipAddress, userAgent, verificationCode);
   }
 
   /**
    * Internal session creator
    */
-  public static async createSession(userId: string, ipAddress: string, userAgent: string): Promise<string> {
+  public static async createSession(
+    userId: string,
+    ipAddress: string,
+    userAgent: string,
+    db: Prisma.TransactionClient = prisma
+  ): Promise<string> {
     const rawToken = crypto.randomBytes(32).toString('hex');
     const tokenHash = SessionResolver.hashToken(rawToken);
     const expiresAtUtc = new Date(Date.now() + SESSION_TTL_HOURS * 3600 * 1000);
 
-    await prisma.session.create({
+    await db.session.create({
       data: {
         userId,
         tokenHash,
@@ -290,14 +318,7 @@ export class AuthDAL {
    * Asserts user belongs to the requested team
    */
   static async requireTeamMember(ctx: SessionContext, teamId: string, dbClient?: PrismaClient): Promise<void> {
-    const isVercel = Boolean(process.env.VERCEL || process.env.NEXT_PUBLIC_VERCEL_URL);
-    if (
-      (process.env.NODE_ENV !== 'production' || isVercel) &&
-      (process.env.ALLOW_TEST_MOCK_SESSIONS === 'true' || isVercel) &&
-      ctx.session.id.startsWith('sess_mock_session_')
-    ) {
-      return;
-    }
+    if (SessionResolver.isMockSession(ctx.session.id)) return;
 
     const db = dbClient || prisma;
     const membership = await db.teamMember.findFirst({

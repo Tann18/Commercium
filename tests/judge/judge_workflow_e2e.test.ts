@@ -615,7 +615,7 @@ describe('JUDGE-01: Judge Workflow Integration Suite', () => {
     const reqTeams = new NextRequest(`http://localhost:3000/api/judge/rounds/${roundA1.id}/teams`, {
       headers: { Authorization: `Bearer ${tokenJudge1}` },
     });
-    const resTeams = await getRoundTeamsRoute(reqTeams, { params: { roundId: roundA1.id } });
+    const resTeams = await getRoundTeamsRoute(reqTeams, { params: Promise.resolve({ roundId: roundA1.id }) });
     expect(resTeams.status).toBe(200);
     const jsonTeams = await resTeams.json();
     expect(jsonTeams.success).toBe(true);
@@ -633,7 +633,7 @@ describe('JUDGE-01: Judge Workflow Integration Suite', () => {
       `http://localhost:3000/api/evaluations/${teamA1.id}?roundId=${roundA1.id}`,
       { headers: { Authorization: `Bearer ${tokenJudge1}` } }
     );
-    const resSheet = await getEvaluationSheetRoute(reqSheet, { params: { teamId: teamA1.id } });
+    const resSheet = await getEvaluationSheetRoute(reqSheet, { params: Promise.resolve({ teamId: teamA1.id }) });
     expect(resSheet.status).toBe(200);
     const jsonSheet = await resSheet.json();
     expect(jsonSheet.scoringRule.id).toBe(ruleA.id);
@@ -656,14 +656,14 @@ describe('JUDGE-01: Judge Workflow Integration Suite', () => {
     const reqTeams = new NextRequest(`http://localhost:3000/api/judge/rounds/${roundA1.id}/teams`, {
       headers: { Authorization: `Bearer ${tokenJudge3}` },
     });
-    const resTeams = await getRoundTeamsRoute(reqTeams, { params: { roundId: roundA1.id } });
+    const resTeams = await getRoundTeamsRoute(reqTeams, { params: Promise.resolve({ roundId: roundA1.id }) });
     expect(resTeams.status).toBe(403);
 
     const reqSheet = new NextRequest(
       `http://localhost:3000/api/evaluations/${teamA1.id}?roundId=${roundA1.id}`,
       { headers: { Authorization: `Bearer ${tokenJudge3}` } }
     );
-    const resSheet = await getEvaluationSheetRoute(reqSheet, { params: { teamId: teamA1.id } });
+    const resSheet = await getEvaluationSheetRoute(reqSheet, { params: Promise.resolve({ teamId: teamA1.id }) });
     expect(resSheet.status).toBe(403);
   });
 
@@ -744,7 +744,7 @@ describe('JUDGE-01: Judge Workflow Integration Suite', () => {
         feedback: 'Updated: presentation is also good.',
       }),
     });
-    const resDraft = await postEvaluationRoute(reqDraft, { params: { teamId: teamA1.id } });
+    const resDraft = await postEvaluationRoute(reqDraft, { params: Promise.resolve({ teamId: teamA1.id }) });
     expect(resDraft.status).toBe(200);
     const jsonDraft = await resDraft.json();
     expect(jsonDraft.status).toBe('DRAFT');
@@ -897,7 +897,7 @@ describe('JUDGE-01: Judge Workflow Integration Suite', () => {
         ],
       }),
     });
-    const resPost = await postEvaluationRoute(reqPost, { params: { teamId: teamA1.id } });
+    const resPost = await postEvaluationRoute(reqPost, { params: Promise.resolve({ teamId: teamA1.id }) });
     expect(resPost.status).toBe(409); // Conflict
   });
 
@@ -969,7 +969,7 @@ describe('JUDGE-01: Judge Workflow Integration Suite', () => {
       { headers: { Authorization: `Bearer ${tokenJudge2}` } }
     );
     const resDetail = await getEvaluationDetailRoute(reqDetail, {
-      params: { evaluationId: judge1EvalId },
+      params: Promise.resolve({ evaluationId: judge1EvalId }),
     });
     expect(resDetail.status).toBe(403);
 
@@ -1084,7 +1084,7 @@ describe('JUDGE-01: Judge Workflow Integration Suite', () => {
         ],
       }),
     });
-    const resIdor = await postEvaluationRoute(reqIdor, { params: { teamId: teamA1.id } });
+    const resIdor = await postEvaluationRoute(reqIdor, { params: Promise.resolve({ teamId: teamA1.id }) });
     expect(resIdor.status).toBe(403);
     const jsonIdor = await resIdor.json();
     expect(jsonIdor.error).toMatch(/does not belong to the specified team/i);

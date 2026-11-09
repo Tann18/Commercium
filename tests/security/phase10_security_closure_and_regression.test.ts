@@ -169,8 +169,9 @@ describe('Phase 10: Security Closure & Verification Regression Suite', () => {
       const headersWithBoth = new Headers({
         'cf-connecting-ip': '198.51.100.44',
         'x-real-ip': '198.51.100.88',
+        'x-origin-verify': 'test-ingress-secret',
       });
-      expect(extractClientIp(headersWithBoth, { trustedProxyType: 'nginx' })).toBe('198.51.100.88');
+      expect(extractClientIp(headersWithBoth, { trustedProxyType: 'nginx', trustedProxySecret: 'test-ingress-secret' })).toBe('198.51.100.88');
     });
   });
 

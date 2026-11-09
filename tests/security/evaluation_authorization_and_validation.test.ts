@@ -206,7 +206,7 @@ describe('DEF-02 & DEF-04 Regression: Evaluation API Route Authorization & Crite
       }),
     });
 
-    const res = await evaluationPostHandler(req, { params: { teamId: team1Id } });
+    const res = await evaluationPostHandler(req, { params: Promise.resolve({ teamId: team1Id }) });
     expect(res.status).toBe(403);
     const json = await res.json();
     expect(json.error).toMatch(/does not belong to the specified team/i);
@@ -226,7 +226,7 @@ describe('DEF-02 & DEF-04 Regression: Evaluation API Route Authorization & Crite
       }),
     });
 
-    const res = await evaluationPostHandler(req, { params: { teamId: team2Id } });
+    const res = await evaluationPostHandler(req, { params: Promise.resolve({ teamId: team2Id }) });
     expect(res.status).toBe(403);
     const json = await res.json();
     expect(json.error).toMatch(/active assignment.*recused/i);
@@ -246,7 +246,7 @@ describe('DEF-02 & DEF-04 Regression: Evaluation API Route Authorization & Crite
       }),
     });
 
-    const res = await evaluationPostHandler(req, { params: { teamId: team1Id } });
+    const res = await evaluationPostHandler(req, { params: Promise.resolve({ teamId: team1Id }) });
     expect(res.status).toBe(400);
     const json = await res.json();
     expect(json.error).toMatch(/incomplete evaluation.*missing/i);
@@ -275,7 +275,7 @@ describe('DEF-02 & DEF-04 Regression: Evaluation API Route Authorization & Crite
       }),
     });
 
-    const res = await evaluationPostHandler(req, { params: { teamId: team1Id } });
+    const res = await evaluationPostHandler(req, { params: Promise.resolve({ teamId: team1Id }) });
     expect(res.status).toBe(400);
     const json = await res.json();
     expect(json.error).toMatch(/duplicate/i);
@@ -298,7 +298,7 @@ describe('DEF-02 & DEF-04 Regression: Evaluation API Route Authorization & Crite
       }),
     });
 
-    const res = await evaluationPostHandler(req, { params: { teamId: team1Id } });
+    const res = await evaluationPostHandler(req, { params: Promise.resolve({ teamId: team1Id }) });
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.status).toBe('SUBMITTED');
@@ -323,7 +323,7 @@ describe('DEF-02 & DEF-04 Regression: Evaluation API Route Authorization & Crite
       }),
     });
 
-    const res = await evaluationPostHandler(req, { params: { teamId: team1Id } });
+    const res = await evaluationPostHandler(req, { params: Promise.resolve({ teamId: team1Id }) });
     expect(res.status).toBe(409); // Conflict
   });
 });

@@ -2,7 +2,9 @@ import crypto from 'crypto';
 import { prisma } from '../db/client';
 import { AuthDAL } from './auth';
 import { SessionContext, AuthenticationError, AuthorizationError, NotFoundError } from './types';
-import { Role } from '@prisma/client';
+import { Role, User } from '@prisma/client';
+import { RateLimiter } from '../auth/rate-limiter';
+import { LoginResult } from '../auth/types';
 
 export class ParticipantVerificationDAL {
   /**
@@ -71,9 +73,7 @@ export class ParticipantVerificationDAL {
     }
 
     // Generate cryptographic 6-digit numeric string
-    const randomBuffer = crypto.randomBytes(4);
-    const codeNumber = (randomBuffer.readUInt32BE(0) % 900000) + 100000;
-    const code = codeNumber.toString();
+    const code = crypto.randomInt(100000, 1000000).toString();
 
     // 15-minute expiration window
     const expiresAtUtc = new Date(Date.now() + 15 * 60 * 1000);
@@ -98,64 +98,61 @@ export class ParticipantVerificationDAL {
   }
 
   /**
-   * Verifies the 6-digit code provided by the coordinator and logs the participant in.
+   * Completes desk verification after AuthDAL has verified the login credentials.
    */
   static async verifyCodeAndLogin(
-    userId: string,
+    user: User,
     code: string,
     ipAddress: string,
     userAgent: string
-  ): Promise<{ sessionToken: string; userRole: Role }> {
-    const cleanCode = code.trim();
-    if (!cleanCode || cleanCode.length !== 6) {
-      throw new AuthenticationError('Invalid 6-digit verification code format');
+  ): Promise<LoginResult> {
+    if (user.role !== Role.PARTICIPANT || typeof code !== 'string' || !/^\d{6}$/.test(code.trim())) {
+      return { status: 'VERIFICATION_FAILED', message: 'Enter a valid six-digit desk code.' };
     }
 
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-    });
-
-    if (!user || !user.isActive) {
-      throw new AuthenticationError('Participant account is inactive or not found');
+    const limit = await RateLimiter.recordFailure(`desk:user:${user.id}`, 5, 900);
+    if (limit.serviceUnavailable) return { status: 'SERVICE_UNAVAILABLE' };
+    if (!limit.allowed) {
+      return { status: 'RATE_LIMITED', message: 'Too many desk-code attempts. Try again later.', lockoutExpiresAt: limit.resetAt };
     }
 
-    const now = new Date();
+    try {
+      return await prisma.$transaction(async (tx): Promise<LoginResult> => {
+        const now = new Date();
+        const consumed = await tx.participantLoginVerification.updateMany({
+          where: {
+            userId: user.id,
+            code: code.trim(),
+            usedAtUtc: null,
+            expiresAtUtc: { gt: now },
+            room: { teams: { some: { members: { some: { userId: user.id } } } } },
+          },
+          data: { usedAtUtc: now },
+        });
+        if (!consumed.count) {
+          return { status: 'VERIFICATION_FAILED', message: 'Invalid or expired desk code. Request a new code at the desk.' };
+        }
 
-    // Atomic consumption of verification code
-    const verification = await prisma.participantLoginVerification.findFirst({
-      where: {
-        userId,
-        code: cleanCode,
-        usedAtUtc: null,
-        expiresAtUtc: { gt: now },
-      },
-    });
+        const active = await tx.user.updateMany({
+          where: {
+            id: user.id,
+            role: Role.PARTICIPANT,
+            isActive: true,
+            passwordHash: user.passwordHash,
+            encryptedMfaKey: user.encryptedMfaKey,
+            OR: [{ lockedUntilUtc: null }, { lockedUntilUtc: { lte: now } }],
+          },
+          data: { failedLoginCount: 0, lockedUntilUtc: null },
+        });
+        if (!active.count) throw new AuthenticationError('Account changed. Sign in again.');
 
-    if (!verification) {
-      throw new AuthenticationError('Invalid or expired desk verification code. Please request a new code from the coordinator desk.');
-    }
-
-    // Mark as used atomically
-    await prisma.participantLoginVerification.update({
-      where: { id: verification.id },
-      data: { usedAtUtc: now },
-    });
-
-    // Reset failed counter
-    if (user.failedLoginCount > 0 || user.lockedUntilUtc) {
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { failedLoginCount: 0, lockedUntilUtc: null },
+        const sessionToken = await AuthDAL.createSession(user.id, ipAddress, userAgent, tx);
+        return { status: 'AUTHENTICATED', sessionToken, userId: user.id };
       });
+    } catch (err) {
+      if (!(err instanceof AuthenticationError)) throw err;
+      return { status: 'VERIFICATION_FAILED', message: err.message };
     }
-
-    // Create session
-    const sessionToken = await AuthDAL.createSession(user.id, ipAddress, userAgent);
-
-    return {
-      sessionToken,
-      userRole: user.role,
-    };
   }
 
   /**

@@ -33,14 +33,14 @@ function getErrorResponse(err: any, fallbackMessage: string) {
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { evaluationId: string } }
+  { params }: { params: Promise<{ evaluationId: string }> }
 ) {
   try {
     const ctx = await resolveRouteSession(req);
     const body = await req.json();
 
     const result = await AdminDAL.reopenEvaluation(ctx, {
-      evaluationId: params.evaluationId,
+      evaluationId: (await params).evaluationId,
       reason: body.reason,
     });
 

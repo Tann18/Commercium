@@ -596,7 +596,7 @@ describe('ADMIN-01: Administrative Backend Workflow Integration Suite', () => {
         tokenAdmin,
         'GET'
       );
-      const res = await getUserDetailRoute(req, { params: { userId: adminUser.id } });
+      const res = await getUserDetailRoute(req, { params: Promise.resolve({ userId: adminUser.id }) });
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.data.passwordHash).toBeUndefined();

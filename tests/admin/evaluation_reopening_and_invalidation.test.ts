@@ -809,7 +809,7 @@ describe('Admin: Authorized Evaluation Reopening and Safe Result Invalidation', 
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ reason: 'Valid administrative reason' }),
     });
-    const unauthRes = await reopenEvaluationApi(unauthReq, { params: { evaluationId: eval1Id } });
+    const unauthRes = await reopenEvaluationApi(unauthReq, { params: Promise.resolve({ evaluationId: eval1Id }) });
     expect(unauthRes.status).toBe(401);
 
     // 2. Non-admin request (Coordinator) -> 403
@@ -821,7 +821,7 @@ describe('Admin: Authorized Evaluation Reopening and Safe Result Invalidation', 
       },
       body: JSON.stringify({ reason: 'Valid administrative reason' }),
     });
-    const coordRes = await reopenEvaluationApi(coordReq, { params: { evaluationId: eval1Id } });
+    const coordRes = await reopenEvaluationApi(coordReq, { params: Promise.resolve({ evaluationId: eval1Id }) });
     expect(coordRes.status).toBe(403);
 
     // 3. Validation error (reason too short) -> 400
@@ -833,7 +833,7 @@ describe('Admin: Authorized Evaluation Reopening and Safe Result Invalidation', 
       },
       body: JSON.stringify({ reason: 'bad' }),
     });
-    const invalidRes = await reopenEvaluationApi(invalidReq, { params: { evaluationId: eval1Id } });
+    const invalidRes = await reopenEvaluationApi(invalidReq, { params: Promise.resolve({ evaluationId: eval1Id }) });
     expect(invalidRes.status).toBe(400);
 
     // 4. Non-existent evaluation -> 404
@@ -845,7 +845,7 @@ describe('Admin: Authorized Evaluation Reopening and Safe Result Invalidation', 
       },
       body: JSON.stringify({ reason: 'Valid administrative reason' }),
     });
-    const notFoundRes = await reopenEvaluationApi(notFoundReq, { params: { evaluationId: 'non-existent-id' } });
+    const notFoundRes = await reopenEvaluationApi(notFoundReq, { params: Promise.resolve({ evaluationId: 'non-existent-id' }) });
     expect(notFoundRes.status).toBe(404);
 
     // 5. Successful API reopen request -> 200
@@ -857,7 +857,7 @@ describe('Admin: Authorized Evaluation Reopening and Safe Result Invalidation', 
       },
       body: JSON.stringify({ reason: 'Valid administrative reopen via REST API endpoint' }),
     });
-    const validRes = await reopenEvaluationApi(validReq, { params: { evaluationId: eval1Id } });
+    const validRes = await reopenEvaluationApi(validReq, { params: Promise.resolve({ evaluationId: eval1Id }) });
     expect(validRes.status).toBe(200);
     const validJson = await validRes.json();
     expect(validJson.success).toBe(true);
@@ -872,7 +872,7 @@ describe('Admin: Authorized Evaluation Reopening and Safe Result Invalidation', 
       },
       body: JSON.stringify({ reason: 'Another attempt while already reopened' }),
     });
-    const conflictRes = await reopenEvaluationApi(conflictReq, { params: { evaluationId: eval1Id } });
+    const conflictRes = await reopenEvaluationApi(conflictReq, { params: Promise.resolve({ evaluationId: eval1Id }) });
     expect(conflictRes.status).toBe(409);
 
     // 7. GET /api/admin/evaluations

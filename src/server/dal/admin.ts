@@ -10,7 +10,7 @@ import {
 import { AuthDAL } from './auth';
 import { CredentialService } from '../auth/credentials';
 import { ScoringEngine } from '../scoring/engine';
-import { Role, RoundStatus, JudgeAssignmentStatus, EvaluationStatus, ResultPublicationStatus, UploadAttemptStatus } from '@prisma/client';
+import { Prisma, Role, RoundStatus, JudgeAssignmentStatus, EvaluationStatus, ResultPublicationStatus, UploadAttemptStatus } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 import crypto from 'crypto';
 import { PublicationDAL } from '../scoring/publication';
@@ -154,6 +154,15 @@ export function sanitizeCsvCell(value: unknown): string {
 }
 
 export class AdminDAL {
+  private static async teamRoomScope(ctx: SessionContext, roomId?: string): Promise<Prisma.TeamWhereInput> {
+    if (ctx.user.role !== Role.COORDINATOR) return roomId ? { roomId } : {};
+    if (roomId) await AuthDAL.requireCoordinatorRoom(ctx, roomId);
+    return {
+      roomId,
+      room: { coordinators: { some: { userId: ctx.user.id } } },
+    };
+  }
+
   /**
    * Validates that session context is present, authenticated, and not expired.
    */
@@ -480,7 +489,7 @@ export class AdminDAL {
   // =========================================================================
 
   /**
-   * Lists teams with rooms and members (Admin only).
+   * Lists teams with rooms and members within the caller’s authorized scope.
    */
   static async listTeams(ctx: SessionContext, query: ListTeamsQuery = {}) {
     this.validateSession(ctx);
@@ -490,8 +499,7 @@ export class AdminDAL {
     const limit = Math.min(100, Math.max(1, query.limit || 20));
     const skip = (page - 1) * limit;
 
-    const where: any = {};
-    if (query.roomId) where.roomId = query.roomId;
+    const where = await this.teamRoomScope(ctx, query.roomId);
     if (query.search && query.search.trim().length > 0) {
       const s = query.search.trim();
       where.OR = [
@@ -1471,12 +1479,8 @@ export class AdminDAL {
     this.validateSession(ctx);
     AuthDAL.requireRole(ctx, [Role.ADMIN, Role.COORDINATOR]);
 
-    if (roomId && ctx.user.role === Role.COORDINATOR) {
-      await AuthDAL.requireCoordinatorRoom(ctx, roomId);
-    }
-
     const teams = await prisma.team.findMany({
-      where: roomId ? { roomId } : undefined,
+      where: await this.teamRoomScope(ctx, roomId),
       include: {
         room: { select: { name: true } },
         members: {
@@ -2617,13 +2621,9 @@ export class AdminDAL {
         }));
       }
     } else {
-      // Global / Room-scoped submissions query
-      if (options.roomId && ctx.user.role === Role.COORDINATOR) {
-        await AuthDAL.requireCoordinatorRoom(ctx, options.roomId);
-      }
-
+      const teamScope = await this.teamRoomScope(ctx, options.roomId);
       const submissions = await prisma.teamSubmission.findMany({
-        where: options.roomId ? { roomId: options.roomId } : undefined,
+        where: { team: teamScope },
         include: {
           team: true,
           round: { include: { room: true } },
@@ -2785,12 +2785,8 @@ export class AdminDAL {
     this.validateSession(ctx);
     AuthDAL.requireRole(ctx, [Role.ADMIN, Role.COORDINATOR]);
 
-    if (roomId && ctx.user.role === Role.COORDINATOR) {
-      await AuthDAL.requireCoordinatorRoom(ctx, roomId);
-    }
-
     const teams = await prisma.team.findMany({
-      where: roomId ? { roomId } : undefined,
+      where: await this.teamRoomScope(ctx, roomId),
       include: {
         room: { select: { name: true } },
         members: {

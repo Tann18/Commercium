@@ -7,157 +7,58 @@ import { LoginResult } from '@/server/auth/types';
 import { extractClientIp } from '@/server/auth/proxy-ip';
 import { redirect } from 'next/navigation';
 
-export interface AuthState {
-  status: 'AUTHENTICATED' | 'MFA_REQUIRED' | 'INVALID_CREDENTIALS' | 'LOCKED' | 'ERROR';
-  message?: string;
-  userId?: string;
+export type AuthState = Omit<LoginResult, 'status' | 'sessionToken'> & {
+  status: Exclude<LoginResult['status'], 'MFA_FAILED' | 'SERVICE_UNAVAILABLE'> | 'ERROR';
   role?: string;
-  requiresMfa?: boolean;
-}
+};
 
 /**
- * Server Action: Authenticates username, password, and optional MFA token.
- * Sets secure HTTP-only session cookies upon successful verification.
+ * Sets the session cookie after all required sign-in checks have passed.
  */
 export async function loginAction(
   username: string,
   password: string,
-  mfaCode?: string
+  mfaCode?: string,
+  verificationCode?: string
 ): Promise<AuthState> {
   try {
-    let cookieStore: any = null;
-    try {
-      cookieStore = await cookies();
-    } catch {
-      // Running outside request scope (e.g. test environment)
-    }
-
     let ipAddress = '127.0.0.1';
     let userAgent = 'Next.js Server Action';
     try {
       const headerList = await headers();
       ipAddress = extractClientIp(headerList);
-      const ua = headerList.get('user-agent');
-      if (ua) userAgent = ua;
+      userAgent = headerList.get('user-agent') || userAgent;
     } catch {
-      // Running outside request scope (e.g. test environment)
+      // Tests can call the action outside a request.
     }
-
-    const result: LoginResult = await AuthDAL.loginWithCredentials(
-      username,
-      password,
-      ipAddress,
-      userAgent
+    const { sessionToken, status, ...result } = await AuthDAL.loginWithCredentials(
+      username, password, ipAddress, userAgent, mfaCode, verificationCode
     );
 
-    if (result.status === 'INVALID_CREDENTIALS') {
-      return {
-        status: 'INVALID_CREDENTIALS',
-        message: result.message || 'Invalid username or password',
-      };
+    if (status === 'SERVICE_UNAVAILABLE') {
+      return { status: 'ERROR', message: result.message || 'Authentication service temporarily unavailable' };
     }
+    if (status === 'MFA_FAILED') return { ...result, status: 'MFA_REQUIRED' };
+    if (status !== 'AUTHENTICATED' || !sessionToken) return { ...result, status };
 
-    if (result.status === 'LOCKED') {
-      return {
-        status: 'LOCKED',
-        message: result.message || 'Account is temporarily locked due to excessive failed attempts',
-      };
+    const { user } = await SessionResolver.resolveSession(sessionToken);
+    let cookieStore: Awaited<ReturnType<typeof cookies>> | undefined;
+    try {
+      cookieStore = await cookies();
+    } catch {
+      // Tests can call the action outside a request.
     }
-
-    if (result.status === 'SERVICE_UNAVAILABLE') {
-      return {
-        status: 'ERROR',
-        message: result.message || 'Authentication service temporarily unavailable. Please try again shortly.',
-      };
-    }
-
-    if (result.status === 'MFA_REQUIRED') {
-      // If client supplied the MFA code in this request, verify it immediately
-      if (mfaCode && mfaCode.trim().length === 6 && result.userId) {
-        try {
-          const mfaRes = await AuthDAL.verifyMfaAndEstablishSession(
-            result.userId,
-            mfaCode,
-            ipAddress,
-            userAgent
-          );
-
-          cookieStore?.set('session_token', mfaRes.sessionToken, {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === 'production',
-            sameSite: 'lax',
-            path: '/',
-            maxAge: 24 * 60 * 60,
-          });
-
-          const ctx = await SessionResolver.resolveSession(mfaRes.sessionToken);
-          cookieStore?.set('user_role', ctx.user.role, {
-            path: '/',
-            maxAge: 24 * 60 * 60,
-          });
-
-          return {
-            status: 'AUTHENTICATED',
-            userId: ctx.user.id,
-            role: ctx.user.role,
-          };
-        } catch (mfaErr: any) {
-          const msg = mfaErr?.message || 'Invalid MFA code';
-          if (msg.includes('temporarily locked') || msg.includes('locked due to') || msg.includes('Too many failed')) {
-            return {
-              status: 'LOCKED',
-              userId: result.userId,
-              message: msg,
-            };
-          }
-          return {
-            status: 'MFA_REQUIRED',
-            userId: result.userId,
-            requiresMfa: true,
-            message: msg,
-          };
-        }
-      }
-
-      return {
-        status: 'MFA_REQUIRED',
-        userId: result.userId,
-        requiresMfa: true,
-        message: 'MFA code required',
-      };
-    }
-
-    if (result.status === 'AUTHENTICATED' && result.sessionToken) {
-      cookieStore?.set('session_token', result.sessionToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        path: '/',
-        maxAge: 24 * 60 * 60,
-      });
-
-      const ctx = await SessionResolver.resolveSession(result.sessionToken);
-      cookieStore?.set('user_role', ctx.user.role, {
-        path: '/',
-        maxAge: 24 * 60 * 60,
-      });
-
-      return {
-        status: 'AUTHENTICATED',
-        userId: ctx.user.id,
-        role: ctx.user.role,
-      };
-    }
-
-    return {
-      status: 'ERROR',
-      message: 'Unexpected authentication state',
-    };
-  } catch (err: any) {
-    return {
-      status: 'ERROR',
-      message: 'Authentication failed',
-    };
+    cookieStore?.set('session_token', sessionToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 24 * 60 * 60,
+    });
+    cookieStore?.set('user_role', user.role, { path: '/', maxAge: 24 * 60 * 60 });
+    return { ...result, status, role: user.role };
+  } catch {
+    return { status: 'ERROR', message: 'Authentication failed' };
   }
 }
 

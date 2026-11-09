@@ -33,7 +33,7 @@ function getErrorResponse(err: any, fallbackMessage: string) {
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: Promise<{ userId: string }> | { userId: string } }
+  { params }: { params: Promise<{ userId: string }> }
 ) {
   try {
     const ctx = await resolveRouteSession(req);

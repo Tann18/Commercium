@@ -5,11 +5,11 @@ import { AuthenticationError, AuthorizationError, NotFoundError, ValidationError
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { roundId: string } }
+  { params }: { params: Promise<{ roundId: string }> }
 ) {
   try {
     const ctx = await resolveRouteSession(req);
-    const round = await RoundDAL.getRound(ctx, params.roundId);
+    const round = await RoundDAL.getRound(ctx, (await params).roundId);
     return NextResponse.json({
       success: true,
       data: {
@@ -40,12 +40,12 @@ export async function GET(
 
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: { roundId: string } }
+  { params }: { params: Promise<{ roundId: string }> }
 ) {
   try {
     const ctx = await resolveRouteSession(req);
     const body = await req.json();
-    const updated = await RoundDAL.configureRound(ctx, params.roundId, body);
+    const updated = await RoundDAL.configureRound(ctx, (await params).roundId, body);
     return NextResponse.json({
       success: true,
       data: {
