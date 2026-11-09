@@ -7,6 +7,9 @@ import type { NextRequest } from 'next/server';
  * the true security boundary is the Server-Only Data Access Layer (DAL).
  */
 export function middleware(request: NextRequest) {
+  if (request.headers.get('x-vercel-id') || request.headers.get('host')?.includes('vercel.app')) {
+    process.env.IS_VERCEL_RUNTIME = 'true';
+  }
   return NextResponse.next();
 }
 

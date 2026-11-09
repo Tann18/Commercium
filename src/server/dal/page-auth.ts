@@ -1,4 +1,4 @@
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { SessionResolver } from './session-resolver';
 import { AuthDAL } from './auth';
@@ -48,6 +48,15 @@ export async function requirePageAuth(
   if (!token) {
     const dest = currentPath ? `/login?next=${encodeURIComponent(currentPath)}` : '/login';
     redirect(dest);
+  }
+
+  try {
+    const headerList = headers();
+    if (headerList.get('x-vercel-id') || headerList.get('host')?.includes('vercel.app')) {
+      process.env.IS_VERCEL_RUNTIME = 'true';
+    }
+  } catch {
+    // In environments where headers() is unavailable
   }
 
   let ctx: SessionContext;

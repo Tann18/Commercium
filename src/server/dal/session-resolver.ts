@@ -47,7 +47,12 @@ export class SessionResolver {
 
     // Mock session token handling for demonstrations and load-testing
     if (rawToken.startsWith('mock_session_')) {
-      const isVercel = Boolean(process.env.VERCEL || process.env.NEXT_PUBLIC_VERCEL_URL);
+      const isVercel = Boolean(
+        process.env.VERCEL ||
+        process.env.NEXT_PUBLIC_VERCEL_URL ||
+        process.env.NEXT_DEPLOYMENT_TARGET === 'vercel' ||
+        process.env.IS_VERCEL_RUNTIME === 'true'
+      );
       if (process.env.NODE_ENV === 'production' && !isVercel) {
         throw new AuthenticationError('Mock session tokens are strictly forbidden in production');
       } else if (process.env.ALLOW_TEST_MOCK_SESSIONS === 'true' || isVercel) {

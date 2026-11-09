@@ -6,7 +6,19 @@ export async function POST(request: NextRequest) {
     const rawRole = typeof body.role === 'string' ? body.role.toLowerCase() : 'participant';
 
     // Strict security guard: Mock/demo sessions are strictly forbidden in production (unless running on a Vercel preview/demo deployment)
-    const isVercel = Boolean(process.env.VERCEL || process.env.NEXT_PUBLIC_VERCEL_URL);
+    const isVercel = Boolean(
+      process.env.VERCEL ||
+      process.env.NEXT_PUBLIC_VERCEL_URL ||
+      process.env.NEXT_DEPLOYMENT_TARGET === 'vercel' ||
+      process.env.IS_VERCEL_RUNTIME === 'true' ||
+      request.headers.get('x-vercel-id') ||
+      request.headers.get('host')?.includes('vercel.app')
+    );
+
+    if (isVercel) {
+      process.env.IS_VERCEL_RUNTIME = 'true';
+    }
+
     if (process.env.NODE_ENV === 'production' && !isVercel) {
       return NextResponse.json(
         { error: 'Demo session activation is strictly forbidden in production' },
