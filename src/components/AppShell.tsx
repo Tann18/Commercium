@@ -10,7 +10,8 @@ import {
   X,
   ArrowRight,
   ArrowLeft,
-  Inbox
+  Inbox,
+  Menu
 } from 'lucide-react';
 
 export interface NavItem {
@@ -78,6 +79,7 @@ export function AppShell({
     },
   ]);
 
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -226,13 +228,23 @@ export function AppShell({
       {/* Main Container */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Header */}
-        <header className="flex h-16 items-center justify-between border-b bg-card px-6">
-          <div className="flex items-center gap-3 sm:gap-4">
-            <Link href="/" className="flex items-center gap-2.5 hover:opacity-90 transition-opacity">
+        <header className="flex h-16 items-center justify-between border-b bg-card px-4 sm:px-6">
+          <div className="flex items-center gap-2.5 sm:gap-4">
+            {/* Mobile Menu Toggle Button */}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="flex md:hidden rounded-lg border border-border/80 p-2 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
+              aria-label="Open menu"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+
+            <Link href="/" className="flex items-center gap-2 sm:gap-2.5 hover:opacity-90 transition-opacity">
               <img
                 src="/mice-emblem.png"
                 alt="MICFE Bengaluru"
-                className="h-9 w-9 object-contain shrink-0"
+                className="h-8 w-8 sm:h-9 sm:w-9 object-contain shrink-0"
               />
               <div className="hidden sm:flex flex-col">
                 <span className="font-display text-base font-semibold tracking-tight text-foreground leading-none">
@@ -244,7 +256,7 @@ export function AppShell({
               </div>
             </Link>
 
-            <div className="h-4 w-px bg-border/80" />
+            <div className="h-4 w-px bg-border/80 hidden sm:block" />
 
             {/* Back to Login Button */}
             <Link
@@ -510,15 +522,152 @@ export function AppShell({
           </div>
         </header>
 
+        {/* Mobile Navigation Tabs Bar */}
+        {nav && nav.length > 0 && (
+          <div className="flex md:hidden border-b bg-card/95 backdrop-blur-xs overflow-x-auto no-scrollbar px-3 py-2 gap-1.5 shrink-0">
+            {nav.map((item) => {
+              const Icon = item.icon;
+              const isActive = item.active;
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={item.onClick}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                    isActive
+                      ? 'bg-primary text-primary-foreground shadow-xs'
+                      : 'bg-muted/50 text-muted-foreground hover:bg-accent hover:text-foreground'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Mobile Drawer Backdrop & Drawer */}
+        {mobileMenuOpen && (
+          <div className="fixed inset-0 z-50 flex md:hidden animate-in fade-in-0 duration-200">
+            <div
+              className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
+              onClick={() => setMobileMenuOpen(false)}
+            />
+            <div className="relative flex w-4/5 max-w-xs flex-1 flex-col bg-sidebar text-sidebar-foreground p-5 shadow-2xl z-50">
+              <div className="flex items-center justify-between pb-4 border-b border-sidebar-border">
+                <div>
+                  <Link href="/" className="font-display text-xl text-sidebar-accent-foreground">
+                    Commercium 3.0
+                  </Link>
+                  <div className="text-[10px] uppercase tracking-[0.2em] text-sidebar-primary mt-0.5">
+                    {role}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="rounded-lg p-1.5 text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground cursor-pointer"
+                  aria-label="Close menu"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <nav className="flex-1 space-y-1 py-4 overflow-y-auto">
+                <div className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/50">
+                  Navigation
+                </div>
+                {nav.map((item) => {
+                  const Icon = item.icon;
+                  const className = `flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                    item.active
+                      ? 'bg-sidebar-primary text-sidebar-primary-foreground shadow-sm'
+                      : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+                  }`;
+
+                  if (item.href) {
+                    return (
+                      <Link
+                        key={item.label}
+                        href={item.href}
+                        onClick={() => setMobileMenuOpen(false)}
+                        className={className}
+                      >
+                        <Icon className="h-4 w-4 shrink-0" />
+                        <span>{item.label}</span>
+                      </Link>
+                    );
+                  }
+
+                  return (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() => {
+                        if (item.onClick) item.onClick();
+                        setMobileMenuOpen(false);
+                      }}
+                      className={className}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+
+                <div className="pt-4 px-2 pb-2 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/50 border-t border-sidebar-border/60 mt-4">
+                  Switch Portal
+                </div>
+                {quickLinks
+                  .filter((link) => link.category === 'Portal')
+                  .map((link) => (
+                    <Link
+                      key={link.label}
+                      href={link.href}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="flex items-center justify-between rounded-lg px-3 py-2 text-xs font-medium text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors"
+                    >
+                      <span>{link.label}</span>
+                      <ArrowRight className="h-3 w-3 opacity-60" />
+                    </Link>
+                  ))}
+              </nav>
+
+              <div className="border-t border-sidebar-border pt-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground">
+                    {userInitials}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-semibold text-sidebar-accent-foreground">
+                      {user}
+                    </div>
+                    <div className="text-xs opacity-70 capitalize">{role}</div>
+                  </div>
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="rounded-md p-2 hover:bg-sidebar-accent text-sidebar-foreground transition-colors"
+                    title="Sign out"
+                  >
+                    <LogOut className="h-4 w-4" />
+                  </Link>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Content Area */}
-        <main className="flex-1 p-6 lg:p-8">
-          <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8">
+          <div className="mb-6 sm:mb-8 flex flex-wrap items-end justify-between gap-3 sm:gap-4">
             <div>
-              <h1 className="font-display text-3xl text-foreground tracking-tight">
+              <h1 className="font-display text-2xl sm:text-3xl text-foreground tracking-tight">
                 {title}
               </h1>
               {subtitle && (
-                <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
+                <p className="mt-1 text-xs sm:text-sm text-muted-foreground">{subtitle}</p>
               )}
             </div>
             {actions && <div className="flex items-center gap-2">{actions}</div>}

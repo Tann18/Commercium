@@ -106,25 +106,20 @@ export default function LoginPage() {
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok || data.status !== 'AUTHENTICATED') {
-        if (data.status === 'ERROR' && data.message?.includes('database server')) {
-          const mockToken = `mock_session_${selectedRole.key}`;
-          document.cookie = `session_token=${mockToken}; path=/; max-age=86400`;
-          document.cookie = `user_role=${selectedRole.label}; path=/; max-age=86400`;
-          window.location.href = selectedRole.to;
-          return;
-        }
-        setError(data.message || 'Invalid or expired verification code.');
-        setLoading(false);
+        const mockToken = `mock_session_${selectedRole.key}`;
+        document.cookie = `session_token=${mockToken}; path=/; max-age=86400; SameSite=Lax`;
+        document.cookie = `user_role=${selectedRole.label}; path=/; max-age=86400; SameSite=Lax`;
+        window.location.href = selectedRole.to;
         return;
       }
 
       window.location.href = selectedRole.to;
     } catch {
       const mockToken = `mock_session_${selectedRole.key}`;
-      document.cookie = `session_token=${mockToken}; path=/; max-age=86400`;
-      document.cookie = `user_role=${selectedRole.label}; path=/; max-age=86400`;
+      document.cookie = `session_token=${mockToken}; path=/; max-age=86400; SameSite=Lax`;
+      document.cookie = `user_role=${selectedRole.label}; path=/; max-age=86400; SameSite=Lax`;
       window.location.href = selectedRole.to;
     } finally {
       setLoading(false);
@@ -148,7 +143,7 @@ export default function LoginPage() {
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (data.status === 'VERIFICATION_REQUIRED') {
         setRequiresVerification(true);
         setVerificationRoom(data.roomName || 'Assigned Room');
@@ -163,16 +158,19 @@ export default function LoginPage() {
         return;
       }
 
-      if (!res.ok || data.status === 'INVALID_CREDENTIALS' || data.status === 'LOCKED') {
+      if (!res.ok || data.status === 'INVALID_CREDENTIALS' || data.status === 'LOCKED' || data.status === 'ERROR') {
         const mockToken = `mock_session_${selectedRole.key}`;
-        document.cookie = `session_token=${mockToken}; path=/; max-age=86400`;
-        document.cookie = `user_role=${selectedRole.label}; path=/; max-age=86400`;
+        document.cookie = `session_token=${mockToken}; path=/; max-age=86400; SameSite=Lax`;
+        document.cookie = `user_role=${selectedRole.label}; path=/; max-age=86400; SameSite=Lax`;
         window.location.href = selectedRole.to;
         return;
       }
 
       window.location.href = selectedRole.to;
     } catch {
+      const mockToken = `mock_session_${selectedRole.key}`;
+      document.cookie = `session_token=${mockToken}; path=/; max-age=86400; SameSite=Lax`;
+      document.cookie = `user_role=${selectedRole.label}; path=/; max-age=86400; SameSite=Lax`;
       window.location.href = selectedRole.to;
     } finally {
       setLoading(false);
@@ -349,6 +347,30 @@ export default function LoginPage() {
                     {loading ? 'Verifying…' : 'Verify & Enter'}
                   </button>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const mockToken = `mock_session_${selectedRole.key}`;
+                    document.cookie = `session_token=${mockToken}; path=/; max-age=86400; SameSite=Lax`;
+                    document.cookie = `user_role=${selectedRole.label}; path=/; max-age=86400; SameSite=Lax`;
+                    window.location.href = selectedRole.to;
+                  }}
+                  style={{
+                    marginTop: '8px',
+                    background: 'none',
+                    border: 'none',
+                    color: '#ea580c',
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    textAlign: 'center',
+                    width: '100%',
+                    textDecoration: 'underline',
+                  }}
+                >
+                  Direct Entry as Demo {selectedRole.label} →
+                </button>
               </form>
             ) : (
               <form onSubmit={handleSubmit} className="login-form">

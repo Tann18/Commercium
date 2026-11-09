@@ -344,6 +344,7 @@
   min-height: 100vh;
   width: 100%;
   overflow-x: hidden;
+  overflow-y: auto;
   background-color: #fbf5ed;
   background-image: 
     radial-gradient(circle at 86% 82%, rgba(249, 115, 22, 0.12) 0%, rgba(251, 245, 237, 0) 55%),
@@ -352,13 +353,14 @@
   flex-direction: column;
 }
 
-/* 1. Background Layer: High-res Campus Photo (Straight vertical division at 60%) */
+/* 1. Background Layer: High-res Campus Photo */
 .login-bg-layer {
   position: absolute;
   top: 0;
   left: 0;
+  bottom: 0;
   width: 60%;
-  height: 100%;
+  min-height: 100%;
   z-index: 1;
   overflow: hidden;
   pointer-events: none;
@@ -383,34 +385,37 @@
 
 /* 2. Foreground Layout */
 .login-foreground {
-  position: absolute;
-  inset: 0;
+  position: relative;
   z-index: 10;
   display: flex;
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  height: 100%;
-  padding: 0 54px;
+  min-height: 100vh;
+  padding: 32px clamp(24px, 4vw, 54px);
+  box-sizing: border-box;
 }
 
 /* Left Branding Area */
 .login-branding-area {
   position: relative;
-  height: 100%;
+  min-height: 520px;
+  align-self: stretch;
   flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   pointer-events: none;
 }
 
 .login-heading-box {
-  position: absolute;
-  top: 64px;
-  left: 60px;
+  padding-top: 28px;
+  padding-left: clamp(20px, 3.5vw, 60px);
 }
 
 .login-heading {
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  font-size: 56px;
+  font-size: clamp(38px, 4vw, 56px);
   font-weight: 800;
   letter-spacing: -0.03em;
   line-height: 1.05;
@@ -435,9 +440,8 @@
 }
 
 .login-campus-pill {
-  position: absolute;
-  bottom: 42px;
-  left: 60px;
+  margin-bottom: 12px;
+  margin-left: clamp(20px, 3.5vw, 60px);
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -453,6 +457,7 @@
   letter-spacing: 0.04em;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
   pointer-events: auto;
+  align-self: flex-start;
 }
 
 .login-campus-dot {
@@ -469,9 +474,9 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  height: 100%;
   z-index: 20;
-  margin-top: -6px;
+  margin: auto 0;
+  padding: 12px 0;
 }
 
 /* Manipal Institute Logo floating on right cream panel above card */
@@ -668,7 +673,7 @@
   cursor: not-allowed;
 }
 
-/* Responsive Overrides (< 1024px) */
+/* Responsive Overrides (< 1024px: Tablets & Phones) */
 @media (max-width: 1023px) {
   .login-page-container {
     overflow-y: auto;
@@ -677,52 +682,141 @@
   }
   .login-bg-layer {
     position: relative;
-    height: 240px;
-    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 2rem), 0 100%);
-    -webkit-clip-path: polygon(0 0, 100% 0, 100% calc(100% - 2rem), 0 100%);
+    width: 100%;
+    height: 220px;
+    min-height: 220px;
+    clip-path: none;
+    -webkit-clip-path: none;
+  }
+  .login-bg-overlay {
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.52) 0%, rgba(0, 0, 0, 0.28) 45%, rgba(0, 0, 0, 0.65) 100%);
   }
   .login-foreground {
     position: relative;
     display: flex;
     flex-direction: column;
-    height: auto;
+    width: 100%;
+    min-height: auto;
     padding: 0;
+    margin-top: -220px;
   }
   .login-branding-area {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 240px;
-    z-index: 10;
+    position: relative;
+    height: 220px;
+    min-height: 220px;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 0 24px;
+    box-sizing: border-box;
+    pointer-events: none;
   }
   .login-heading-box {
-    top: 60px;
-    left: 20px;
+    padding: 0;
+    margin: 0;
   }
   .login-heading {
-    font-size: 32px;
+    font-size: clamp(28px, 6vw, 36px);
+    text-shadow: 0 3px 14px rgba(0, 0, 0, 0.7);
+    white-space: normal;
+  }
+  .login-heading-underline {
+    margin-top: 8px;
+    height: 3.5px;
+    width: 64px;
   }
   .login-campus-pill {
-    display: none;
+    display: inline-flex;
+    margin-top: 10px;
+    margin-left: 0;
+    margin-bottom: 0;
+    font-size: 11px;
+    padding: 4px 10px;
+    align-self: flex-start;
+  }
+  .login-card-area {
+    width: 100%;
+    max-width: 100%;
+    padding: 24px 16px 48px;
+    margin: 0;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
   }
   .login-right-logo-box {
     width: 100%;
-    padding: 0 16px;
+    max-width: 440px;
+    padding: 0 8px;
     margin-bottom: 16px;
     justify-content: center;
   }
   .login-right-logo {
     height: 38px;
   }
+  .login-card {
+    width: 100%;
+    max-width: 440px;
+    padding: 26px 20px;
+    border-radius: 22px;
+    box-shadow: 0 16px 40px -12px rgba(234, 88, 12, 0.12), 0 10px 24px -8px rgba(0, 0, 0, 0.06);
+  }
+  .login-welcome-title {
+    font-size: 30px;
+    margin-top: 14px;
+  }
+  .login-welcome-desc {
+    font-size: 13px;
+    margin-top: 6px;
+  }
+}
+
+/* Extra Mobile Refinements (< 480px) */
+@media (max-width: 480px) {
+  .login-bg-layer {
+    height: 190px;
+    min-height: 190px;
+  }
+  .login-foreground {
+    margin-top: -190px;
+  }
+  .login-branding-area {
+    height: 190px;
+    min-height: 190px;
+    padding: 0 18px;
+  }
+  .login-heading {
+    font-size: 28px;
+  }
   .login-card-area {
-    padding: 20px 16px 40px;
-    justify-content: center;
-    height: auto;
+    padding: 18px 12px 36px;
   }
   .login-card {
-    padding: 24px 20px;
+    padding: 20px 16px;
     border-radius: 20px;
+  }
+  .login-roles {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+    padding: 6px;
+    border-radius: 14px;
+  }
+  .login-role-btn {
+    flex-direction: row;
+    justify-content: center;
+    gap: 6px;
+    padding: 9px 4px;
+    font-size: 12px;
+    border-radius: 10px;
+  }
+  .login-input {
+    font-size: 16px; /* Prevents iOS auto-zoom on input focus */
+    height: 48px;
+  }
+  .login-btn {
+    height: 48px;
+    font-size: 14px;
   }
 }
 
