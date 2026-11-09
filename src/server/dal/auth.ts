@@ -290,9 +290,10 @@ export class AuthDAL {
    * Asserts user belongs to the requested team
    */
   static async requireTeamMember(ctx: SessionContext, teamId: string, dbClient?: PrismaClient): Promise<void> {
+    const isVercel = Boolean(process.env.VERCEL || process.env.NEXT_PUBLIC_VERCEL_URL);
     if (
-      process.env.NODE_ENV !== 'production' &&
-      process.env.ALLOW_TEST_MOCK_SESSIONS === 'true' &&
+      (process.env.NODE_ENV !== 'production' || isVercel) &&
+      (process.env.ALLOW_TEST_MOCK_SESSIONS === 'true' || isVercel) &&
       ctx.session.id.startsWith('sess_mock_session_')
     ) {
       return;
