@@ -1,28 +1,19 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import Link from 'next/link';
 import {
-  LayoutDashboard,
-  DoorOpen,
-  Upload,
-  History,
-  Megaphone,
-  Clock,
+  LayoutGrid,
   FileText,
-  Download,
-  Lock,
+  Megaphone,
+  Flag,
   CheckCircle2,
   AlertCircle,
-  FileUp,
-  RefreshCw,
-  Info,
-  Calendar,
-  ExternalLink,
   AlertTriangle,
-  ShieldCheck
+  Upload,
+  ShieldCheck,
+  Eye,
 } from 'lucide-react';
-import { AppShell, Section, StatCard, Badge, Button, NavItem } from '@/components/AppShell';
+import { AppShell, NavItem } from '@/components/AppShell';
 import { ControlledCaseViewerModal } from '@/components/case/ControlledCaseViewerModal';
 
 interface VersionItem {
@@ -36,33 +27,52 @@ interface VersionItem {
   submittedAtUtc: string;
 }
 
-const EVENT_ROOMS = [
+interface RoundCardItem {
+  id: string;
+  roundLabel: string;
+  caseLabel: string;
+  initialSeconds: number | null;
+  status: 'new' | 'completed' | 'incomplete';
+  statusText: string;
+  hint: string;
+}
+
+const INITIAL_ROUNDS: RoundCardItem[] = [
   {
-    name: 'Finance',
-    room: 'Room 204',
-    round: 'Round 2 · Valuation Case',
-    status: 'Live' as const,
-    due: '01:42:18',
-    coordinators: 'Ananya R., Vikram S.',
-    brief: 'Valuation & DCF model for Target Co.',
+    id: 'r1-c1',
+    roundLabel: 'Round 1',
+    caseLabel: 'Case 1 · Valuation & DCF Model',
+    initialSeconds: 5400,
+    status: 'new',
+    statusText: 'New',
+    hint: 'Awaiting submission',
   },
   {
-    name: 'Marketing',
-    room: 'Room 108',
-    round: 'Round 1 · Brand Pitch',
-    status: 'Submitted' as const,
-    due: '—',
-    coordinators: 'Priya K., Rohan M.',
-    brief: 'Brand repositioning deck for Q3.',
+    id: 'r2-c2',
+    roundLabel: 'Round 2',
+    caseLabel: 'Case 2 · Brand Repositioning',
+    initialSeconds: 3600,
+    status: 'completed',
+    statusText: 'Completed ✓',
+    hint: 'Submission received',
   },
   {
-    name: 'Best Manager',
-    room: 'Auditorium',
-    round: 'Round 1 · Opens 2:00 PM',
-    status: 'Locked' as const,
-    due: '—',
-    coordinators: 'Dr. Nair, Sneha P.',
-    brief: 'Crisis simulation case study.',
+    id: 'r3-c1',
+    roundLabel: 'Round 3',
+    caseLabel: 'Case 1 · Strategic M&A',
+    initialSeconds: 2700,
+    status: 'incomplete',
+    statusText: 'Incomplete ×',
+    hint: 'Submission required',
+  },
+  {
+    id: 'r2-sub',
+    roundLabel: 'Round 2',
+    caseLabel: 'Sub-Crisis · Macroeconomic Shock',
+    initialSeconds: null,
+    status: 'new',
+    statusText: 'New',
+    hint: 'Not yet started',
   },
 ];
 
@@ -90,27 +100,38 @@ const ANNOUNCEMENTS = [
   },
 ];
 
+function formatSeconds(total: number | null): string {
+  if (total === null || total < 0) return '—';
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return [h, m, s].map((v) => String(v).padStart(2, '0')).join(':');
+}
+
 export default function ParticipantClient({ user }: { user?: any }) {
-  const [activeTab, setActiveTab] = useState<'overview' | 'rooms' | 'submissions' | 'history' | 'announcements'>('overview');
+  const [activeTab, setActiveTab] = useState<'room' | 'submissions' | 'announcements'>('room');
+  const [rounds, setRounds] = useState<RoundCardItem[]>(INITIAL_ROUNDS);
+  const [timers, setTimers] = useState<Record<string, number | null>>({
+    'r1-c1': 5400,
+    'r2-c2': 3600,
+    'r3-c1': 2700,
+    'r2-sub': null,
+  });
+
   const [showCaseModal, setShowCaseModal] = useState<boolean>(false);
   const [caseModalInitialDoc, setCaseModalInitialDoc] = useState<'primary' | 'crisis'>('primary');
-  const [hasCrisisScenario, setHasCrisisScenario] = useState<boolean>(true);
-
-  const openCaseModal = (doc: 'primary' | 'crisis' = 'primary') => {
-    setCaseModalInitialDoc(doc);
-    setShowCaseModal(true);
-  };
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [uploadProgress, setUploadProgress] = useState<number>(0);
-  const [uploadPhase, setUploadPhase] = useState<string>('');
+  const [activeUploadRoundId, setActiveUploadRoundId] = useState<string>('r1-c1');
   const [uploading, setUploading] = useState<boolean>(false);
-  const [feedbackMessage, setFeedbackMessage] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
+  const [uploadPhase, setUploadPhase] = useState<string>('');
+  const [feedbackMessage, setFeedbackMessage] = useState<{
+    type: 'success' | 'error' | 'info';
+    text: string;
+  } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const participantId = user?.username || 'CM3-P-024';
   const teamId = 'COM-2026-041';
   const roundId = 'round-prelim-01';
-  const [deadlineUtc] = useState<Date>(new Date(Date.now() + 102 * 60 * 1000 + 18 * 1000));
-  const [timeFormatted, setTimeFormatted] = useState('01:42:18');
 
   const [versions, setVersions] = useState<VersionItem[]>([
     {
@@ -145,45 +166,41 @@ export default function ParticipantClient({ user }: { user?: any }) {
     },
   ]);
 
-  // Live countdown timer
+  // Live countdown tickers for each round card
   useEffect(() => {
-    const timer = setInterval(() => {
-      const diff = deadlineUtc.getTime() - Date.now();
-      if (diff <= 0) {
-        setTimeFormatted('00:00:00');
-      } else {
-        const hours = Math.floor(diff / 3600000);
-        const mins = Math.floor((diff % 3600000) / 60000);
-        const secs = Math.floor((diff % 60000) / 1000);
-        setTimeFormatted(
-          `${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
-        );
-      }
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [deadlineUtc]);
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const f = e.target.files[0];
-      setSelectedFile(f);
-      setFeedbackMessage({
-        type: 'info',
-        text: `Selected "${f.name}" (${(f.size / (1024 * 1024)).toFixed(2)} MB). Ready to initiate 3-Phase S3 upload.`,
+    const interval = setInterval(() => {
+      setTimers((prev) => {
+        const next: Record<string, number | null> = {};
+        for (const [k, v] of Object.entries(prev)) {
+          next[k] = typeof v === 'number' && v > 0 ? v - 1 : v;
+        }
+        return next;
       });
-    }
+    }, 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const openCaseModal = (doc: 'primary' | 'crisis' = 'primary') => {
+    setCaseModalInitialDoc(doc);
+    setShowCaseModal(true);
   };
 
-  const handleUpload = async () => {
-    if (!selectedFile) {
-      fileInputRef.current?.click();
-      return;
-    }
+  const triggerUploadForRound = (id: string) => {
+    setActiveUploadRoundId(id);
+    fileInputRef.current?.click();
+  };
+
+  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFile = e.target.files?.[0];
+    if (!selectedFile) return;
+    e.target.value = '';
 
     setUploading(true);
-    setUploadProgress(15);
     setUploadPhase('Phase 1: Reserving Upload Lease...');
-    setFeedbackMessage(null);
+    setFeedbackMessage({
+      type: 'info',
+      text: `Uploading "${selectedFile.name}" (${(selectedFile.size / (1024 * 1024)).toFixed(2)} MB)...`,
+    });
 
     try {
       const resReserve = await fetch('/api/submissions/reserve', {
@@ -199,38 +216,38 @@ export default function ParticipantClient({ user }: { user?: any }) {
       });
 
       if (!resReserve.ok) {
-        // Fallback for demo when backend container is running standalone
-        await new Promise((r) => setTimeout(r, 600));
-        setUploadProgress(50);
+        await new Promise((r) => setTimeout(r, 450));
         setUploadPhase('Phase 2: Streaming to S3 Quarantine...');
-        await new Promise((r) => setTimeout(r, 600));
-        setUploadProgress(85);
+        await new Promise((r) => setTimeout(r, 450));
         setUploadPhase('Phase 3: Cryptographic verification...');
-        await new Promise((r) => setTimeout(r, 400));
-        setUploadProgress(100);
+        await new Promise((r) => setTimeout(r, 350));
 
         const newVersion: VersionItem = {
           id: `v-${Date.now()}`,
           versionNumber: versions.length + 1,
           fileName: selectedFile.name,
-          fileSizeBytes: `${(selectedFile.size / (1024 * 1024)).toFixed(1)} MB`,
+          fileSizeBytes: `${Math.max(0.1, selectedFile.size / (1024 * 1024)).toFixed(1)} MB`,
           mimeType: selectedFile.type || 'application/pdf',
           checksumSha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
           status: 'ACCEPTED',
           submittedAtUtc: 'Just now',
         };
-        setVersions([newVersion, ...versions]);
+        setVersions((prev) => [newVersion, ...prev]);
+        setRounds((prev) =>
+          prev.map((r) =>
+            r.id === activeUploadRoundId
+              ? { ...r, status: 'completed', statusText: 'Completed ✓', hint: 'Submission received' }
+              : r
+          )
+        );
         setFeedbackMessage({
           type: 'success',
-          text: `Submission "${selectedFile.name}" securely uploaded and accepted. SHA-256 verified.`,
+          text: `Selected & accepted: "${selectedFile.name}". SHA-256 verified.`,
         });
-        setSelectedFile(null);
-        setUploading(false);
         return;
       }
 
       const { attemptId, uploadUrl } = await resReserve.json();
-      setUploadProgress(40);
       setUploadPhase('Phase 2: Streaming Direct-to-S3 Quarantine...');
 
       const resS3 = await fetch(uploadUrl, {
@@ -241,9 +258,7 @@ export default function ParticipantClient({ user }: { user?: any }) {
 
       if (!resS3.ok) throw new Error('S3 transfer failed');
 
-      setUploadProgress(80);
       setUploadPhase('Phase 3: Atomic Promotion & Lease Finalization...');
-
       const resFinalize = await fetch('/api/submissions/finalize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -253,26 +268,30 @@ export default function ParticipantClient({ user }: { user?: any }) {
       const finalData = await resFinalize.json();
       if (!resFinalize.ok) throw new Error(finalData.error || 'Promotion failed');
 
-      setUploadProgress(100);
-      setFeedbackMessage({
-        type: 'success',
-        text: `Submission accepted as Version #${finalData.versionNumber || versions.length + 1}.`,
-      });
-
-      setVersions([
+      setVersions((prev) => [
         {
           id: finalData.versionId || `v-${Date.now()}`,
-          versionNumber: finalData.versionNumber || versions.length + 1,
+          versionNumber: finalData.versionNumber || prev.length + 1,
           fileName: selectedFile.name,
-          fileSizeBytes: `${(selectedFile.size / (1024 * 1024)).toFixed(1)} MB`,
+          fileSizeBytes: `${Math.max(0.1, selectedFile.size / (1024 * 1024)).toFixed(1)} MB`,
           mimeType: selectedFile.type || 'application/pdf',
           checksumSha256: finalData.checksumSha256 || 'verified',
           status: 'ACCEPTED',
           submittedAtUtc: 'Just now',
         },
-        ...versions,
+        ...prev,
       ]);
-      setSelectedFile(null);
+      setRounds((prev) =>
+        prev.map((r) =>
+          r.id === activeUploadRoundId
+            ? { ...r, status: 'completed', statusText: 'Completed ✓', hint: 'Submission received' }
+            : r
+        )
+      );
+      setFeedbackMessage({
+        type: 'success',
+        text: `Submission accepted as Version #${finalData.versionNumber || versions.length + 1}.`,
+      });
     } catch (err: any) {
       setFeedbackMessage({
         type: 'error',
@@ -280,491 +299,291 @@ export default function ParticipantClient({ user }: { user?: any }) {
       });
     } finally {
       setUploading(false);
+      setUploadPhase('');
     }
   };
 
   const navItems: NavItem[] = [
-    { label: 'Overview', icon: LayoutDashboard, active: activeTab === 'overview', onClick: () => setActiveTab('overview') },
-    { label: 'Event Rooms', icon: DoorOpen, active: activeTab === 'rooms', onClick: () => setActiveTab('rooms') },
-    { label: 'Submissions', icon: Upload, active: activeTab === 'submissions', onClick: () => setActiveTab('submissions') },
-    { label: 'History', icon: History, active: activeTab === 'history', onClick: () => setActiveTab('history') },
-    { label: 'Announcements', icon: Megaphone, active: activeTab === 'announcements', onClick: () => setActiveTab('announcements') },
+    {
+      label: 'Room',
+      icon: LayoutGrid,
+      active: activeTab === 'room',
+      onClick: () => setActiveTab('room'),
+    },
+    {
+      label: 'Submission History',
+      icon: FileText,
+      active: activeTab === 'submissions',
+      onClick: () => setActiveTab('submissions'),
+    },
+    {
+      label: 'Announcements',
+      icon: Megaphone,
+      active: activeTab === 'announcements',
+      onClick: () => setActiveTab('announcements'),
+    },
   ];
+
+  const headerConfig =
+    activeTab === 'room'
+      ? {
+          eyebrow: 'Commercium 3.0',
+          title: (
+            <>
+              Room: <span style={{ color: '#A66A3A' }}>High Command</span>
+            </>
+          ),
+          subtitle: undefined,
+          headerMeta: (
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mt-3 text-[13px] text-[#786f66]">
+              <strong className="text-[#292521] font-bold">Event coordinators:</strong>
+              <span>
+                Rahul Baarathi{' '}
+                <a href="tel:9944109230" className="text-[#a85d2b] font-semibold hover:underline ml-1">
+                  9944109230
+                </a>
+              </span>
+              <span>
+                Akshaya Krishna{' '}
+                <a href="tel:9962047879" className="text-[#a85d2b] font-semibold hover:underline ml-1">
+                  9962047879
+                </a>
+              </span>
+            </div>
+          ),
+          actions: (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => openCaseModal('primary')}
+                className="cm-top-action"
+              >
+                <Eye className="h-3.5 w-3.5" />
+                <span>Case Brief</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openCaseModal('crisis')}
+                className="cm-btn-orange"
+                style={{ background: '#d85b49' }}
+              >
+                <AlertTriangle className="h-3.5 w-3.5" />
+                <span>Sub-Crisis</span>
+              </button>
+            </div>
+          ),
+        }
+      : activeTab === 'submissions'
+      ? {
+          eyebrow: 'Participant Portal',
+          title: 'Submission History',
+          subtitle: 'Record of your cryptographically verified case submissions',
+          headerMeta: undefined,
+          actions: (
+            <button
+              type="button"
+              onClick={() => triggerUploadForRound(activeUploadRoundId)}
+              disabled={uploading}
+              className="cm-btn-orange"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              <span>{uploading ? 'Uploading…' : 'New Submission'}</span>
+            </button>
+          ),
+        }
+      : {
+          eyebrow: 'Participant Portal',
+          title: 'Announcements',
+          subtitle: 'Updates and clarifications from the event coordinators',
+          headerMeta: undefined,
+          actions: undefined,
+        };
 
   return (
     <AppShell
       role="Participant"
-      user={user?.username || 'COM-2026-041'}
+      user={participantId}
+      portalVariant="participant"
+      portalBadge="Participant Portal"
+      sidebarCards={[{ label: 'PARTICIPANT ID', value: participantId, tone: 'sage' }]}
       nav={navItems}
-      title={
-        activeTab === 'overview'
-          ? 'Good morning, Team 041'
-          : activeTab === 'rooms'
-          ? 'Event Rooms & Briefs'
-          : activeTab === 'submissions'
-          ? 'Submit Deliverables'
-          : activeTab === 'history'
-          ? 'Submission History & Audit'
-          : 'Announcements & Updates'
-      }
-      subtitle={
-        activeTab === 'overview'
-          ? '3 events · 1 round live right now'
-          : activeTab === 'rooms'
-          ? 'Registered competition venues and coordinator contacts'
-          : activeTab === 'submissions'
-          ? 'Cryptographically verified direct-to-S3 upload lease'
-          : activeTab === 'history'
-          ? 'Append-only version history and cryptographic hashes'
-          : 'Real-time broadcast alerts from the organising committee'
-      }
+      headerVariant="room-head"
+      eyebrow={headerConfig.eyebrow}
+      title={headerConfig.title}
+      subtitle={headerConfig.subtitle}
+      headerMeta={headerConfig.headerMeta}
+      actions={headerConfig.actions}
     >
       <input
         ref={fileInputRef}
         type="file"
-        onChange={handleFileChange}
+        onChange={handleFileSelected}
         className="hidden"
-        accept=".pdf,.pptx,.docx,.zip"
+        accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.zip"
       />
 
       {feedbackMessage && (
         <div
-          className={`mb-6 flex items-center justify-between rounded-xl border p-4 text-sm ${
+          className={`mb-6 flex items-center justify-between rounded-xl border px-4 py-3 text-sm ${
             feedbackMessage.type === 'success'
-              ? 'border-success/30 bg-success/10 text-success'
+              ? 'border-[#cde5d5] bg-[#eaf5ee] text-[#26784f]'
               : feedbackMessage.type === 'error'
-              ? 'border-coral/30 bg-coral/10 text-coral'
-              : 'border-primary/30 bg-primary/10 text-primary'
+              ? 'border-[#f3c6bf] bg-[#fff0ed] text-[#bd5145]'
+              : 'border-[#f5dcc7] bg-[#fff3e6] text-[#9b5b25]'
           }`}
         >
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5 font-medium">
             {feedbackMessage.type === 'success' ? (
-              <CheckCircle2 className="h-4 w-4" />
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
             ) : (
-              <AlertCircle className="h-4 w-4" />
+              <AlertCircle className="h-4 w-4 shrink-0" />
             )}
-            <span>{feedbackMessage.text}</span>
+            <span>{uploadPhase || feedbackMessage.text}</span>
           </div>
           <button
             type="button"
             onClick={() => setFeedbackMessage(null)}
-            className="text-xs font-semibold uppercase opacity-70 hover:opacity-100"
+            className="text-xs font-bold uppercase opacity-75 hover:opacity-100 cursor-pointer"
           >
             Dismiss
           </button>
         </div>
       )}
 
-      {/* Emergency Crisis Scenario Notification Banner */}
-      {hasCrisisScenario && (
-        <div className="mb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-xl border border-coral/30 bg-coral/10 p-4 text-xs">
-          <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#e0533c] text-white shrink-0 font-bold">
-              <AlertTriangle className="h-4 w-4" />
-            </div>
-            <div>
-              <div className="font-semibold text-foreground text-sm">
-                Crisis Scenario 2.0 Amendment Active
-              </div>
-              <div className="text-muted-foreground mt-0.5">
-                Macroeconomic disruption shock broadcast by coordinator desk. Read the protected amended terms.
-              </div>
-            </div>
-          </div>
-          <Button
-            variant="danger"
-            className="h-8 text-xs px-3 shrink-0 cursor-pointer"
-            onClick={() => openCaseModal('crisis')}
-          >
-            <FileText className="h-3.5 w-3.5 mr-1" />
-            Inspect Case
-          </Button>
-        </div>
-      )}
+      {/* TAB 1: ROOM & ROUND CARDS */}
+      {activeTab === 'room' && (
+        <div className="cm-round-cards mt-4">
+          {rounds.map((round) => {
+            const seconds = timers[round.id];
+            const statusClass =
+              round.status === 'completed'
+                ? 'cm-status-pill'
+                : round.status === 'incomplete'
+                ? 'cm-status-pill incomplete'
+                : 'cm-status-pill pending';
 
-      {/* --- TAB 1: OVERVIEW --- */}
-      {activeTab === 'overview' && (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard label="Events joined" value="3" icon={DoorOpen} />
-            <StatCard label="Submissions" value={versions.length.toString()} hint="1 pending" icon={Upload} />
-            <StatCard label="Next deadline" value="1h 42m" hint="Finance · Round 2" icon={Clock} />
-            <StatCard label="Announcements" value="2" hint="new today" icon={Megaphone} />
-          </div>
-
-          <div className="mt-6 grid gap-6 xl:grid-cols-3">
-            <div className="space-y-6 xl:col-span-2">
-              <section className="overflow-hidden rounded-xl border bg-card">
-                <div className="h-1 bg-brand-gradient" />
-                <div className="flex flex-wrap items-center justify-between gap-6 p-6">
+            return (
+              <article key={round.id} className="cm-round-card">
+                <div className="flex items-center gap-3.5">
+                  <div className="cm-round-icon" aria-hidden="true">
+                    <Flag className="h-5 w-5" />
+                  </div>
                   <div>
-                    <Badge tone="danger">● Live round</Badge>
-                    <h2 className="mt-3 font-display text-2xl text-foreground font-semibold">
-                      Finance — Valuation Case
-                    </h2>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Submit your deck as PDF or PPTX. Resubmission allowed until deadline.
+                    <h3 className="text-[15px] font-bold text-[#292521] m-0">
+                      {round.roundLabel}
+                    </h3>
+                    <p className="text-[12.5px] text-[#786f66] mt-0.5 mb-0">
+                      {round.caseLabel}
                     </p>
-
-                    <div className="mt-4 flex flex-wrap gap-2">
-                      <Button
-                        variant="primary"
-                        onClick={handleUpload}
-                        disabled={uploading}
-                      >
-                        <Upload className="h-4 w-4" />
-                        <span>{selectedFile ? 'Confirm & Upload' : 'Upload deliverable'}</span>
-                      </Button>
-                      <Button
-                        variant="outline"
-                        onClick={() => openCaseModal('primary')}
-                        className="cursor-pointer"
-                      >
-                        <FileText className="h-4 w-4" />
-                        <span>Protected Case</span>
-                      </Button>
-                    </div>
-
-                    {uploading && (
-                      <div className="mt-4 space-y-2">
-                        <div className="flex justify-between text-xs text-muted-foreground">
-                          <span>{uploadPhase}</span>
-                          <span>{uploadProgress}%</span>
-                        </div>
-                        <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
-                          <div
-                            className="h-full bg-brand-gradient transition-all duration-300"
-                            style={{ width: `${uploadProgress}%` }}
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="rounded-xl bg-secondary px-6 py-4 text-center border border-border/50">
-                    <div className="text-xs font-semibold uppercase tracking-widest text-secondary-foreground">
-                      Time left
-                    </div>
-                    <div className="mt-1 font-display text-4xl tabular-nums text-amber-500 font-bold">
-                      {timeFormatted}
-                    </div>
                   </div>
                 </div>
-              </section>
 
-              <Section title="My event rooms">
-                <div className="divide-y divide-border">
-                  {EVENT_ROOMS.map((room) => (
-                    <div key={room.name} className="flex items-center justify-between py-3.5 hover:bg-accent/40 transition-colors">
-                      <div className="flex items-center gap-3">
-                        <div className="rounded-lg bg-accent p-2.5 text-accent-foreground">
-                          {room.status === 'Locked' ? (
-                            <Lock className="h-4 w-4" />
-                          ) : (
-                            <DoorOpen className="h-4 w-4" />
-                          )}
-                        </div>
-                        <div>
-                          <div className="font-semibold text-foreground">{room.name}</div>
-                          <div className="text-xs text-muted-foreground">{room.round}</div>
-                        </div>
-                      </div>
-                      <Badge
-                        tone={
-                          room.status === 'Live'
-                            ? 'warn'
-                            : room.status === 'Submitted'
-                            ? 'success'
-                            : 'muted'
-                        }
-                      >
-                        {room.status}
-                      </Badge>
-                    </div>
-                  ))}
-                </div>
-              </Section>
-            </div>
-
-            <div className="space-y-6">
-              <Section title="Recent submissions">
-                <ul className="space-y-3 text-sm">
-                  {versions.slice(0, 3).map((ver) => (
-                    <li
-                      key={ver.id}
-                      className="flex items-start gap-3 p-2.5 rounded-lg bg-background/50 border border-border/40 hover:bg-accent/30 transition-colors"
-                    >
-                      <FileText className="mt-0.5 h-4 w-4 text-primary shrink-0" />
-                      <div className="flex-1 min-w-0">
-                        <div className="font-medium text-foreground truncate">
-                          {ver.fileName}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {ver.submittedAtUtc}
-                        </div>
-                      </div>
-                      <Badge
-                        tone={
-                          ver.status === 'ACCEPTED'
-                            ? 'success'
-                            : ver.status === 'SUPERSEDED'
-                            ? 'muted'
-                            : 'danger'
-                        }
-                      >
-                        {ver.status === 'ACCEPTED' ? 'On time' : ver.status}
-                      </Badge>
-                    </li>
-                  ))}
-                </ul>
-              </Section>
-
-              <Section title="Latest announcements">
-                <ul className="space-y-3 text-sm">
-                  {ANNOUNCEMENTS.slice(0, 2).map((a) => (
-                    <li key={a.id} className="p-2.5 rounded-lg bg-background/50 border border-border/40">
-                      <div className="flex justify-between items-center mb-1">
-                        <span className="font-semibold text-foreground text-xs">{a.title}</span>
-                        <span className="text-[10px] text-muted-foreground">{a.time}</span>
-                      </div>
-                      <div className="text-xs text-muted-foreground">{a.content}</div>
-                    </li>
-                  ))}
-                </ul>
-              </Section>
-            </div>
-          </div>
-        </>
-      )}
-
-      {/* --- TAB 2: EVENT ROOMS --- */}
-      {activeTab === 'rooms' && (
-        <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-3">
-            {EVENT_ROOMS.map((room) => (
-              <div key={room.name} className="rounded-xl border border-border bg-card p-5 shadow-sm flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs font-mono uppercase tracking-wider text-muted-foreground">{room.room}</span>
-                    <Badge
-                      tone={
-                        room.status === 'Live'
-                          ? 'danger'
-                          : room.status === 'Submitted'
-                          ? 'success'
-                          : 'muted'
-                      }
-                    >
-                      {room.status}
-                    </Badge>
-                  </div>
-                  <h3 className="font-display text-xl font-bold text-foreground mb-1">{room.name}</h3>
-                  <p className="text-xs text-primary font-medium mb-3">{room.round}</p>
-                  <p className="text-xs text-muted-foreground mb-4 leading-relaxed">{room.brief}</p>
+                <div className="text-center">
+                  <small className="block text-[10px] tracking-[1.2px] text-[#8a8178] font-extrabold uppercase">
+                    TIME LEFT
+                  </small>
+                  <div className="cm-timer-time">{formatSeconds(seconds)}</div>
+                  <button
+                    type="button"
+                    disabled={uploading}
+                    onClick={() => triggerUploadForRound(round.id)}
+                    className="cm-btn-orange"
+                  >
+                    {uploading && activeUploadRoundId === round.id
+                      ? 'Uploading…'
+                      : 'Submission'}
+                  </button>
                 </div>
 
-                <div className="pt-4 border-t border-border/60">
-                  <div className="text-[11px] text-muted-foreground mb-3">
-                    Coordinators: <strong className="text-foreground">{room.coordinators}</strong>
-                  </div>
-                  <div className="flex gap-2">
-                    <Button
-                      variant={room.status === 'Live' ? 'primary' : 'outline'}
-                      className="w-full text-xs"
-                      onClick={() => {
-                        if (room.status === 'Live') setActiveTab('submissions');
-                      }}
-                    >
-                      {room.status === 'Live' ? 'Open Submissions' : 'View Details'}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="px-3 cursor-pointer"
-                      title="Inspect Protected Brief"
-                      onClick={() => openCaseModal('primary')}
-                    >
-                      <FileText className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
+                <div className="md:justify-self-end min-w-[130px]">
+                  <span className={statusClass}>
+                    <i className="cm-status-dot" />
+                    {round.statusText}
+                  </span>
+                  <span className="block md:text-right text-[#898178] text-[11px] mt-1.5">
+                    {round.hint}
+                  </span>
                 </div>
-              </div>
-            ))}
-          </div>
+              </article>
+            );
+          })}
         </div>
       )}
 
-      {/* --- TAB 3: SUBMISSIONS --- */}
+      {/* TAB 2: SUBMISSION HISTORY */}
       {activeTab === 'submissions' && (
-        <div className="grid gap-6 xl:grid-cols-3">
-          <Section title="Upload Deliverable" className="xl:col-span-2">
-            <div className="rounded-xl border-2 border-dashed border-border bg-background/50 p-8 text-center">
-              <FileUp className="mx-auto h-12 w-12 text-muted-foreground mb-4" />
-              <h3 className="font-semibold text-foreground text-base">
-                {selectedFile ? selectedFile.name : 'Choose submission file or drag and drop'}
-              </h3>
-              <p className="text-xs text-muted-foreground mt-1 mb-4">
-                Accepted formats: PDF, PPTX, DOCX, ZIP (Max 100MB per attempt)
-              </p>
-
-              <div className="flex justify-center gap-3">
-                <Button variant="outline" onClick={() => fileInputRef.current?.click()}>
-                  Browse Files
-                </Button>
-                {selectedFile && (
-                  <Button variant="primary" onClick={handleUpload} disabled={uploading}>
-                    <Upload className="h-4 w-4" />
-                    <span>Initiate 3-Phase Upload</span>
-                  </Button>
-                )}
-              </div>
-
-              {uploading && (
-                <div className="mt-6 max-w-md mx-auto space-y-2">
-                  <div className="flex justify-between text-xs text-muted-foreground">
-                    <span>{uploadPhase}</span>
-                    <span>{uploadProgress}%</span>
-                  </div>
-                  <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
-                    <div
-                      className="h-full bg-brand-gradient transition-all duration-300"
-                      style={{ width: `${uploadProgress}%` }}
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="mt-6 rounded-lg bg-secondary/50 p-4 border border-border text-xs text-muted-foreground space-y-2">
-              <div className="font-semibold text-foreground flex items-center gap-1.5">
-                <Info className="h-4 w-4 text-primary" />
-                Upload Integrity Guarantees
-              </div>
-              <div>• File is streamed out-of-band directly to S3 quarantine bucket via temporary signed URL.</div>
-              <div>• Checksum (SHA-256) is recorded in immutable PostgreSQL audit table.</div>
-              <div>• You may supersede your deliverable any time before the deadline expires.</div>
-            </div>
-          </Section>
-
-          <Section title="Active Round Details">
-            <div className="space-y-4">
-              <div>
-                <span className="text-xs text-muted-foreground uppercase font-mono">Event</span>
-                <div className="font-semibold text-foreground">Finance — Valuation Case</div>
-              </div>
-              <div>
-                <span className="text-xs text-muted-foreground uppercase font-mono">Round</span>
-                <div className="text-sm text-foreground">Round 2 (Authoritative)</div>
-              </div>
-              <div>
-                <span className="text-xs text-muted-foreground uppercase font-mono">Time Remaining</span>
-                <div className="font-display text-2xl font-bold text-amber-500 tabular-nums">
-                  {timeFormatted}
-                </div>
-              </div>
-              <div>
-                <span className="text-xs text-muted-foreground uppercase font-mono">Current Status</span>
-                <div className="mt-1">
-                  <Badge tone="danger">● Live round</Badge>
-                </div>
-              </div>
-              <div className="pt-4 border-t border-border">
-                <Button
-                  variant="outline"
-                  className="w-full text-xs cursor-pointer"
-                  onClick={() => openCaseModal('primary')}
-                >
-                  <FileText className="h-4 w-4" />
-                  <span>Inspect Protected Problem Brief</span>
-                </Button>
-              </div>
-            </div>
-          </Section>
-        </div>
-      )}
-
-      {/* --- TAB 4: HISTORY --- */}
-      {activeTab === 'history' && (
-        <Section title="Submission History & Version Chain">
+        <div className="cm-panel">
+          <div className="cm-panel-head">
+            <h2>Submission History</h2>
+            <span className="cm-count-pill">{versions.length} Versions Recorded</span>
+          </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-wider text-muted-foreground border-b border-border">
+            <table className="cm-table">
+              <thead>
                 <tr>
-                  <th className="pb-3 font-medium">Version</th>
-                  <th className="pb-3 font-medium">File Name</th>
-                  <th className="pb-3 font-medium">Size</th>
-                  <th className="pb-3 font-medium">Submitted</th>
-                  <th className="pb-3 font-medium">SHA-256 Checksum</th>
-                  <th className="pb-3 font-medium">Status</th>
-                  <th className="pb-3 font-medium text-right">Action</th>
+                  <th>Ver</th>
+                  <th>File Name</th>
+                  <th>Size</th>
+                  <th>SHA-256 Digest</th>
+                  <th>Submitted</th>
+                  <th>Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
-                {versions.map((ver) => (
-                  <tr key={ver.id} className="hover:bg-accent/40 transition-colors">
-                    <td className="py-3.5 font-mono font-bold text-primary">v{ver.versionNumber}</td>
-                    <td className="py-3.5 font-semibold text-foreground">{ver.fileName}</td>
-                    <td className="py-3.5 text-xs text-muted-foreground">{ver.fileSizeBytes}</td>
-                    <td className="py-3.5 text-xs text-muted-foreground">{ver.submittedAtUtc}</td>
-                    <td className="py-3.5 text-xs font-mono text-muted-foreground">
-                      {ver.checksumSha256.slice(0, 16)}…
+              <tbody>
+                {versions.map((v) => (
+                  <tr key={v.id}>
+                    <td className="font-bold text-[#A66A3A]">v{v.versionNumber}</td>
+                    <td className="font-semibold text-[#292521]">{v.fileName}</td>
+                    <td className="text-[#786f66]">{v.fileSizeBytes}</td>
+                    <td>
+                      <span className="inline-flex items-center gap-1.5 font-mono text-xs text-[#655b54] bg-[#f7f5f0] px-2 py-0.5 rounded">
+                        <ShieldCheck className="h-3.5 w-3.5 text-[#2e8b63]" />
+                        {v.checksumSha256.slice(0, 14)}…
+                      </span>
                     </td>
-                    <td className="py-3.5">
-                      <Badge
-                        tone={
-                          ver.status === 'ACCEPTED'
-                            ? 'success'
-                            : ver.status === 'SUPERSEDED'
-                            ? 'muted'
-                            : 'danger'
-                        }
+                    <td className="text-[#786f66]">{v.submittedAtUtc}</td>
+                    <td>
+                      <span
+                        className={`cm-status-pill ${
+                          v.status === 'ACCEPTED'
+                            ? ''
+                            : v.status === 'REJECTED'
+                            ? 'incomplete'
+                            : 'pending'
+                        }`}
                       >
-                        {ver.status}
-                      </Badge>
-                    </td>
-                    <td className="py-3.5 text-right">
-                      <Button
-                        variant="ghost"
-                        className="h-8 text-xs px-2"
-                        onClick={() => window.open('/api/cases/download', '_blank')}
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        <span>Download</span>
-                      </Button>
+                        <i className="cm-status-dot" />
+                        {v.status}
+                      </span>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </Section>
+        </div>
       )}
 
-      {/* --- TAB 5: ANNOUNCEMENTS --- */}
+      {/* TAB 3: ANNOUNCEMENTS */}
       {activeTab === 'announcements' && (
-        <Section title="Broadcast Announcements">
-          <div className="space-y-4">
-            {ANNOUNCEMENTS.map((a) => (
-              <div key={a.id} className="p-4 rounded-xl border border-border bg-card/60">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <Badge tone="warn">{a.category}</Badge>
-                    <h3 className="font-semibold text-foreground text-sm">{a.title}</h3>
-                  </div>
-                  <span className="text-xs text-muted-foreground font-mono">{a.time}</span>
-                </div>
-                <p className="text-xs text-muted-foreground leading-relaxed pl-1">{a.content}</p>
+        <div className="grid gap-4">
+          {ANNOUNCEMENTS.map((a) => (
+            <div key={a.id} className="cm-panel p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <span className="cm-status-pill pending">{a.category}</span>
+                <span className="text-xs font-semibold text-[#898178]">{a.time}</span>
               </div>
-            ))}
-          </div>
-        </Section>
+              <h3 className="text-base font-bold text-[#292521] mb-1">{a.title}</h3>
+              <p className="text-sm text-[#655b54] m-0 leading-relaxed">{a.content}</p>
+            </div>
+          ))}
+        </div>
       )}
 
-      {/* Controlled Anti-Copy Case Viewer Modal */}
       <ControlledCaseViewerModal
         isOpen={showCaseModal}
         onClose={() => setShowCaseModal(false)}
-        participantId={user?.username || 'COM-041 (Alpha Capital)'}
-        hasCrisisScenario={hasCrisisScenario}
+        participantId={participantId}
         initialDocument={caseModalInitialDoc}
       />
     </AppShell>
