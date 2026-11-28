@@ -1,5 +1,6 @@
 import { PrismaClient, Role, RoundStatus, CriterionAggregationType, JudgeAggregationType, JudgeAssignmentStatus } from '@prisma/client';
 import crypto from 'crypto';
+import { CredentialService } from '../src/server/auth/credentials';
 
 const prisma = new PrismaClient();
 
@@ -14,40 +15,40 @@ async function main() {
   `;
 
   // 2. Seed Users
-  const dummyHash = '$argon2id$v=19$m=65536,t=3,p=4$dummyhashforseedonly$deterministicdummyhashvalue';
+  const defaultHash = await CredentialService.hashPassword('Password123!');
 
   const admin = await prisma.user.upsert({
     where: { username: 'admin@commercium.io' },
-    update: {},
+    update: { passwordHash: defaultHash, isActive: true },
     create: {
       username: 'admin@commercium.io',
       fullName: 'System Administrator',
       role: Role.ADMIN,
-      passwordHash: dummyHash,
+      passwordHash: defaultHash,
       isActive: true,
     },
   });
 
   const coord1 = await prisma.user.upsert({
     where: { username: 'coord1@commercium.io' },
-    update: {},
+    update: { passwordHash: defaultHash, isActive: true },
     create: {
       username: 'coord1@commercium.io',
       fullName: 'Elena Rostova (Lead Coordinator)',
       role: Role.COORDINATOR,
-      passwordHash: dummyHash,
+      passwordHash: defaultHash,
       isActive: true,
     },
   });
 
   const coord2 = await prisma.user.upsert({
     where: { username: 'coord2@commercium.io' },
-    update: {},
+    update: { passwordHash: defaultHash, isActive: true },
     create: {
       username: 'coord2@commercium.io',
       fullName: 'Marcus Vance (Room Coordinator)',
       role: Role.COORDINATOR,
-      passwordHash: dummyHash,
+      passwordHash: defaultHash,
       isActive: true,
     },
   });
@@ -56,12 +57,12 @@ async function main() {
   for (let i = 1; i <= 5; i++) {
     const judge = await prisma.user.upsert({
       where: { username: `judge${i}@commercium.io` },
-      update: {},
+      update: { passwordHash: defaultHash, isActive: true },
       create: {
         username: `judge${i}@commercium.io`,
         fullName: `Dr. Evaluation Judge ${i}`,
         role: Role.JUDGE,
-        passwordHash: dummyHash,
+        passwordHash: defaultHash,
         isActive: true,
       },
     });
@@ -193,12 +194,12 @@ async function main() {
     // Create participant user
     const pUser = await prisma.user.upsert({
       where: { username: `lead_${teamCode.toLowerCase()}@commercium.io` },
-      update: {},
+      update: { passwordHash: defaultHash, isActive: true },
       create: {
         username: `lead_${teamCode.toLowerCase()}@commercium.io`,
         fullName: `${tName} Team Lead`,
         role: Role.PARTICIPANT,
-        passwordHash: dummyHash,
+        passwordHash: defaultHash,
         isActive: true,
       },
     });
@@ -212,6 +213,30 @@ async function main() {
         roleInTeam: 'LEADER',
       },
     });
+
+    if (i === 0) {
+      const team1User = await prisma.user.upsert({
+        where: { username: 'team1@commercium.io' },
+        update: { passwordHash: defaultHash, isActive: true },
+        create: {
+          username: 'team1@commercium.io',
+          fullName: `${tName} Participant`,
+          role: Role.PARTICIPANT,
+          passwordHash: defaultHash,
+          isActive: true,
+        },
+      });
+
+      await prisma.teamMember.upsert({
+        where: { userId: team1User.id },
+        update: {},
+        create: {
+          teamId: team.id,
+          userId: team1User.id,
+          roleInTeam: 'MEMBER',
+        },
+      });
+    }
 
     // Seed TeamSubmission row
     await prisma.teamSubmission.upsert({
