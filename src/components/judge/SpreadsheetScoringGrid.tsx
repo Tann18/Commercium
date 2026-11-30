@@ -290,29 +290,30 @@ export function SpreadsheetScoringGrid({
               </span>
             )}
           </div>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Real-time spreadsheet scoring with Banker&apos;s Rounding, dynamic ranks, and arrow-key cell navigation.
-          </p>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="cm-actions-row">
           {lastSaved && (
             <span className="text-[11px] font-mono text-muted-foreground mr-2">
               Auto-saved: {lastSaved}
             </span>
           )}
-          <Button variant="outline" onClick={handleExportExcel} className="text-xs cursor-pointer">
-            <Download className="h-3.5 w-3.5 mr-1" />
-            Export (.xlsx)
-          </Button>
-          <Button
-            variant={freezeAll ? 'outline' : 'primary'}
-            onClick={handleFreezeToggle}
-            className="text-xs cursor-pointer"
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            className="cm-top-action"
           >
-            <Lock className="h-3.5 w-3.5 mr-1" />
-            {freezeAll ? 'Reopen Evaluations' : 'Submit & Freeze Grid'}
-          </Button>
+            <Download className="h-3.5 w-3.5" />
+            <span>Export (.xlsx)</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleFreezeToggle}
+            className={freezeAll ? 'cm-top-action' : 'cm-btn-orange'}
+          >
+            <Lock className="h-3.5 w-3.5" />
+            <span>{freezeAll ? 'Reopen Evaluations' : 'Submit & Freeze Grid'}</span>
+          </button>
         </div>
       </div>
 
