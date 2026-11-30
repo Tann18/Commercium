@@ -593,8 +593,8 @@
 
 .login-input-pwd {
   padding: 0 44px 0 44px;
-  font-size: 15px;
-  letter-spacing: 0.15em;
+  font-size: 14px;
+  letter-spacing: normal;
 }
 
 .login-eye {
