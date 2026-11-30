@@ -723,6 +723,29 @@
   border-color: #d6c8b8;
 }
 
+.cm-announcement-form {
+  padding: 24px;
+  display: grid;
+  gap: 16px;
+}
+
+.cm-field {
+  width: 100%;
+  border: 1px solid #e5dfd5;
+  border-radius: 9px;
+  padding: 12px 14px;
+  font-size: 13.5px;
+  color: var(--cm-ink);
+  background: #ffffff;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cm-field:focus {
+  border-color: #c94727;
+  box-shadow: 0 0 0 3px rgba(201, 71, 39, 0.1);
+}
+
 /* Modals */
 .cm-modal-backdrop {
   position: fixed;

@@ -388,7 +388,7 @@ export default function CoordinatorClient({ user }: { user?: any }) {
           <div className="cm-panel-head">
             <h2>Announcements</h2>
           </div>
-          <form onSubmit={handlePublishAnnouncement} className="p-6 grid gap-3.5">
+          <form onSubmit={handlePublishAnnouncement} className="cm-announcement-form">
             <input
               type="text"
               placeholder="Announcement title"
@@ -398,7 +398,7 @@ export default function CoordinatorClient({ user }: { user?: any }) {
                 setAnnTitle(e.target.value);
                 setAnnPublished(false);
               }}
-              className="w-full rounded-lg border border-[#e5dfd5] p-3 text-sm outline-none focus:border-[#c94727]"
+              className="cm-field"
             />
             <textarea
               placeholder="Write an announcement..."
@@ -409,13 +409,14 @@ export default function CoordinatorClient({ user }: { user?: any }) {
                 setAnnBody(e.target.value);
                 setAnnPublished(false);
               }}
-              className="w-full rounded-lg border border-[#e5dfd5] p-3 text-sm outline-none focus:border-[#c94727]"
+              className="cm-field"
+              style={{ minHeight: '130px', resize: 'vertical' }}
             />
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 pt-1">
               <button
                 type="submit"
                 className="cm-btn-orange"
-                style={{ background: '#c94727' }}
+                style={{ background: '#c94727', padding: '10px 18px' }}
               >
                 Publish announcement
               </button>
