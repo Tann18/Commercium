@@ -13,6 +13,7 @@ import {
   EyeOff,
   Check,
   X,
+  Trash2,
 } from 'lucide-react';
 import { AppShell, NavItem } from '@/components/AppShell';
 
@@ -100,6 +101,9 @@ export default function CoordinatorClient({ user }: { user?: any }) {
 
   // Modals for top-right Check In & Warnings buttons
   const [showCheckInModal, setShowCheckInModal] = useState(false);
+  const [pendingDeleteVerification, setPendingDeleteVerification] =
+    useState<DeskVerificationItem | null>(null);
+  const [deletingVerification, setDeletingVerification] = useState(false);
   const [showWarningsModal, setShowWarningsModal] = useState(false);
   const [warningTargetId, setWarningTargetId] = useState<string>(INITIAL_PARTICIPANTS[0].id);
   const [warningReason, setWarningReason] = useState('');
@@ -167,6 +171,34 @@ export default function CoordinatorClient({ user }: { user?: any }) {
       addHistory(`Approved 6-digit desk code for ${target.teamCode}`);
     }
     setNotification('Participant desk check-in verified and terminal unlocked.');
+  };
+
+  const handleConfirmDeleteVerification = async () => {
+    if (!pendingDeleteVerification) return;
+    setDeletingVerification(true);
+    try {
+      const res = await fetch(
+        `/api/coordinator/verifications/${pendingDeleteVerification.id}`,
+        { method: 'DELETE' }
+      );
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setNotification(err.error || 'Failed to remove check-in code.');
+        return;
+      }
+      setVerifications((prev) =>
+        prev.filter((v) => v.id !== pendingDeleteVerification.id)
+      );
+      addHistory(
+        `Removed check-in code for ${pendingDeleteVerification.fullName} (${pendingDeleteVerification.teamCode})`
+      );
+      setNotification(
+        `Removed check-in record for ${pendingDeleteVerification.fullName}.`
+      );
+      setPendingDeleteVerification(null);
+    } finally {
+      setDeletingVerification(false);
+    }
   };
 
   const handleIssueWarning = (e: React.FormEvent) => {
@@ -513,10 +545,59 @@ export default function CoordinatorClient({ user }: { user?: any }) {
                         <span>Approve</span>
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => setPendingDeleteVerification(v)}
+                      className="cm-modal-close"
+                      style={{ color: '#c94727' }}
+                      title="Remove check-in code"
+                      aria-label={`Remove check-in code for ${v.fullName}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 </div>
               ))}
             </div>
+
+            {pendingDeleteVerification && (
+              <div
+                style={{
+                  marginTop: '16px',
+                  padding: '14px 16px',
+                  borderRadius: '10px',
+                  border: '1px solid #f3c6bf',
+                  background: '#fff6f5',
+                }}
+              >
+                <div className="text-sm font-bold text-[#25231f]">
+                  Delete check-in code for {pendingDeleteVerification.fullName} (
+                  {pendingDeleteVerification.teamCode})?
+                </div>
+                <p className="text-xs text-[#77746d] mt-1 mb-3">
+                  This permanently deletes the verification record from the database and cannot be undone.
+                </p>
+                <div className="cm-actions-row">
+                  <button
+                    type="button"
+                    disabled={deletingVerification}
+                    onClick={() => setPendingDeleteVerification(null)}
+                    className="cm-top-action"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deletingVerification}
+                    onClick={handleConfirmDeleteVerification}
+                    className="cm-btn-orange"
+                    style={{ background: '#c94727' }}
+                  >
+                    {deletingVerification ? 'Deleting…' : 'Confirm Delete'}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

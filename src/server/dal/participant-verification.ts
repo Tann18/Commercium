@@ -279,4 +279,42 @@ export class ParticipantVerificationDAL {
       usedAtUtc: updated.usedAtUtc?.toISOString(),
     };
   }
+
+  static async deleteDeskVerification(ctx: SessionContext, verificationId: string) {
+    if (ctx.user.role !== Role.COORDINATOR && ctx.user.role !== Role.ADMIN) {
+      throw new AuthorizationError('Only coordinators and administrators can delete desk verifications');
+    }
+
+    const verification = await prisma.participantLoginVerification.findUnique({
+      where: { id: verificationId },
+    });
+
+    if (!verification) {
+      throw new NotFoundError('Verification request not found');
+    }
+
+    if (ctx.user.role === Role.COORDINATOR) {
+      const assignment = await prisma.coordinatorAssignment.findUnique({
+        where: {
+          roomId_userId: {
+            roomId: verification.roomId,
+            userId: ctx.user.id,
+          },
+        },
+      });
+
+      if (!assignment) {
+        throw new AuthorizationError("Coordinator is not assigned to this participant's room");
+      }
+    }
+
+    await prisma.participantLoginVerification.delete({
+      where: { id: verificationId },
+    });
+
+    return {
+      success: true,
+      verificationId,
+    };
+  }
 }
