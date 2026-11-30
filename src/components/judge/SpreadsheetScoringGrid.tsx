@@ -138,6 +138,14 @@ export function SpreadsheetScoringGrid({
       ...p,
       totalScore: roundHalfEven(total, 2),
     };
+  }).sort((a, b) => {
+    if (Boolean(a.isRecused) !== Boolean(b.isRecused)) {
+      return a.isRecused ? 1 : -1;
+    }
+    if (b.totalScore !== a.totalScore) {
+      return b.totalScore - a.totalScore;
+    }
+    return a.code.localeCompare(b.code);
   });
 
   // Sort descending by score for ranking
