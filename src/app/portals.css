@@ -544,19 +544,19 @@
   font-size: 12px;
   font-weight: 700;
   color: #26784f;
-  background: #eaf5ee;
-  padding: 6px 11px;
-  border-radius: 20px;
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
 }
 
 .cm-status-pill.pending {
   color: #9b5b25;
-  background: #fff3e6;
+  background: transparent;
 }
 
 .cm-status-pill.incomplete {
   color: #bd5145;
-  background: #fff0ed;
+  background: transparent;
 }
 
 .cm-status-dot {
