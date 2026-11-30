@@ -297,16 +297,6 @@ export function ControlledCaseViewerModal({
             <Lock className="h-3.5 w-3.5 text-primary" />
             <span>Copy, Cut, and Print Disabled</span>
           </div>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onClose();
-            }}
-            className="px-4 py-1.5 rounded-lg bg-secondary hover:bg-accent text-foreground font-semibold text-xs border border-border transition-colors cursor-pointer shadow-xs font-sans"
-          >
-            Close Brief
-          </button>
         </div>
       </div>
     </div>
