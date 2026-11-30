@@ -114,15 +114,11 @@ export function ControlledCaseViewerModal({
 
           <div className="cm-actions-row">
             {/* Document Switcher */}
-            <div className="flex items-center gap-1 rounded-xl bg-[#f3eee6] p-1 border border-[#e5dfd5]">
+            <div className="cm-case-switcher">
               <button
                 type="button"
                 onClick={() => setActiveDocument('primary')}
-                className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                  activeDocument === 'primary'
-                    ? 'bg-white text-[#292521] shadow-xs'
-                    : 'text-[#786f66] hover:text-[#292521]'
-                }`}
+                className={`cm-case-tab ${activeDocument === 'primary' ? 'active' : ''}`}
               >
                 Primary Case Brief
               </button>
@@ -132,9 +128,10 @@ export function ControlledCaseViewerModal({
                   onClick={() => setActiveDocument('crisis')}
                   style={{
                     backgroundColor: activeDocument === 'crisis' ? '#d85b49' : 'transparent',
-                    color: activeDocument === 'crisis' ? '#ffffff' : '#d85b49',
+                    color: activeDocument === 'crisis' ? '#ffffff' : '#c94727',
+                    borderColor: activeDocument === 'crisis' ? '#b84333' : 'transparent',
                   }}
-                  className="px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer"
+                  className="cm-case-tab"
                 >
                   Crisis Scenario 2.0
                 </button>

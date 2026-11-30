@@ -968,6 +968,39 @@
   gap: 20px;
 }
 
+.cm-case-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: #efe9df;
+  border: 1px solid #cfc2b2;
+}
+
+.cm-case-tab {
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 7px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 7px;
+  cursor: pointer;
+  color: #655b54;
+  transition: all 0.15s ease;
+}
+
+.cm-case-tab:hover {
+  color: #292521;
+}
+
+.cm-case-tab.active {
+  background: #ffffff;
+  color: #292521;
+  border-color: #cfc2b2;
+  box-shadow: 0 1px 3px rgba(41, 37, 33, 0.08);
+}
+
 /* Mobile Header */
 .cm-mobile-bar {
   display: none;
