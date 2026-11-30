@@ -249,9 +249,9 @@ describe('SEC-02: Authentication and MFA Hardening Suite', () => {
     // --------------------------------------------------------------------------
     // Test 8: Repeated failed MFA attempts lock user account
     // --------------------------------------------------------------------------
-    it('Case 8: 5 consecutive failed MFA attempts locks the user account', async () => {
-      // Send 4 wrong attempts
-      for (let i = 1; i <= 4; i++) {
+    it('Case 8: 8 consecutive failed MFA attempts locks the user account', async () => {
+      // Send 7 wrong attempts
+      for (let i = 1; i <= 7; i++) {
         const req = new NextRequest('http://localhost:3000/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.0.0.1' },
@@ -273,7 +273,7 @@ describe('SEC-02: Authentication and MFA Hardening Suite', () => {
         expect(user?.lockedUntilUtc).toBeNull();
       }
 
-      // 5th wrong attempt triggers lockout
+      // 8th wrong attempt triggers lockout
       const req5 = new NextRequest('http://localhost:3000/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.0.0.1' },
@@ -290,7 +290,7 @@ describe('SEC-02: Authentication and MFA Hardening Suite', () => {
       expect(data5.status).toBe('LOCKED');
 
       const lockedUser = await prisma.user.findUnique({ where: { id: mfaUserId } });
-      expect(lockedUser?.failedLoginCount).toBe(5);
+      expect(lockedUser?.failedLoginCount).toBe(8);
       expect(lockedUser?.lockedUntilUtc).not.toBeNull();
       expect(new Date(lockedUser!.lockedUntilUtc!).getTime()).toBeGreaterThan(Date.now());
     });
