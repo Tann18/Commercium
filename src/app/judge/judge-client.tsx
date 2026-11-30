@@ -376,26 +376,23 @@ export default function JudgeDeskClient({ user }: { user?: any }) {
             <h2>SUBMISSION DELIVERABLES</h2>
             <span className="cm-count-pill">{teams.length} Blind Packets</span>
           </div>
-          <div className="divide-y divide-[#f0ede7]">
+          <div className="cm-history-list">
             {teams.map((team) => (
-              <div
-                key={team.id}
-                className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 hover:bg-[#fdfcf9]"
-              >
-                <div className="flex items-center gap-3.5">
+              <div key={team.id} className="cm-history-row">
+                <div className="cm-round-title">
                   <div className="cm-round-icon">
                     <FileText className="h-5 w-5" />
                   </div>
-                  <div>
+                  <div className="cm-round-meta">
                     <div className="text-sm font-extrabold text-[#26342D]">
                       Finance_R1_{team.code}.pdf
                     </div>
-                    <div className="text-xs text-[#786f66] mt-0.5">
+                    <div className="text-xs text-[#786f66] mt-1">
                       Blind Participant Packet · S3 Quarantine Verified · 2.41 MB
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="cm-actions-row" style={{ gap: '16px' }}>
                   <span
                     className={`cm-status-pill ${
                       team.status === 'Finalised'
