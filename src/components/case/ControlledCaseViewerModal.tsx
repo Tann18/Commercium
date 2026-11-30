@@ -39,6 +39,12 @@ export function ControlledCaseViewerModal({
   }, [isOpen, initialDocument]);
 
   useEffect(() => {
+    if (isOpen) {
+      setActiveDocument(initialDocument);
+    }
+  }, [isOpen, initialDocument]);
+
+  useEffect(() => {
     if (contentRef.current) {
       contentRef.current.scrollTop = 0;
     }
@@ -86,66 +92,49 @@ export function ControlledCaseViewerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-background/80 backdrop-blur-md select-none"
+      className="cm-case-backdrop"
       onContextMenu={(e) => e.preventDefault()}
       onClick={onClose}
     >
       <div
-        className="relative flex flex-col h-[90vh] w-full max-w-5xl rounded-2xl border border-border bg-card shadow-2xl overflow-hidden"
+        className="cm-case-modal"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5 bg-muted/40 shrink-0">
+        <div className="cm-case-header">
           <div>
-            <h3 className="font-display text-lg text-foreground font-semibold">
+            <h3 className="text-lg font-extrabold text-[#292521] m-0">
               Controlled Case Viewer
             </h3>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Document watermarked for: <span className="font-semibold text-primary font-mono">{cleanParticipant}</span>
+            <p className="text-xs text-[#786f66] mt-0.5 mb-0">
+              Document watermarked for:{' '}
+              <span className="font-semibold text-[#a85d2b] font-mono">{cleanParticipant}</span>
             </p>
           </div>
 
-          <div className="flex items-center gap-4 sm:gap-5">
+          <div className="cm-actions-row">
             {/* Document Switcher */}
-            <div className="flex items-center gap-1 rounded-xl bg-secondary/60 p-1 border border-border/80 shadow-xs">
+            <div className="flex items-center gap-1 rounded-xl bg-[#f3eee6] p-1 border border-[#e5dfd5]">
               <button
                 type="button"
-                onClick={() => {
-                  if (activeDocument === 'primary') {
-                    onClose();
-                  } else {
-                    setActiveDocument('primary');
-                  }
-                }}
+                onClick={() => setActiveDocument('primary')}
                 className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
                   activeDocument === 'primary'
-                    ? 'bg-card text-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
+                    ? 'bg-white text-[#292521] shadow-xs'
+                    : 'text-[#786f66] hover:text-[#292521]'
                 }`}
-                title={activeDocument === 'primary' ? 'Click to close case brief' : 'Switch to Primary Case Brief'}
               >
                 Primary Case Brief
               </button>
               {hasCrisisScenario && (
                 <button
                   type="button"
-                  onClick={() => {
-                    if (activeDocument === 'crisis') {
-                      onClose();
-                    } else {
-                      setActiveDocument('crisis');
-                    }
-                  }}
+                  onClick={() => setActiveDocument('crisis')}
                   style={{
-                    backgroundColor: activeDocument === 'crisis' ? '#e0533c' : 'transparent',
-                    color: activeDocument === 'crisis' ? '#ffffff' : '#e0533c',
+                    backgroundColor: activeDocument === 'crisis' ? '#d85b49' : 'transparent',
+                    color: activeDocument === 'crisis' ? '#ffffff' : '#d85b49',
                   }}
-                  className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                    activeDocument === 'crisis'
-                      ? 'shadow-xs'
-                      : 'hover:bg-[#e0533c]/10'
-                  }`}
-                  title={activeDocument === 'crisis' ? 'Click to close crisis scenario' : 'Switch to Crisis Scenario'}
+                  className="px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer"
                 >
                   Crisis Scenario 2.0
                 </button>
@@ -158,7 +147,7 @@ export function ControlledCaseViewerModal({
                 e.stopPropagation();
                 onClose();
               }}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-border bg-background hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30 text-xs font-semibold text-foreground transition-all cursor-pointer shadow-xs shrink-0"
+              className="cm-top-action"
               title="Close case brief (Esc)"
               aria-label="Close case brief"
             >
@@ -170,14 +159,14 @@ export function ControlledCaseViewerModal({
 
         {/* Copy/Print Warning Toast */}
         {copyWarning && (
-          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 rounded-xl border border-coral/30 bg-card px-4 py-2.5 text-xs font-medium text-coral shadow-lg animate-in fade-in slide-in-from-top-2">
+          <div className="mx-6 mt-3 flex items-center gap-2 rounded-xl border border-[#f3c6bf] bg-[#fff0ed] px-4 py-2.5 text-xs font-medium text-[#bd5145] shrink-0">
             <ShieldAlert className="h-4 w-4 shrink-0" />
             <span>{copyWarning}</span>
           </div>
         )}
 
         {/* Document Content Canvas Area with Dynamic Diagonal Watermark */}
-        <div ref={contentRef} className="relative flex-1 overflow-y-auto p-6 sm:p-12 font-sans bg-background">
+        <div ref={contentRef} className="cm-case-body">
           {/* Subtle Secure Watermark (SVG background pattern behind text) */}
           <div
             className="pointer-events-none absolute inset-0 select-none overflow-hidden"
@@ -191,7 +180,7 @@ export function ControlledCaseViewerModal({
 
           {/* Document Content */}
           {activeDocument === 'primary' ? (
-            <div className="relative max-w-3xl mx-auto space-y-6 text-foreground leading-relaxed" style={{ zIndex: 2 }}>
+            <div className="cm-case-doc">
               <div className="border-b border-border pb-4">
                 <span className="text-xs uppercase tracking-widest text-primary font-mono font-bold">
                   Commercium 3.0 · Flagship Case 01
@@ -255,7 +244,7 @@ export function ControlledCaseViewerModal({
               </section>
             </div>
           ) : (
-            <div className="relative max-w-3xl mx-auto space-y-6 text-foreground leading-relaxed" style={{ zIndex: 2 }}>
+            <div className="cm-case-doc">
               <div className="rounded-xl border border-[#e0533c]/40 bg-[#e0533c]/10 p-5">
                 <div className="flex items-center gap-3">
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#e0533c] text-white font-bold shrink-0">
