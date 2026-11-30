@@ -238,11 +238,7 @@ export default function CoordinatorClient({ user }: { user?: any }) {
       nav={navItems}
       headerVariant="topline"
       eyebrow="COMMERCIUM 3.0"
-      title={
-        <>
-          COORDINATOR <span style={{ color: '#c94727' }}>ROOM</span>
-        </>
-      }
+      title="COORDINATOR ROOM"
       actions={
         <div className="flex items-center gap-2.5">
           <button

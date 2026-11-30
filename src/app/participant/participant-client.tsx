@@ -328,11 +328,7 @@ export default function ParticipantClient({ user }: { user?: any }) {
     activeTab === 'room'
       ? {
           eyebrow: 'Commercium 3.0',
-          title: (
-            <>
-              Room: <span style={{ color: '#A66A3A' }}>High Command</span>
-            </>
-          ),
+          title: 'Room: High Command',
           subtitle: undefined,
           headerMeta: (
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mt-3 text-[13px] text-[#786f66]">
