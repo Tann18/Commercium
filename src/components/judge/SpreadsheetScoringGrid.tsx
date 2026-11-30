@@ -374,13 +374,11 @@ export function SpreadsheetScoringGrid({
                   {/* Rank */}
                   <td className="p-3 text-center">
                     <span
-                      className={`inline-flex items-center justify-center font-mono font-bold text-xs px-2 py-0.5 rounded ${
-                        isFirst
-                          ? 'bg-amber-500/20 text-amber-500 border border-amber-500/30'
-                          : 'text-muted-foreground'
+                      className={`inline-flex items-center justify-center font-mono font-bold text-xs ${
+                        isFirst ? 'text-[#c94727]' : 'text-muted-foreground'
                       }`}
                     >
-                      {isFirst && <Trophy className="h-3 w-3 mr-1 text-amber-500" />}
+                      {isFirst && <Trophy className="h-3 w-3 mr-1 text-[#c94727]" />}
                       {rank}
                     </span>
                   </td>
