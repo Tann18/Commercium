@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { prisma } from '../db/client';
-import { CredentialService } from '../auth/credentials';
+import { CredentialService, MAX_FAILED_ATTEMPTS } from '../auth/credentials';
 import { MfaService } from '../auth/mfa';
 import { RateLimiter } from '../auth/rate-limiter';
 import { SessionResolver } from './session-resolver';
@@ -118,7 +118,7 @@ export class AuthDAL {
 
       return {
         status: 'INVALID_CREDENTIALS',
-        message: `Invalid credentials. ${5 - newFailureCount} attempts remaining before account lockout.`,
+        message: `Invalid credentials. ${Math.max(0, MAX_FAILED_ATTEMPTS - newFailureCount)} attempts remaining before account lockout.`,
       };
     }
 

@@ -3,8 +3,8 @@ import { verify as verifyArgon2 } from '@node-rs/argon2';
 
 const KEY_LENGTH = 64;
 const SALT_LENGTH = 16;
-const MAX_FAILED_ATTEMPTS = 5;
-const LOCKOUT_DURATION_MINUTES = 15;
+export const MAX_FAILED_ATTEMPTS = 8;
+export const LOCKOUT_DURATION_MINUTES = 5;
 
 export class CredentialService {
   /**
