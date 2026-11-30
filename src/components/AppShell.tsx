@@ -392,19 +392,20 @@ export function AppShell({
 
       {/* Built-in Grievance Modal */}
       {grievanceOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-[#e8e1d8] bg-white p-6 shadow-2xl">
-            <div className="flex items-center justify-between mb-4">
+        <div className="cm-modal-backdrop" onClick={() => setGrievanceOpen(false)}>
+          <div className="cm-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="cm-modal-header">
               <div>
                 <div className="cm-eyebrow">COMMERCIUM 3.0</div>
-                <h2 className="text-lg font-extrabold text-[#292521] mt-1">
+                <h2 className="text-lg font-extrabold text-[#292521] mt-1 m-0">
                   Submit Grievance
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setGrievanceOpen(false)}
-                className="rounded-lg p-1.5 text-[#786f66] hover:bg-[#f5efe6]"
+                className="cm-modal-close"
+                aria-label="Close modal"
               >
                 <X className="h-4 w-4" />
               </button>

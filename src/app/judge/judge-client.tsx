@@ -16,6 +16,7 @@ import {
   AlertCircle,
   Flag,
   Lock,
+  X,
 } from 'lucide-react';
 import { AppShell, NavItem } from '@/components/AppShell';
 import { SpreadsheetScoringGrid } from '@/components/judge/SpreadsheetScoringGrid';
@@ -460,12 +461,24 @@ export default function JudgeDeskClient({ user }: { user?: any }) {
 
       {/* Conflict of Interest Recusal Modal */}
       {showRecusal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-[#e8e1d8] bg-white p-6 shadow-2xl">
-            <div className="cm-eyebrow">BLIND JUDGING PROTOCOL</div>
-            <h2 className="text-lg font-extrabold text-[#26342D] mt-1">
-              Declare Conflict of Interest
-            </h2>
+        <div className="cm-modal-backdrop" onClick={() => setShowRecusalModal(false)}>
+          <div className="cm-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="cm-modal-header">
+              <div>
+                <div className="cm-eyebrow">BLIND JUDGING PROTOCOL</div>
+                <h2 className="text-lg font-extrabold text-[#26342D] mt-1 m-0">
+                  Declare Conflict of Interest
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowRecusalModal(false)}
+                className="cm-modal-close"
+                aria-label="Close modal"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
             <p className="text-xs text-[#786f66] mt-1">
               Select the participant ID and state your conflict reason. Recused scores are excluded from trimmed mean aggregation.
             </p>

@@ -455,34 +455,38 @@ export default function CoordinatorClient({ user }: { user?: any }) {
 
       {/* Check-In Desk Verification Modal */}
       {showCheckInModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-xl rounded-2xl border border-[#e8e3da] bg-white p-6 shadow-2xl">
-            <div className="flex items-center justify-between mb-4">
+        <div className="cm-modal-backdrop" onClick={() => setShowCheckInModal(false)}>
+          <div
+            className="cm-modal-card cm-modal-card--wide"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="cm-modal-header">
               <div>
                 <div className="cm-eyebrow">DESK VERIFICATION</div>
-                <h2 className="text-lg font-extrabold text-[#25231f] mt-1">
+                <h2 className="text-lg font-extrabold text-[#25231f] mt-1 m-0">
                   Participant Check-In Codes
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setShowCheckInModal(false)}
-                className="rounded-lg p-1.5 text-[#77746d] hover:bg-[#f3eee6]"
+                className="cm-modal-close"
+                aria-label="Close modal"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="divide-y divide-[#f0ede7] max-h-80 overflow-y-auto">
+            <div className="cm-modal-list">
               {verifications.map((v) => (
-                <div key={v.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div key={v.id} className="cm-modal-row">
                   <div>
                     <div className="text-sm font-bold text-[#25231f]">
                       {v.fullName} · <span className="text-[#c94727]">{v.teamCode}</span>
                     </div>
-                    <div className="text-xs text-[#77746d]">{v.teamName}</div>
+                    <div className="text-xs text-[#77746d] mt-0.5">{v.teamName}</div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-bold bg-[#f7f5f0] px-2.5 py-1 rounded border border-[#e8e3da]">
+                    <span className="cm-code-pill">
                       {revealedCodes[v.id] ? v.code : '••••••'}
                     </span>
                     <button
@@ -490,7 +494,7 @@ export default function CoordinatorClient({ user }: { user?: any }) {
                       onClick={() =>
                         setRevealedCodes((prev) => ({ ...prev, [v.id]: !prev[v.id] }))
                       }
-                      className="p-1.5 rounded border border-[#e8e3da] text-[#514e48]"
+                      className="cm-modal-close"
                       title="Toggle code visibility"
                     >
                       {revealedCodes[v.id] ? (
@@ -505,7 +509,7 @@ export default function CoordinatorClient({ user }: { user?: any }) {
                       <button
                         type="button"
                         onClick={() => handleApproveVerification(v.id)}
-                        className="cm-btn-orange !py-1.5 !px-3"
+                        className="cm-btn-orange"
                       >
                         <Check className="h-3.5 w-3.5" />
                         <span>Approve</span>
@@ -521,19 +525,20 @@ export default function CoordinatorClient({ user }: { user?: any }) {
 
       {/* Issue Warning Modal */}
       {showWarningsModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-[#e8e3da] bg-white p-6 shadow-2xl">
-            <div className="flex items-center justify-between mb-4">
+        <div className="cm-modal-backdrop" onClick={() => setShowWarningsModal(false)}>
+          <div className="cm-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="cm-modal-header">
               <div>
                 <div className="cm-eyebrow">DISCIPLINARY LOG</div>
-                <h2 className="text-lg font-extrabold text-[#25231f] mt-1">
+                <h2 className="text-lg font-extrabold text-[#25231f] mt-1 m-0">
                   Issue Participant Warning
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setShowWarningsModal(false)}
-                className="rounded-lg p-1.5 text-[#77746d] hover:bg-[#f3eee6]"
+                className="cm-modal-close"
+                aria-label="Close modal"
               >
                 <X className="h-4 w-4" />
               </button>
