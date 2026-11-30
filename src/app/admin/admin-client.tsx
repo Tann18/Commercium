@@ -493,13 +493,19 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
           <p className="text-xs text-[#777d71] m-0">
             Upload a CSV or XLSX roster to validate and generate blind Commercium 3.0 credentials.
           </p>
-          <div className="flex flex-wrap items-center gap-3 pt-2">
-            <input
-              type="file"
-              accept=".csv,.xlsx"
-              onChange={(e) => setBulkFile(e.target.files?.[0] || null)}
-              className="text-xs text-[#4e584e]"
-            />
+          <div className="cm-actions-row" style={{ gap: '12px', paddingTop: '8px' }}>
+            <label className="cm-upload-trigger" style={{ marginTop: 0 }}>
+              <span>Choose File</span>
+              <input
+                type="file"
+                accept=".csv,.xlsx"
+                className="hidden"
+                onChange={(e) => setBulkFile(e.target.files?.[0] || null)}
+              />
+            </label>
+            <span className="text-xs font-medium text-[#777d71]">
+              {bulkFile ? bulkFile.name : 'No file chosen'}
+            </span>
             <button
               type="button"
               disabled={!bulkFile || bulkLoading}
