@@ -115,7 +115,7 @@ async function main() {
     create: { roomId: roomAlpha.id, userId: coord2.id },
   });
 
-  // 6. Seed Round
+  // 6. Seed Round as DRAFT first (DB trigger freezes criteria/scoring rules once RELEASED)
   const round1 = await prisma.round.upsert({
     where: { roomId_roundNumber: { roomId: roomAlpha.id, roundNumber: 1 } },
     update: {},
@@ -124,7 +124,7 @@ async function main() {
       roundNumber: 1,
       title: 'Round 1: Preliminary Architecture & Design Deck',
       description: 'Upload system architecture diagrams and financial feasibility report (PDF or OOXML).',
-      status: RoundStatus.RELEASED,
+      status: RoundStatus.DRAFT,
       scheduledReleaseUtc: new Date(now.getTime() - 3600000 * 2), // Released 2h ago
       deadlineUtc: new Date(now.getTime() + 3600000 * 4), // Closes in 4h
       gracePeriodSeconds: 120, // 2 minutes grace
@@ -135,42 +135,46 @@ async function main() {
   });
 
   // 7. Seed Scoring Rule Version & Criteria
-  const scoringRule = await prisma.scoringRuleVersion.upsert({
+  const existingRule = await prisma.scoringRuleVersion.findUnique({
     where: { roundId_versionNumber: { roundId: round1.id, versionNumber: 1 } },
-    update: {},
-    create: {
-      roundId: round1.id,
-      versionNumber: 1,
-      criterionAggregation: CriterionAggregationType.WEIGHTED_AVERAGE,
-      judgeAggregation: JudgeAggregationType.TRIMMED_MEAN,
-      roundingDecimals: 2,
-      isActive: true,
-    },
   });
 
-  const criteriaData = [
-    { name: 'Technical Depth & Architecture', maxMarks: 30, weight: 1.5, orderIndex: 1 },
-    { name: 'Financial Model Viability', maxMarks: 25, weight: 1.25, orderIndex: 2 },
-    { name: 'Security & Threat Modeling', maxMarks: 25, weight: 1.25, orderIndex: 3 },
-    { name: 'Clarity & Presentation Quality', maxMarks: 20, weight: 1.0, orderIndex: 4 },
-  ];
+  if (!existingRule && round1.status === RoundStatus.DRAFT) {
+    const scoringRule = await prisma.scoringRuleVersion.create({
+      data: {
+        roundId: round1.id,
+        versionNumber: 1,
+        criterionAggregation: CriterionAggregationType.WEIGHTED_AVERAGE,
+        judgeAggregation: JudgeAggregationType.TRIMMED_MEAN,
+        roundingDecimals: 2,
+        isActive: true,
+      },
+    });
 
-  for (const crit of criteriaData) {
-    await prisma.evaluationCriterion.upsert({
-      where: {
-        scoringRuleVersionId_orderIndex: {
+    const criteriaData = [
+      { name: 'Technical Depth & Architecture', maxMarks: 30, weight: 1.5, orderIndex: 1 },
+      { name: 'Financial Model Viability', maxMarks: 25, weight: 1.25, orderIndex: 2 },
+      { name: 'Security & Threat Modeling', maxMarks: 25, weight: 1.25, orderIndex: 3 },
+      { name: 'Clarity & Presentation Quality', maxMarks: 20, weight: 1.0, orderIndex: 4 },
+    ];
+
+    for (const crit of criteriaData) {
+      await prisma.evaluationCriterion.create({
+        data: {
           scoringRuleVersionId: scoringRule.id,
+          name: crit.name,
+          maxMarks: crit.maxMarks,
+          weight: crit.weight,
           orderIndex: crit.orderIndex,
         },
-      },
-      update: {},
-      create: {
-        scoringRuleVersionId: scoringRule.id,
-        name: crit.name,
-        maxMarks: crit.maxMarks,
-        weight: crit.weight,
-        orderIndex: crit.orderIndex,
-      },
+      });
+    }
+  }
+
+  if (round1.status === RoundStatus.DRAFT) {
+    await prisma.round.update({
+      where: { id: round1.id },
+      data: { status: RoundStatus.RELEASED },
     });
   }
 
