@@ -295,7 +295,7 @@ export function ControlledCaseViewerModal({
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-3 bg-muted/30 text-xs text-muted-foreground shrink-0 font-mono">
           <div className="flex items-center gap-2">
             <Lock className="h-3.5 w-3.5 text-primary" />
-            <span>Digital Rights Management: Copy, Cut, and Print Disabled</span>
+            <span>Copy, Cut, and Print Disabled</span>
           </div>
           <button
             type="button"
