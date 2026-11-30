@@ -429,13 +429,13 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
               </table>
             </div>
 
-            <div className="flex justify-end gap-5 pt-3 text-[11px] text-[#777d72]">
-              <span className="inline-flex items-center gap-1.5">
-                <i className="inline-block h-2 w-2 rounded-full bg-[#6e9670]" />
+            <div className="flex justify-end pt-3 text-[11px] text-[#777d72]" style={{ gap: '18px' }}>
+              <span className="inline-flex items-center" style={{ gap: '6px' }}>
+                <i className="inline-block h-2 w-2 rounded-full" style={{ background: '#6e9670' }} />
                 Active
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <i className="inline-block h-2 w-2 rounded-full bg-[#c7c8bf]" />
+              <span className="inline-flex items-center" style={{ gap: '6px' }}>
+                <i className="inline-block h-2 w-2 rounded-full" style={{ background: '#c7c8bf' }} />
                 Inactive
               </span>
             </div>
