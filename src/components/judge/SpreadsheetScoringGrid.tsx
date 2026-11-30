@@ -288,7 +288,6 @@ export function SpreadsheetScoringGrid({
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-xl border border-border bg-card/60 p-4">
         <div>
           <div className="flex items-center gap-2">
-            <Table className="h-5 w-5 text-primary" />
             <h3 className="font-display text-lg font-bold text-foreground">
               Multi-Participant Evaluation Grid
             </h3>
