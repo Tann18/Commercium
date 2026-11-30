@@ -246,16 +246,14 @@ export default function CoordinatorClient({ user }: { user?: any }) {
             onClick={() => setShowCheckInModal(true)}
             className="cm-top-action"
           >
-            <KeyRound className="h-3.5 w-3.5" />
-            <span>Check In</span>
+            Check In
           </button>
           <button
             type="button"
             onClick={() => setShowWarningsModal(true)}
             className="cm-top-action"
           >
-            <AlertTriangle className="h-3.5 w-3.5 text-[#c94727]" />
-            <span>Warnings</span>
+            Warnings
           </button>
         </div>
       }
