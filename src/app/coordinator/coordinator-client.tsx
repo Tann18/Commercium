@@ -240,7 +240,7 @@ export default function CoordinatorClient({ user }: { user?: any }) {
       eyebrow="COMMERCIUM 3.0"
       title="COORDINATOR ROOM"
       actions={
-        <div className="flex items-center gap-2.5">
+        <div className="cm-actions-row">
           <button
             type="button"
             onClick={() => setShowCheckInModal(true)}
@@ -437,12 +437,12 @@ export default function CoordinatorClient({ user }: { user?: any }) {
             <h2>History</h2>
             <span className="cm-count-pill">{history.length} Events</span>
           </div>
-          <div className="divide-y divide-[#f0ede7]">
+          <div className="cm-history-list">
             {history.map((item, i) => (
-              <div key={i} className="flex items-center justify-between gap-4 px-5 py-4 text-sm">
+              <div key={i} className="cm-history-row">
                 <div>
-                  <div className="font-semibold text-[#25231f]">{item.action}</div>
-                  <div className="text-xs text-[#77746d] mt-0.5">Actor: {item.actor}</div>
+                  <div className="text-sm font-semibold text-[#25231f]">{item.action}</div>
+                  <div className="text-xs text-[#77746d] mt-1">Actor: {item.actor}</div>
                 </div>
                 <span className="text-xs font-mono text-[#77746d] shrink-0">{item.time}</span>
               </div>

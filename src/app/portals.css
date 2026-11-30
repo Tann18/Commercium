@@ -746,6 +746,35 @@
   box-shadow: 0 0 0 3px rgba(201, 71, 39, 0.1);
 }
 
+.cm-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.cm-history-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.cm-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 20px 24px;
+  border-bottom: 1px solid #f0ede7;
+}
+
+.cm-history-row:last-child {
+  border-bottom: 0;
+}
+
+.cm-history-row:hover {
+  background: #fdfcf9;
+}
+
 /* Modals */
 .cm-modal-backdrop {
   position: fixed;
