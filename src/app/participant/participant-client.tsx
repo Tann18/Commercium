@@ -331,7 +331,7 @@ export default function ParticipantClient({ user }: { user?: any }) {
           title: 'Room: High Command',
           subtitle: undefined,
           headerMeta: (
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mt-3 text-[13px] text-[#786f66]">
+            <div className="cm-coord-row">
               <strong className="text-[#292521] font-bold">Event coordinators:</strong>
               <span>
                 Rahul Baarathi{' '}
@@ -348,7 +348,7 @@ export default function ParticipantClient({ user }: { user?: any }) {
             </div>
           ),
           actions: (
-            <div className="flex items-center gap-2">
+            <div className="cm-actions-row">
               <button
                 type="button"
                 onClick={() => openCaseModal('primary')}
@@ -460,17 +460,13 @@ export default function ParticipantClient({ user }: { user?: any }) {
 
             return (
               <article key={round.id} className="cm-round-card">
-                <div className="flex items-center gap-3.5">
+                <div className="cm-round-title">
                   <div className="cm-round-icon" aria-hidden="true">
                     <Flag className="h-5 w-5" />
                   </div>
-                  <div>
-                    <h3 className="text-[15px] font-bold text-[#292521] m-0">
-                      {round.roundLabel}
-                    </h3>
-                    <p className="text-[12.5px] text-[#786f66] mt-0.5 mb-0">
-                      {round.caseLabel}
-                    </p>
+                  <div className="cm-round-meta">
+                    <h3>{round.roundLabel}</h3>
+                    <p>{round.caseLabel}</p>
                   </div>
                 </div>
 
@@ -491,14 +487,12 @@ export default function ParticipantClient({ user }: { user?: any }) {
                   </button>
                 </div>
 
-                <div className="md:justify-self-end min-w-[130px]">
+                <div className="cm-round-state">
                   <span className={statusClass}>
                     <i className="cm-status-dot" />
                     {round.statusText}
                   </span>
-                  <span className="block md:text-right text-[#898178] text-[11px] mt-1.5">
-                    {round.hint}
-                  </span>
+                  <span className="cm-round-hint">{round.hint}</span>
                 </div>
               </article>
             );

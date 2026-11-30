@@ -462,6 +462,49 @@
   border: 1px solid #f6dfca;
 }
 
+.cm-round-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.cm-round-meta h3 {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--cm-ink);
+  margin: 0 0 4px;
+}
+
+.cm-round-meta p {
+  font-size: 12.5px;
+  color: var(--cm-muted);
+  margin: 0;
+}
+
+.cm-round-state {
+  justify-self: end;
+  min-width: 135px;
+  text-align: right;
+}
+
+.cm-round-hint {
+  display: block;
+  text-align: right;
+  color: #898178;
+  font-size: 11px;
+  margin-top: 7px;
+}
+
+.cm-coord-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin-top: 13px;
+  color: var(--cm-muted);
+  font-size: 13px;
+}
+
 .cm-timer-time {
   font-variant-numeric: tabular-nums;
   font-size: 19px;
