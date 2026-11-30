@@ -260,30 +260,6 @@ export function AppShell({
           </span>
         </header>
 
-        {/* Mobile Horizontal Tabs */}
-        {allNavItems.length > 0 && (
-          <div className="flex md:hidden border-b border-[#e8e1d8] bg-[#fffdf9] overflow-x-auto px-3 py-2 gap-1.5">
-            {allNavItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={item.onClick}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
-                    item.active
-                      ? 'bg-[#fff0e4] text-[#9a5525] border border-[#f5dcc7]'
-                      : 'text-[#655b54] bg-white border border-[#e8e1d8]'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5 shrink-0" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
         {/* Mobile Slide-Over Drawer */}
         {mobileMenuOpen && (
           <div className="fixed inset-0 z-50 flex md:hidden">
