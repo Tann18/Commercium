@@ -512,7 +512,6 @@ export default function ParticipantClient({ user }: { user?: any }) {
                   <th>Ver</th>
                   <th>File Name</th>
                   <th>Size</th>
-                  <th>SHA-256 Digest</th>
                   <th>Submitted</th>
                   <th>Status</th>
                 </tr>
@@ -523,12 +522,6 @@ export default function ParticipantClient({ user }: { user?: any }) {
                     <td className="font-bold text-[#A66A3A]">v{v.versionNumber}</td>
                     <td className="font-semibold text-[#292521]">{v.fileName}</td>
                     <td className="text-[#786f66]">{v.fileSizeBytes}</td>
-                    <td>
-                      <span className="inline-flex items-center gap-1.5 font-mono text-xs text-[#655b54] bg-[#f7f5f0] px-2 py-0.5 rounded">
-                        <ShieldCheck className="h-3.5 w-3.5 text-[#2e8b63]" />
-                        {v.checksumSha256.slice(0, 14)}…
-                      </span>
-                    </td>
                     <td className="text-[#786f66]">{v.submittedAtUtc}</td>
                     <td>
                       <span
