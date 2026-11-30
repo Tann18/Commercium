@@ -216,13 +216,9 @@ export default function JudgeDeskClient({ user }: { user?: any }) {
             onClick={() => setShowRecusalModal(true)}
             className="cm-top-action"
           >
-            <ShieldAlert className="h-3.5 w-3.5 text-[#C94727]" />
-            <span>Declare COI</span>
+            Declare COI
           </button>
-          <div className="cm-round-pill">
-            <Flag className="h-3.5 w-3.5" />
-            <span>ROUND 1</span>
-          </div>
+          <div className="cm-round-pill">ROUND 1</div>
         </div>
       }
     >
