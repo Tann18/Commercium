@@ -354,8 +354,7 @@ export default function ParticipantClient({ user }: { user?: any }) {
                 onClick={() => openCaseModal('primary')}
                 className="cm-top-action"
               >
-                <Eye className="h-3.5 w-3.5" />
-                <span>Case Brief</span>
+                Case Brief
               </button>
               <button
                 type="button"
@@ -363,8 +362,7 @@ export default function ParticipantClient({ user }: { user?: any }) {
                 className="cm-btn-orange"
                 style={{ background: '#d85b49' }}
               >
-                <AlertTriangle className="h-3.5 w-3.5" />
-                <span>Sub-Crisis</span>
+                Sub-Crisis
               </button>
             </div>
           ),
