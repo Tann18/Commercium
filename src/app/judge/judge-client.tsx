@@ -210,7 +210,7 @@ export default function JudgeDeskClient({ user }: { user?: any }) {
           : 'AI CHECKER'
       }
       actions={
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="cm-actions-row">
           <button
             type="button"
             onClick={() => setShowRecusalModal(true)}
@@ -334,7 +334,7 @@ export default function JudgeDeskClient({ user }: { user?: any }) {
 
           <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 border-t border-[#e8ede6] bg-[#fffdfa]">
             <span className="text-xs font-medium text-[#647468]">{statusMessage}</span>
-            <div className="flex items-center gap-2.5">
+            <div className="cm-actions-row">
               <button
                 type="button"
                 onClick={() =>
