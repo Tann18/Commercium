@@ -332,7 +332,7 @@ export default function JudgeDeskClient({ user }: { user?: any }) {
             </table>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 border-t border-[#e8ede6] bg-[#fffdfa]">
+          <div className="cm-sheet-footer">
             <span className="text-xs font-medium text-[#647468]">{statusMessage}</span>
             <div className="cm-actions-row">
               <button
@@ -345,16 +345,15 @@ export default function JudgeDeskClient({ user }: { user?: any }) {
                 }
                 className="cm-top-action"
               >
-                <Save className="h-3.5 w-3.5" />
-                <span>SAVE DRAFT</span>
+                SAVE DRAFT
               </button>
               <button
                 type="button"
                 onClick={handleSubmitScores}
-                className="cm-btn-orange !px-5 !py-2.5 !text-xs !font-extrabold tracking-wide"
+                className="cm-btn-orange"
+                style={{ padding: '10px 20px', fontSize: '12px', fontWeight: 800, letterSpacing: '0.4px' }}
               >
-                <Send className="h-3.5 w-3.5" />
-                <span>SUBMIT SCORES &nbsp;→</span>
+                SUBMIT SCORES &nbsp;→
               </button>
             </div>
           </div>

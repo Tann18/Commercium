@@ -660,6 +660,17 @@
   text-align: left;
 }
 
+.cm-sheet-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 22px;
+  border-top: 1px solid #e8ede6;
+  background: #fffdfa;
+}
+
 .cm-score-input {
   width: 62px;
   height: 38px;
