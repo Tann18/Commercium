@@ -438,8 +438,7 @@ export default function JudgeDeskClient({ user }: { user?: any }) {
               disabled={aiChecking}
               className="cm-btn-orange"
             >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>{aiChecking ? 'Analyzing…' : 'Run Consistency Check'}</span>
+              {aiChecking ? 'Analyzing…' : 'Run Consistency Check'}
             </button>
           </div>
           {aiResult && (
