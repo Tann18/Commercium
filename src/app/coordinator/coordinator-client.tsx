@@ -351,14 +351,16 @@ export default function CoordinatorClient({ user }: { user?: any }) {
           <div className="cm-panel-head">
             <h2>Upload</h2>
           </div>
-          <div className="p-6">
-            <div className="rounded-xl border border-dashed border-[#d8d0c4] bg-[#fdfcf9] p-10 text-center">
-              <strong className="block text-base text-[#25231f]">Upload a file</strong>
-              <p className="text-xs text-[#77746d] mt-1 mb-4">
-                Choose a case document or room resource to upload
-              </p>
+          <div className="cm-upload-box">
+            <strong className="text-[15px] font-bold text-[#25231f]">Upload a file</strong>
+            <p className="text-xs text-[#77746d] m-0">
+              Choose a case document or room resource to upload
+            </p>
+            <label className="cm-upload-trigger">
+              <span>Choose File</span>
               <input
                 type="file"
+                className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file) {
@@ -367,14 +369,15 @@ export default function CoordinatorClient({ user }: { user?: any }) {
                     setNotification(`File "${file.name}" staged for room distribution.`);
                   }
                 }}
-                className="mx-auto block text-xs text-[#514e48]"
               />
-              {uploadedFileName && (
-                <p className="mt-3 text-xs font-semibold text-[#527d59]">
-                  Selected: {uploadedFileName}
-                </p>
+            </label>
+            <p className="text-xs font-medium text-[#77746d] m-0">
+              {uploadedFileName ? (
+                <span className="font-semibold text-[#527d59]">Selected: {uploadedFileName}</span>
+              ) : (
+                'No file chosen'
               )}
-            </div>
+            </p>
           </div>
         </div>
       )}
