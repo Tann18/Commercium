@@ -445,11 +445,6 @@ export function SpreadsheetScoringGrid({
           </tbody>
         </table>
       </div>
-
-      <div className="flex items-center justify-between text-xs text-muted-foreground font-mono px-1">
-        <span>* Banker&apos;s Rounding (IEEE 754 Round half-to-even) applied to totals.</span>
-        <span>Keyboard shortcuts: Tab / Shift+Tab / Arrows to navigate between scoring cells</span>
-      </div>
     </div>
   );
 }
