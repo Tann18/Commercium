@@ -493,29 +493,31 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
           <p className="text-xs text-[#777d71] m-0">
             Upload a CSV or XLSX roster to validate and generate blind Commercium 3.0 credentials.
           </p>
-          <div className="cm-actions-row" style={{ gap: '12px', paddingTop: '8px' }}>
-            <label className="cm-upload-trigger" style={{ marginTop: 0 }}>
-              <span>Choose File</span>
-              <input
-                type="file"
-                accept=".csv,.xlsx"
-                className="hidden"
-                onChange={(e) => setBulkFile(e.target.files?.[0] || null)}
-              />
-            </label>
+          <div style={{ paddingTop: '10px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '10px' }}>
+            <div className="cm-actions-row" style={{ gap: '12px' }}>
+              <label className="cm-upload-trigger" style={{ marginTop: 0 }}>
+                <span>Choose File</span>
+                <input
+                  type="file"
+                  accept=".csv,.xlsx"
+                  className="hidden"
+                  onChange={(e) => setBulkFile(e.target.files?.[0] || null)}
+                />
+              </label>
+              <button
+                type="button"
+                disabled={!bulkFile || bulkLoading}
+                onClick={handleBulkUpload}
+                className="cm-btn-orange"
+                style={{ background: '#bd633d', padding: '10px 18px' }}
+              >
+                <UploadCloud className="h-3.5 w-3.5" />
+                <span>{bulkLoading ? 'Validating…' : 'Validate & Generate IDs'}</span>
+              </button>
+            </div>
             <span className="text-xs font-medium text-[#777d71]">
-              {bulkFile ? bulkFile.name : 'No file chosen'}
+              {bulkFile ? `Selected: ${bulkFile.name}` : 'No file chosen'}
             </span>
-            <button
-              type="button"
-              disabled={!bulkFile || bulkLoading}
-              onClick={handleBulkUpload}
-              className="cm-btn-orange"
-              style={{ background: '#bd633d' }}
-            >
-              <UploadCloud className="h-3.5 w-3.5" />
-              <span>{bulkLoading ? 'Validating…' : 'Validate & Generate IDs'}</span>
-            </button>
           </div>
         </div>
       )}
