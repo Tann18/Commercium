@@ -5,7 +5,7 @@ import { extractClientIp } from '@/server/auth/proxy-ip';
 
 export async function POST(request: NextRequest) {
   try {
-    const { username, password, mfaCode, verificationCode } = await request.json();
+    const { username, password, mfaCode, verificationCode, replaceExistingSession } = await request.json();
     if (typeof username !== 'string' || !username || typeof password !== 'string' || !password) {
       return NextResponse.json(
         { status: 'INVALID_REQUEST', message: 'Username and password are required' },
@@ -16,7 +16,13 @@ export async function POST(request: NextRequest) {
     const ipAddress = extractClientIp(request.headers);
     const userAgent = request.headers.get('user-agent') || 'HTTP Client';
     const { sessionToken, ...result } = await AuthDAL.loginWithCredentials(
-      username, password, ipAddress, userAgent, mfaCode, verificationCode
+      username,
+      password,
+      ipAddress,
+      userAgent,
+      mfaCode,
+      verificationCode,
+      replaceExistingSession === true
     );
 
     if (result.status !== 'AUTHENTICATED' || !sessionToken) {
@@ -24,6 +30,8 @@ export async function POST(request: NextRequest) {
         case 'MFA_REQUIRED':
         case 'VERIFICATION_REQUIRED':
           return NextResponse.json(result);
+        case 'ACTIVE_SESSION_EXISTS':
+          return NextResponse.json(result, { status: 409 });
         case 'LOCKED':
           if (result.message?.includes('Too many failed')) {
             return NextResponse.json({ ...result, status: 'RATE_LIMITED' }, { status: 429 });

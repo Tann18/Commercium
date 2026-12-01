@@ -11,7 +11,7 @@ export interface UserSessionPayload {
 
 export interface LoginResult {
   status: 'AUTHENTICATED' | 'MFA_REQUIRED' | 'LOCKED' | 'INVALID_CREDENTIALS' | 'SERVICE_UNAVAILABLE'
-    | 'RATE_LIMITED' | 'VERIFICATION_REQUIRED' | 'VERIFICATION_FAILED' | 'MFA_FAILED';
+    | 'RATE_LIMITED' | 'VERIFICATION_REQUIRED' | 'VERIFICATION_FAILED' | 'MFA_FAILED' | 'ACTIVE_SESSION_EXISTS';
   sessionToken?: string;
   userId?: string;
   requiresMfa?: boolean;
@@ -19,6 +19,11 @@ export interface LoginResult {
   message?: string;
   roomName?: string;
   expiresAtUtc?: Date;
+  existingSession?: {
+    ipAddress: string;
+    userAgent: string;
+    createdAtUtc: string;
+  };
 }
 
 export interface MfaSetupResult {

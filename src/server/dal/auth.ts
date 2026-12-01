@@ -21,7 +21,8 @@ export class AuthDAL {
     ipAddress: string,
     userAgent: string,
     mfaCode?: string,
-    verificationCode?: string
+    verificationCode?: string,
+    replaceExistingSession: boolean = false
   ): Promise<LoginResult> {
     if (
       !username ||
@@ -130,7 +131,14 @@ export class AuthDAL {
         return { status: 'MFA_REQUIRED', userId: user.id, requiresMfa: true };
       }
       try {
-        return await this.verifyMfaAndEstablishSession(user.id, mfaCode, ipAddress, userAgent, verificationCode);
+        return await this.verifyMfaAndEstablishSession(
+          user.id,
+          mfaCode,
+          ipAddress,
+          userAgent,
+          verificationCode,
+          replaceExistingSession
+        );
       } catch (err) {
         if (!(err instanceof AuthenticationError)) throw err;
         const message = err.message;
@@ -142,32 +150,90 @@ export class AuthDAL {
       }
     }
 
-    return this.completeLogin(user, ipAddress, userAgent, verificationCode);
+    return this.completeLogin(user, ipAddress, userAgent, verificationCode, replaceExistingSession);
   }
 
   private static async completeLogin(
     user: User,
     ipAddress: string,
     userAgent: string,
-    verificationCode?: string
+    verificationCode?: string,
+    replaceExistingSession: boolean = false
   ): Promise<LoginResult> {
     if (user.role === Role.PARTICIPANT) {
-      if (verificationCode !== undefined) {
-        return ParticipantVerificationDAL.verifyCodeAndLogin(user, verificationCode, ipAddress, userAgent);
+      const isRoomLocked = await ParticipantVerificationDAL.isRoomLoginLockedForUser(user.id);
+      if (isRoomLocked) {
+        if (verificationCode !== undefined) {
+          return ParticipantVerificationDAL.verifyCodeAndLogin(
+            user,
+            verificationCode,
+            ipAddress,
+            userAgent,
+            replaceExistingSession
+          );
+        }
+
+        try {
+          const { roomName, expiresAtUtc } = await ParticipantVerificationDAL.requestDeskCode(user.id, ipAddress);
+          return {
+            status: 'VERIFICATION_REQUIRED',
+            roomName,
+            expiresAtUtc,
+            message: 'Coordinator desk verification required. Please request your access code at the desk.',
+          };
+        } catch (err) {
+          // Unassigned participants retain their existing access to the waiting page.
+          if (!(err instanceof NotFoundError)) throw err;
+        }
       }
 
-      try {
-        const { roomName, expiresAtUtc } = await ParticipantVerificationDAL.requestDeskCode(user.id, ipAddress);
-        return {
-          status: 'VERIFICATION_REQUIRED',
-          roomName,
-          expiresAtUtc,
-          message: 'Coordinator desk verification required. Please request your access code at the desk.',
-        };
-      } catch (err) {
-        // Unassigned participants retain their existing access to the waiting page.
-        if (!(err instanceof NotFoundError)) throw err;
+      // Single-device enforcement for participants (open room / unassigned path)
+      const now = new Date();
+      const result = await prisma.$transaction(async (tx): Promise<LoginResult> => {
+        const existingSession = await tx.session.findFirst({
+          where: {
+            userId: user.id,
+            revokedAtUtc: null,
+            expiresAtUtc: { gt: now },
+          },
+          orderBy: { createdAtUtc: 'desc' },
+          select: { ipAddress: true, userAgent: true, createdAtUtc: true },
+        });
+
+        if (existingSession && !replaceExistingSession) {
+          return {
+            status: 'ACTIVE_SESSION_EXISTS',
+            message: 'You are already logged in on another device. Choose where you want to stay logged in.',
+            existingSession: {
+              ipAddress: existingSession.ipAddress,
+              userAgent: existingSession.userAgent,
+              createdAtUtc: existingSession.createdAtUtc.toISOString(),
+            },
+          };
+        }
+
+        if (existingSession && replaceExistingSession) {
+          await tx.session.updateMany({
+            where: { userId: user.id, revokedAtUtc: null },
+            data: { revokedAtUtc: now },
+          });
+        }
+
+        if (user.failedLoginCount > 0 || user.lockedUntilUtc) {
+          await tx.user.update({
+            where: { id: user.id },
+            data: { failedLoginCount: 0, lockedUntilUtc: null },
+          });
+        }
+
+        const sessionToken = await this.createSession(user.id, ipAddress, userAgent, tx);
+        return { status: 'AUTHENTICATED', sessionToken, userId: user.id };
+      });
+
+      if (result.status === 'AUTHENTICATED' && replaceExistingSession) {
+        SessionResolver.invalidateUserSessions(user.id);
       }
+      return result;
     }
 
     if (user.failedLoginCount > 0 || user.lockedUntilUtc) {
@@ -189,7 +255,8 @@ export class AuthDAL {
     mfaCode: string,
     ipAddress: string,
     userAgent: string,
-    verificationCode?: string
+    verificationCode?: string,
+    replaceExistingSession: boolean = false
   ): Promise<LoginResult> {
     // 1. Resolve User and verify account state first
     const user = await prisma.user.findUnique({
@@ -252,7 +319,7 @@ export class AuthDAL {
     }
 
     await RateLimiter.resetMfaIp(ipAddress);
-    return this.completeLogin(user, ipAddress, userAgent, verificationCode);
+    return this.completeLogin(user, ipAddress, userAgent, verificationCode, replaceExistingSession);
   }
 
   /**
