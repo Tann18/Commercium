@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import ExcelJS from 'exceljs';
 import {
   ClipboardList,
@@ -20,6 +20,12 @@ import {
 } from 'lucide-react';
 import { AppShell, NavItem } from '@/components/AppShell';
 import { SpreadsheetScoringGrid } from '@/components/judge/SpreadsheetScoringGrid';
+import {
+  getJudgeOverviewAction,
+  getJudgeIntegrityReportAction,
+  triggerJudgeIntegrityScanAction,
+} from '@/app/actions/judge';
+import type { AssignedTeamItem, IntegrityReport, JudgeDeskOverview } from '@/server/dal/judge';
 
 interface AssignedTeam {
   code: string;
@@ -59,8 +65,73 @@ export default function JudgeDeskClient({ user }: { user?: any }) {
   const [recusalReason, setRecusalReason] = useState('');
   const [aiChecking, setAiChecking] = useState(false);
   const [aiResult, setAiResult] = useState<string | null>(null);
+  const [judgeOverview, setJudgeOverview] = useState<JudgeDeskOverview | null>(null);
+  const [loadingIntegrityList, setLoadingIntegrityList] = useState(false);
+  const [selectedIntegrityVersionId, setSelectedIntegrityVersionId] = useState<string | null>(null);
+  const [integrityReport, setIntegrityReport] = useState<IntegrityReport | null>(null);
+  const [loadingReport, setLoadingReport] = useState(false);
+  const [scanningVersionId, setScanningVersionId] = useState<string | null>(null);
+  const [integrityError, setIntegrityError] = useState<string | null>(null);
 
   const judgeId = user?.username || '482-RQK';
+
+  const loadJudgeIntegrityOverview = useCallback(async () => {
+    setLoadingIntegrityList(true);
+    setIntegrityError(null);
+    try {
+      const res = await getJudgeOverviewAction();
+      if (res.success && res.data) {
+        setJudgeOverview(res.data);
+      }
+    } catch {
+      // Keep UI resilient when running without live session
+    } finally {
+      setLoadingIntegrityList(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === 'ai' && !judgeOverview) {
+      void loadJudgeIntegrityOverview();
+    }
+  }, [activeTab, judgeOverview, loadJudgeIntegrityOverview]);
+
+  const handleSelectIntegritySubmission = async (submissionVersionId: string) => {
+    setSelectedIntegrityVersionId(submissionVersionId);
+    setLoadingReport(true);
+    setIntegrityError(null);
+    try {
+      const res = await getJudgeIntegrityReportAction(submissionVersionId);
+      if (res.success && res.data) {
+        setIntegrityReport(res.data);
+      } else {
+        setIntegrityError(res.error || 'Failed to load AI detection breakdown');
+      }
+    } catch (err: any) {
+      setIntegrityError(err?.message || 'Error loading AI detection breakdown');
+    } finally {
+      setLoadingReport(false);
+    }
+  };
+
+  const handleRunSubmissionAiScan = async (submissionVersionId: string) => {
+    setScanningVersionId(submissionVersionId);
+    setSelectedIntegrityVersionId(submissionVersionId);
+    setIntegrityError(null);
+    try {
+      const res = await triggerJudgeIntegrityScanAction(submissionVersionId);
+      if (res.success && res.data) {
+        setIntegrityReport(res.data);
+        await loadJudgeIntegrityOverview();
+      } else {
+        setIntegrityError(res.error || 'Failed to run AI content scan');
+      }
+    } catch (err: any) {
+      setIntegrityError(err?.message || 'Error running AI content scan');
+    } finally {
+      setScanningVersionId(null);
+    }
+  };
 
   const computeRowTotal = (scores: AssignedTeam['scores']) =>
     scores.reduce<number>((sum, val) => sum + (typeof val === 'number' ? val : 0), 0);
@@ -422,31 +493,250 @@ export default function JudgeDeskClient({ user }: { user?: any }) {
 
       {/* TAB 4: AI CHECKER */}
       {activeTab === 'ai' && (
-        <div className="cm-panel p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 className="text-base font-extrabold text-[#26342D] m-0">
-                AI Rubric Consistency & Anomaly Checker
-              </h2>
-              <p className="text-xs text-[#786f66] mt-1 mb-0">
-                Verify score distribution, inter-criterion variance, and blind integrity before final lock.
-              </p>
+        <div className="space-y-5">
+          {/* Submission AI Content Detector */}
+          <div className="cm-panel p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="text-base font-extrabold text-[#26342D] m-0">
+                  Submission AI Content Detector
+                </h2>
+                <p className="text-xs text-[#786f66] mt-1 mb-0">
+                  Inspect automated AI-likelihood percentages and exact highlighted sections for each assigned team submission.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={loadJudgeIntegrityOverview}
+                disabled={loadingIntegrityList}
+                className="cm-btn-outline text-xs"
+              >
+                {loadingIntegrityList ? 'Refreshing…' : 'Refresh Submissions'}
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={runAiCheck}
-              disabled={aiChecking}
-              className="cm-btn-orange"
-            >
-              {aiChecking ? 'Analyzing…' : 'Run Consistency Check'}
-            </button>
+
+            {integrityError && (
+              <div className="rounded-xl border border-[#f2c6c2] bg-[#fdf2f1] p-3.5 text-xs text-[#b43c32] font-medium flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{integrityError}</span>
+              </div>
+            )}
+
+            {loadingIntegrityList && !judgeOverview ? (
+              <div className="text-xs text-[#786f66] py-6 text-center">
+                Loading assigned submissions…
+              </div>
+            ) : !judgeOverview || judgeOverview.assignments.every((a) => a.teams.every((t) => !t.hasSubmission)) ? (
+              <div className="rounded-xl border border-[#ebe4dc] bg-[#faf7f2] p-5 text-xs text-[#786f66] text-center">
+                No finalized team submissions are available for AI inspection yet.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {judgeOverview.assignments.map((assignment) =>
+                  assignment.teams
+                    .filter((t): t is AssignedTeamItem & { submissionVersionId: string } =>
+                      Boolean(t.hasSubmission && t.submissionVersionId)
+                    )
+                    .map((team) => {
+                      const ic = team.integrityCheck;
+                      const isCompleted = ic?.status === 'COMPLETED' && ic.aiProbability !== null;
+                      const prob = ic?.aiProbability ?? null;
+                      const isHigh = prob !== null && prob >= 75;
+                      const isMed = prob !== null && prob >= 50 && prob < 75;
+                      const isScanning = scanningVersionId === team.submissionVersionId;
+                      const isSelected = selectedIntegrityVersionId === team.submissionVersionId;
+
+                      return (
+                        <div
+                          key={team.submissionVersionId}
+                          className={`rounded-xl border p-4 transition-colors ${
+                            isSelected
+                              ? 'border-[#e07a3b] bg-[#fffaf5]'
+                              : 'border-[#ebe4dc] bg-[#faf7f2]'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-sm font-extrabold text-[#26342D]">
+                                  Team {team.teamCode}
+                                </span>
+                                <span className="text-xs text-[#786f66]">
+                                  • {assignment.roundTitle}
+                                </span>
+                                {isCompleted && prob !== null ? (
+                                  <span
+                                    className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
+                                      isHigh
+                                        ? 'bg-[#fdf2f1] text-[#b43c32] border-[#f2c6c2]'
+                                        : isMed
+                                        ? 'bg-[#fef6e7] text-[#a16207] border-[#f3d9a4]'
+                                        : 'bg-[#eaf5ee] text-[#26784f] border-[#cde5d5]'
+                                    }`}
+                                  >
+                                    AI Likely: {prob.toFixed(0)}%{ic?.flagged ? ' (Flagged)' : ''}
+                                  </span>
+                                ) : ic?.status === 'FAILED' ? (
+                                  <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#fdf2f1] text-[#b43c32] border border-[#f2c6c2]">
+                                    Scan Failed
+                                  </span>
+                                ) : (
+                                  <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#f3efe9] text-[#786f66] border border-[#e2dad0]">
+                                    {ic?.status === 'PROCESSING' ? 'Analyzing…' : 'Pending Scan'}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-xs text-[#786f66] mt-1">
+                                📄 {team.submissionFileName || 'Accepted Submission'}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => handleSelectIntegritySubmission(team.submissionVersionId)}
+                                className="cm-btn-outline text-xs"
+                              >
+                                View Highlights
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRunSubmissionAiScan(team.submissionVersionId)}
+                                disabled={isScanning}
+                                className="cm-btn-orange text-xs"
+                              >
+                                {isScanning
+                                  ? 'Scanning…'
+                                  : isCompleted
+                                  ? 'Re-run Scan'
+                                  : 'Run AI Scan'}
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                )}
+              </div>
+            )}
+
+            {/* Highlighted Breakdown Panel */}
+            {selectedIntegrityVersionId && (
+              <div className="rounded-xl border border-[#e5ddd3] bg-white p-5 space-y-4">
+                {loadingReport ? (
+                  <div className="text-xs text-[#786f66] py-4 text-center">
+                    Loading highlighted breakdown…
+                  </div>
+                ) : integrityReport ? (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#f0eae2] pb-3">
+                      <div>
+                        <div className="text-xs font-bold uppercase tracking-wider text-[#786f66]">
+                          Highlighted AI Breakdown • {integrityReport.fileName}
+                        </div>
+                        <div className="text-lg font-extrabold text-[#26342D] mt-0.5">
+                          Overall AI Likelihood:{' '}
+                          {integrityReport.status === 'COMPLETED' && integrityReport.aiProbability !== null
+                            ? `${integrityReport.aiProbability.toFixed(1)}%`
+                            : integrityReport.status}
+                        </div>
+                      </div>
+                      <span className="text-[11px] text-[#786f66]">
+                        Engine: {integrityReport.provider}
+                      </span>
+                    </div>
+
+                    {integrityReport.status === 'FAILED' && integrityReport.errorMessage && (
+                      <div className="rounded-lg border border-[#f2c6c2] bg-[#fdf2f1] p-3 text-xs text-[#b43c32]">
+                        <strong>Scan Error:</strong> {integrityReport.errorMessage}
+                      </div>
+                    )}
+
+                    {integrityReport.segments && integrityReport.segments.length > 0 ? (
+                      <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
+                        <div className="flex flex-wrap gap-4 text-[11px] text-[#786f66]">
+                          <span>Legend:</span>
+                          <span className="text-[#b43c32] font-semibold">■ High AI (&ge; 75%)</span>
+                          <span className="text-[#a16207] font-semibold">■ Moderate AI (50–74%)</span>
+                          <span className="text-[#26784f] font-semibold">■ Likely Human (&lt; 50%)</span>
+                        </div>
+                        {integrityReport.segments.map((seg, idx) => {
+                          const segHigh = seg.aiProbability >= 75;
+                          const segMed = seg.aiProbability >= 50 && seg.aiProbability < 75;
+                          return (
+                            <div
+                              key={idx}
+                              className={`rounded-lg p-3 text-xs leading-relaxed border-l-4 ${
+                                segHigh
+                                  ? 'bg-[#fdf2f1] border-l-[#dc2626] text-[#26342D]'
+                                  : segMed
+                                  ? 'bg-[#fef6e7] border-l-[#d97706] text-[#26342D]'
+                                  : 'bg-[#faf7f2] border-l-[#d6cfc7] text-[#4a453f]'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between mb-1">
+                                <span className="text-[11px] font-semibold text-[#786f66]">
+                                  Section {idx + 1}
+                                </span>
+                                <span
+                                  className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                                    segHigh
+                                      ? 'bg-[#fee2e2] text-[#b43c32]'
+                                      : segMed
+                                      ? 'bg-[#fef3c7] text-[#a16207]'
+                                      : 'bg-[#ebe4dc] text-[#5c554e]'
+                                  }`}
+                                >
+                                  {seg.aiProbability.toFixed(0)}% AI
+                                </span>
+                              </div>
+                              <div>{seg.text}</div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="text-xs text-[#786f66]">
+                        No text segments analyzed yet. Click <strong>Run AI Scan</strong> to analyze this submission.
+                      </div>
+                    )}
+
+                    <div className="text-[11px] text-[#786f66] italic">
+                      Automated AI indicator for judge reference only. Always review the full deliverable before penalizing a team.
+                    </div>
+                  </>
+                ) : null}
+              </div>
+            )}
           </div>
-          {aiResult && (
-            <div className="rounded-xl border border-[#cde5d5] bg-[#eaf5ee] p-4 text-sm text-[#26784f] font-medium flex items-center gap-2.5">
-              <CheckCircle2 className="h-5 w-5 shrink-0" />
-              <span>{aiResult}</span>
+
+          {/* Rubric Consistency & Anomaly Checker */}
+          <div className="cm-panel p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="text-base font-extrabold text-[#26342D] m-0">
+                  AI Rubric Consistency & Anomaly Checker
+                </h2>
+                <p className="text-xs text-[#786f66] mt-1 mb-0">
+                  Verify score distribution, inter-criterion variance, and blind integrity before final lock.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={runAiCheck}
+                disabled={aiChecking}
+                className="cm-btn-orange"
+              >
+                {aiChecking ? 'Analyzing…' : 'Run Consistency Check'}
+              </button>
             </div>
-          )}
+            {aiResult && (
+              <div className="rounded-xl border border-[#cde5d5] bg-[#eaf5ee] p-4 text-sm text-[#26784f] font-medium flex items-center gap-2.5">
+                <CheckCircle2 className="h-5 w-5 shrink-0" />
+                <span>{aiResult}</span>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
