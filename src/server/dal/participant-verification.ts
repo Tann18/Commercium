@@ -237,46 +237,84 @@ export class ParticipantVerificationDAL {
   }
 
   /**
-   * Coordinator manual one-click approval: marks verification code as consumed.
+   * Checks whether a participant's assigned EventRoom currently requires 6-digit desk verification.
+   * Unassigned participants return false so they retain access to the waiting page.
    */
-  static async approveDeskVerification(ctx: SessionContext, verificationId: string) {
-    if (ctx.user.role !== Role.COORDINATOR && ctx.user.role !== Role.ADMIN) {
-      throw new AuthorizationError('Only coordinators and administrators can approve desk verifications');
-    }
-
-    const verification = await prisma.participantLoginVerification.findUnique({
-      where: { id: verificationId },
-      include: { room: true },
+  static async isRoomLoginLockedForUser(userId: string): Promise<boolean> {
+    const membership = await prisma.teamMember.findFirst({
+      where: { userId },
+      include: {
+        team: {
+          include: {
+            room: {
+              select: { isLoginLocked: true },
+            },
+          },
+        },
+      },
     });
 
-    if (!verification) {
-      throw new NotFoundError('Verification request not found');
+    if (!membership?.team?.room) {
+      return false;
+    }
+
+    return membership.team.room.isLoginLocked;
+  }
+
+  private static async resolveAuthorizedRoomId(ctx: SessionContext, roomId?: string): Promise<string> {
+    if (ctx.user.role !== Role.COORDINATOR && ctx.user.role !== Role.ADMIN) {
+      throw new AuthorizationError('Only coordinators and administrators can manage room check-in lock');
     }
 
     if (ctx.user.role === Role.COORDINATOR) {
-      const assignment = await prisma.coordinatorAssignment.findUnique({
-        where: {
-          roomId_userId: {
-            roomId: verification.roomId,
-            userId: ctx.user.id,
-          },
-        },
+      const assignment = await prisma.coordinatorAssignment.findFirst({
+        where: { userId: ctx.user.id },
+        select: { roomId: true },
       });
 
       if (!assignment) {
-        throw new AuthorizationError('Coordinator is not assigned to this participant\'s room');
+        throw new AuthorizationError('Coordinator is not assigned to an active room');
       }
+      return assignment.roomId;
     }
 
-    const updated = await prisma.participantLoginVerification.update({
-      where: { id: verificationId },
-      data: { usedAtUtc: new Date() },
-    });
+    if (!roomId) {
+      throw new NotFoundError('Room ID is required');
+    }
+    return roomId;
+  }
 
+  static async getRoomLoginLockStatus(ctx: SessionContext, roomId?: string) {
+    const targetRoomId = await this.resolveAuthorizedRoomId(ctx, roomId);
+    const room = await prisma.eventRoom.findUnique({
+      where: { id: targetRoomId },
+      select: { id: true, name: true, isLoginLocked: true },
+    });
+    if (!room) {
+      throw new NotFoundError('Room not found');
+    }
     return {
-      success: true,
-      verificationId: updated.id,
-      usedAtUtc: updated.usedAtUtc?.toISOString(),
+      roomId: room.id,
+      roomName: room.name,
+      isLoginLocked: room.isLoginLocked,
+    };
+  }
+
+  static async setRoomLoginLock(
+    ctx: SessionContext,
+    isLoginLocked: boolean,
+    roomId?: string
+  ) {
+    const targetRoomId = await this.resolveAuthorizedRoomId(ctx, roomId);
+    const updated = await prisma.eventRoom.update({
+      where: { id: targetRoomId },
+      data: { isLoginLocked },
+      select: { id: true, name: true, isLoginLocked: true },
+    });
+    return {
+      roomId: updated.id,
+      roomName: updated.name,
+      isLoginLocked: updated.isLoginLocked,
     };
   }
 

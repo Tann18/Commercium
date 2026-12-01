@@ -5,6 +5,7 @@ import { POST as login } from '../../src/app/api/auth/login/route';
 import { GET as listTeams } from '../../src/app/api/admin/teams/route';
 import { GET as exportTeams } from '../../src/app/api/admin/export/teams/route';
 import { GET as exportSubmissions } from '../../src/app/api/admin/export/submissions/route';
+import { GET as getRoomLock, POST as setRoomLock } from '../../src/app/api/coordinator/room-lock/route';
 import { RateLimiter } from '../../src/server/auth/rate-limiter';
 import { CredentialService } from '../../src/server/auth/credentials';
 import { AuthDAL } from '../../src/server/dal/auth';
@@ -123,5 +124,40 @@ describe('Desk verification and coordinator room isolation', () => {
     const submissionCsv = await submissions.text();
     expect(submissionCsv).toContain('OWN');
     expect(submissionCsv).not.toContain('OTHER');
+  });
+
+  it('allows coordinator to open room for direct participant login and re-lock it for desk codes', async () => {
+    const cookieHeader = { cookie: `session_token=${coordinatorToken}`, 'content-type': 'application/json' };
+
+    const initial = await getRoomLock(new NextRequest('http://localhost/api/coordinator/room-lock', { headers: cookieHeader }));
+    expect(initial.status).toBe(200);
+    expect((await initial.json()).isLoginLocked).toBe(true);
+
+    // Open the room -> participant logs in directly without a 6-digit code
+    const opened = await setRoomLock(new NextRequest('http://localhost/api/coordinator/room-lock', {
+      method: 'POST',
+      headers: cookieHeader,
+      body: JSON.stringify({ isLoginLocked: false }),
+    }));
+    expect(opened.status).toBe(200);
+    expect((await opened.json()).isLoginLocked).toBe(false);
+
+    const directLogin = await submit({ username, password });
+    expect(directLogin.status).toBe(200);
+    expect((await directLogin.json()).status).toBe('AUTHENTICATED');
+    expect(directLogin.cookies.get('session_token')).toBeDefined();
+
+    // Lock the room -> participant again requires 6-digit desk code
+    const locked = await setRoomLock(new NextRequest('http://localhost/api/coordinator/room-lock', {
+      method: 'POST',
+      headers: cookieHeader,
+      body: JSON.stringify({ isLoginLocked: true }),
+    }));
+    expect(locked.status).toBe(200);
+    expect((await locked.json()).isLoginLocked).toBe(true);
+
+    const lockedLogin = await submit({ username, password });
+    expect(lockedLogin.status).toBe(200);
+    expect((await lockedLogin.json()).status).toBe('VERIFICATION_REQUIRED');
   });
 });

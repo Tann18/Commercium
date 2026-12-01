@@ -152,21 +152,24 @@ export class AuthDAL {
     verificationCode?: string
   ): Promise<LoginResult> {
     if (user.role === Role.PARTICIPANT) {
-      if (verificationCode !== undefined) {
-        return ParticipantVerificationDAL.verifyCodeAndLogin(user, verificationCode, ipAddress, userAgent);
-      }
+      const isRoomLocked = await ParticipantVerificationDAL.isRoomLoginLockedForUser(user.id);
+      if (isRoomLocked) {
+        if (verificationCode !== undefined) {
+          return ParticipantVerificationDAL.verifyCodeAndLogin(user, verificationCode, ipAddress, userAgent);
+        }
 
-      try {
-        const { roomName, expiresAtUtc } = await ParticipantVerificationDAL.requestDeskCode(user.id, ipAddress);
-        return {
-          status: 'VERIFICATION_REQUIRED',
-          roomName,
-          expiresAtUtc,
-          message: 'Coordinator desk verification required. Please request your access code at the desk.',
-        };
-      } catch (err) {
-        // Unassigned participants retain their existing access to the waiting page.
-        if (!(err instanceof NotFoundError)) throw err;
+        try {
+          const { roomName, expiresAtUtc } = await ParticipantVerificationDAL.requestDeskCode(user.id, ipAddress);
+          return {
+            status: 'VERIFICATION_REQUIRED',
+            roomName,
+            expiresAtUtc,
+            message: 'Coordinator desk verification required. Please request your access code at the desk.',
+          };
+        } catch (err) {
+          // Unassigned participants retain their existing access to the waiting page.
+          if (!(err instanceof NotFoundError)) throw err;
+        }
       }
     }
 
