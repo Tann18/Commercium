@@ -72,6 +72,11 @@ export default function LoginPage() {
   const [verificationRoom, setVerificationRoom] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [activeSessionConflict, setActiveSessionConflict] = useState<{
+    ipAddress: string;
+    userAgent: string;
+    createdAtUtc: string;
+  } | null>(null);
 
   const handleRoleSelect = (role: RoleOption) => {
     if (role.key === selectedRole.key) return;
@@ -83,11 +88,11 @@ export default function LoginPage() {
     setMfaCode('');
     setRequiresVerification(false);
     setVerificationCode('');
+    setActiveSessionConflict(null);
     setError(null);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitLogin = async (replaceExistingSession: boolean = false) => {
     const cleanUsername = username.trim();
     const cleanPassword = password.replace(/\s+$/, '');
     if (cleanUsername !== username) setUsername(cleanUsername);
@@ -104,10 +109,22 @@ export default function LoginPage() {
           password: cleanPassword,
           mfaCode: requiresMfa ? mfaCode : undefined,
           verificationCode: requiresVerification ? verificationCode : undefined,
+          replaceExistingSession,
         }),
       });
 
       const data = await res.json().catch(() => ({}));
+      if (data.status === 'ACTIVE_SESSION_EXISTS') {
+        setActiveSessionConflict(
+          data.existingSession || {
+            ipAddress: 'Unknown',
+            userAgent: 'Another device',
+            createdAtUtc: new Date().toISOString(),
+          }
+        );
+        return;
+      }
+
       if (data.status === 'VERIFICATION_REQUIRED') {
         setRequiresVerification(true);
         setVerificationRoom(data.roomName || 'Assigned Room');
@@ -127,12 +144,18 @@ export default function LoginPage() {
         return;
       }
 
+      setActiveSessionConflict(null);
       setError(data.message || 'Unable to sign in. Please try again.');
     } catch {
       setError('Unable to reach the sign-in service. Please try again.');
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitLogin(false);
   };
 
   return (
@@ -230,7 +253,71 @@ export default function LoginPage() {
               </div>
             )}
 
-            {requiresVerification ? (
+            {activeSessionConflict ? (
+              <div className="login-form">
+                <div
+                  style={{
+                    borderRadius: '16px',
+                    border: '1px solid rgba(249, 115, 22, 0.35)',
+                    background: 'rgba(249, 115, 22, 0.1)',
+                    padding: '16px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <Shield className="h-4 w-4" style={{ color: '#ea580c' }} />
+                    <span style={{ fontSize: '13px', fontWeight: 700, color: '#1c1917' }}>
+                      Already Logged In on Another Device
+                    </span>
+                  </div>
+                  <p style={{ marginTop: '6px', fontSize: '12px', lineHeight: 1.5, color: '#57534e' }}>
+                    Participants can only be logged in on <strong>one device at a time</strong>. Choose where you want to stay logged in:
+                  </p>
+                  <div style={{ marginTop: '8px', fontSize: '11px', color: '#78716c' }}>
+                    Active session: {activeSessionConflict.userAgent.slice(0, 60)} (started{' '}
+                    {new Date(activeSessionConflict.createdAtUtc).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                    )
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void submitLogin(true)}
+                  className="login-btn"
+                  style={{ marginTop: '4px' }}
+                >
+                  {loading ? 'Switching Device…' : 'Log in here & log out other device'}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => {
+                    setActiveSessionConflict(null);
+                    setPassword('');
+                    setVerificationCode('');
+                    setRequiresVerification(false);
+                    setError(null);
+                  }}
+                  style={{
+                    width: '100%',
+                    height: '40px',
+                    borderRadius: '11px',
+                    border: '1px solid #e7dfd5',
+                    background: '#f5f0e8',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    color: '#57534e',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Stay logged in on other device
+                </button>
+              </div>
+            ) : requiresVerification ? (
               <form onSubmit={handleSubmit} className="login-form">
                 <div
                   style={{

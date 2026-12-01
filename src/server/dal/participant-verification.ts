@@ -104,7 +104,8 @@ export class ParticipantVerificationDAL {
     user: User,
     code: string,
     ipAddress: string,
-    userAgent: string
+    userAgent: string,
+    replaceExistingSession: boolean = false
   ): Promise<LoginResult> {
     if (user.role !== Role.PARTICIPANT || typeof code !== 'string' || !/^\d{6}$/.test(code.trim())) {
       return { status: 'VERIFICATION_FAILED', message: 'Enter a valid six-digit desk code.' };
@@ -116,10 +117,12 @@ export class ParticipantVerificationDAL {
       return { status: 'RATE_LIMITED', message: 'Too many desk-code attempts. Try again later.', lockoutExpiresAt: limit.resetAt };
     }
 
+    const { SessionResolver } = await import('./session-resolver');
+
     try {
-      return await prisma.$transaction(async (tx): Promise<LoginResult> => {
+      const result = await prisma.$transaction(async (tx): Promise<LoginResult> => {
         const now = new Date();
-        const consumed = await tx.participantLoginVerification.updateMany({
+        const candidate = await tx.participantLoginVerification.findFirst({
           where: {
             userId: user.id,
             code: code.trim(),
@@ -127,10 +130,50 @@ export class ParticipantVerificationDAL {
             expiresAtUtc: { gt: now },
             room: { teams: { some: { members: { some: { userId: user.id } } } } },
           },
+        });
+        if (!candidate) {
+          return { status: 'VERIFICATION_FAILED', message: 'Invalid or expired desk code. Request a new code at the desk.' };
+        }
+
+        const existingSession = await tx.session.findFirst({
+          where: {
+            userId: user.id,
+            revokedAtUtc: null,
+            expiresAtUtc: { gt: now },
+          },
+          orderBy: { createdAtUtc: 'desc' },
+          select: { ipAddress: true, userAgent: true, createdAtUtc: true },
+        });
+
+        if (existingSession && !replaceExistingSession) {
+          return {
+            status: 'ACTIVE_SESSION_EXISTS',
+            message: 'You are already logged in on another device. Choose where you want to stay logged in.',
+            existingSession: {
+              ipAddress: existingSession.ipAddress,
+              userAgent: existingSession.userAgent,
+              createdAtUtc: existingSession.createdAtUtc.toISOString(),
+            },
+          };
+        }
+
+        const consumed = await tx.participantLoginVerification.updateMany({
+          where: {
+            id: candidate.id,
+            usedAtUtc: null,
+            expiresAtUtc: { gt: now },
+          },
           data: { usedAtUtc: now },
         });
         if (!consumed.count) {
           return { status: 'VERIFICATION_FAILED', message: 'Invalid or expired desk code. Request a new code at the desk.' };
+        }
+
+        if (existingSession && replaceExistingSession) {
+          await tx.session.updateMany({
+            where: { userId: user.id, revokedAtUtc: null },
+            data: { revokedAtUtc: now },
+          });
         }
 
         const active = await tx.user.updateMany({
@@ -149,6 +192,11 @@ export class ParticipantVerificationDAL {
         const sessionToken = await AuthDAL.createSession(user.id, ipAddress, userAgent, tx);
         return { status: 'AUTHENTICATED', sessionToken, userId: user.id };
       });
+
+      if (result.status === 'AUTHENTICATED' && replaceExistingSession) {
+        SessionResolver.invalidateUserSessions(user.id);
+      }
+      return result;
     } catch (err) {
       if (!(err instanceof AuthenticationError)) throw err;
       return { status: 'VERIFICATION_FAILED', message: err.message };

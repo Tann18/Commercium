@@ -90,7 +90,13 @@ const INITIAL_HISTORY: HistoryEntry[] = [
   { time: '09:00 AM', actor: 'admin@commercium.io', action: 'Round 1 Case Document officially released' },
 ];
 
-export default function CoordinatorClient({ user }: { user?: any }) {
+export default function CoordinatorClient({
+  user,
+  assignedRoomName,
+}: {
+  user?: any;
+  assignedRoomName?: string;
+}) {
   const [activeTab, setActiveTab] = useState<'participants' | 'upload' | 'announcements' | 'history'>(
     'participants'
   );
@@ -116,6 +122,7 @@ export default function CoordinatorClient({ user }: { user?: any }) {
   const [annPublished, setAnnPublished] = useState(false);
   const [isLoginLocked, setIsLoginLocked] = useState(true);
   const [togglingRoomLock, setTogglingRoomLock] = useState(false);
+  const [roomName, setRoomName] = useState<string>(assignedRoomName || 'Unassigned Room');
 
   const coordId = user?.username || 'CM3-C-001';
 
@@ -134,6 +141,9 @@ export default function CoordinatorClient({ user }: { user?: any }) {
       .then((data) => {
         if (typeof data?.isLoginLocked === 'boolean') {
           setIsLoginLocked(data.isLoginLocked);
+        }
+        if (data?.roomName) {
+          setRoomName(data.roomName);
         }
       })
       .catch(() => {});
@@ -286,12 +296,12 @@ export default function CoordinatorClient({ user }: { user?: any }) {
       portalBadge="COORDINATOR PORTAL"
       sidebarCards={[
         { label: 'COORDINATOR ID', value: coordId, tone: 'sage' },
-        { label: 'ROOM', value: 'High command', tone: 'sage' },
+        { label: 'ROOM', value: roomName, tone: 'sage' },
       ]}
       nav={navItems}
       headerVariant="topline"
       eyebrow="COMMERCIUM 3.0"
-      title="COORDINATOR ROOM"
+      title={`ROOM: ${roomName.toUpperCase()}`}
       actions={
         <div className="cm-actions-row">
           <button

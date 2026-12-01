@@ -127,6 +127,10 @@ describe('Desk verification and coordinator room isolation', () => {
   });
 
   it('allows coordinator to open room for direct participant login and re-lock it for desk codes', async () => {
+    await prisma.session.updateMany({
+      where: { userId: participantId, revokedAtUtc: null },
+      data: { revokedAtUtc: new Date() },
+    });
     const cookieHeader = { cookie: `session_token=${coordinatorToken}`, 'content-type': 'application/json' };
 
     const initial = await getRoomLock(new NextRequest('http://localhost/api/coordinator/room-lock', { headers: cookieHeader }));
@@ -159,5 +163,41 @@ describe('Desk verification and coordinator room isolation', () => {
     const lockedLogin = await submit({ username, password });
     expect(lockedLogin.status).toBe(200);
     expect((await lockedLogin.json()).status).toBe('VERIFICATION_REQUIRED');
+  });
+
+  it('enforces single-device participant login and revokes the other device when replaced', async () => {
+    const cookieHeader = { cookie: `session_token=${coordinatorToken}`, 'content-type': 'application/json' };
+    await setRoomLock(new NextRequest('http://localhost/api/coordinator/room-lock', {
+      method: 'POST',
+      headers: cookieHeader,
+      body: JSON.stringify({ isLoginLocked: false }),
+    }));
+
+    // Clean any prior sessions for this participant
+    await prisma.session.updateMany({
+      where: { userId: participantId, revokedAtUtc: null },
+      data: { revokedAtUtc: new Date() },
+    });
+
+    // Device 1 logs in
+    const device1 = await submit({ username, password });
+    expect(device1.status).toBe(200);
+    expect((await device1.json()).status).toBe('AUTHENTICATED');
+    expect(await prisma.session.count({ where: { userId: participantId, revokedAtUtc: null } })).toBe(1);
+
+    // Device 2 attempts login -> gets ACTIVE_SESSION_EXISTS (409) without creating a 2nd session
+    const device2Blocked = await submit({ username, password });
+    expect(device2Blocked.status).toBe(409);
+    const blockedBody = await device2Blocked.json();
+    expect(blockedBody.status).toBe('ACTIVE_SESSION_EXISTS');
+    expect(device2Blocked.cookies.get('session_token')).toBeUndefined();
+    expect(await prisma.session.count({ where: { userId: participantId, revokedAtUtc: null } })).toBe(1);
+
+    // Device 2 chooses "Log in here & log out other device" -> Device 1 revoked, only 1 active session remains
+    const device2Replace = await submit({ username, password, replaceExistingSession: true });
+    expect(device2Replace.status).toBe(200);
+    expect((await device2Replace.json()).status).toBe('AUTHENTICATED');
+    expect(device2Replace.cookies.get('session_token')).toBeDefined();
+    expect(await prisma.session.count({ where: { userId: participantId, revokedAtUtc: null } })).toBe(1);
   });
 });

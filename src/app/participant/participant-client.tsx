@@ -108,7 +108,15 @@ function formatSeconds(total: number | null): string {
   return [h, m, s].map((v) => String(v).padStart(2, '0')).join(':');
 }
 
-export default function ParticipantClient({ user }: { user?: any }) {
+export default function ParticipantClient({
+  user,
+  assignedRoomName,
+  assignedTeamCode,
+}: {
+  user?: any;
+  assignedRoomName?: string;
+  assignedTeamCode?: string;
+}) {
   const [activeTab, setActiveTab] = useState<'room' | 'submissions' | 'announcements'>('room');
   const [rounds, setRounds] = useState<RoundCardItem[]>(INITIAL_ROUNDS);
   const [timers, setTimers] = useState<Record<string, number | null>>({
@@ -327,8 +335,8 @@ export default function ParticipantClient({ user }: { user?: any }) {
   const headerConfig =
     activeTab === 'room'
       ? {
-          eyebrow: 'Commercium 3.0',
-          title: 'Room: High Command',
+          eyebrow: assignedTeamCode ? `Commercium 3.0 · ${assignedTeamCode}` : 'Commercium 3.0',
+          title: `Room: ${assignedRoomName || 'Unassigned'}`,
           subtitle: undefined,
           headerMeta: (
             <div className="cm-coord-row">

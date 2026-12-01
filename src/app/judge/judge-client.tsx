@@ -50,7 +50,13 @@ const INITIAL_TEAMS: AssignedTeam[] = [
   { id: 't5', code: '761-BNC', status: 'Finalised', scores: [5, 5, 5, 4, 5] },
 ];
 
-export default function JudgeDeskClient({ user }: { user?: any }) {
+export default function JudgeDeskClient({
+  user,
+  assignedRoomName,
+}: {
+  user?: any;
+  assignedRoomName?: string;
+}) {
   const [activeTab, setActiveTab] = useState<'marking' | 'consolidation' | 'submissions' | 'ai'>('marking');
   const [teams, setTeams] = useState<AssignedTeam[]>(INITIAL_TEAMS);
   const [selectedTeam, setSelectedTeam] = useState<AssignedTeam>(INITIAL_TEAMS[0]);
@@ -266,7 +272,11 @@ export default function JudgeDeskClient({ user }: { user?: any }) {
       portalBadge="JUDGING PORTAL"
       sidebarCards={[
         { label: 'JUDGE ID', value: judgeId, tone: 'sand' },
-        { label: 'ROOM', value: 'High command', tone: 'warm' },
+        {
+          label: 'ROOM',
+          value: judgeOverview?.assignments[0]?.roomName || assignedRoomName || 'Assigned Room',
+          tone: 'warm',
+        },
       ]}
       nav={navItems}
       headerVariant="page-head"
