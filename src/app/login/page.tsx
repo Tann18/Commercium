@@ -74,7 +74,11 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
 
   const handleRoleSelect = (role: RoleOption) => {
+    if (role.key === selectedRole.key) return;
     setSelectedRole(role);
+    setUsername('');
+    setPassword('');
+    setShowPassword(false);
     setRequiresMfa(false);
     setMfaCode('');
     setRequiresVerification(false);
@@ -319,13 +323,14 @@ export default function LoginPage() {
 
               </form>
             ) : (
-              <form onSubmit={handleSubmit} className="login-form">
+              <form key={selectedRole.key} onSubmit={handleSubmit} className="login-form">
                 {/* Email / Identifier */}
                 <div className="login-input-wrap">
                   <span className="login-icon">
                     <Mail className="h-4 w-4" />
                   </span>
                   <input
+                    name={`${selectedRole.key}-username`}
                     type="email"
                     required
                     value={username}
@@ -343,6 +348,7 @@ export default function LoginPage() {
                     <Lock className="h-4 w-4" />
                   </span>
                   <input
+                    name={`${selectedRole.key}-password`}
                     type={showPassword ? 'text' : 'password'}
                     required
                     value={password}
