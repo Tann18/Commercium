@@ -104,7 +104,8 @@ export class ParticipantVerificationDAL {
     user: User,
     code: string,
     ipAddress: string,
-    userAgent: string
+    userAgent: string,
+    replaceExistingSession: boolean = false
   ): Promise<LoginResult> {
     if (user.role !== Role.PARTICIPANT || typeof code !== 'string' || !/^\d{6}$/.test(code.trim())) {
       return { status: 'VERIFICATION_FAILED', message: 'Enter a valid six-digit desk code.' };
@@ -116,10 +117,12 @@ export class ParticipantVerificationDAL {
       return { status: 'RATE_LIMITED', message: 'Too many desk-code attempts. Try again later.', lockoutExpiresAt: limit.resetAt };
     }
 
+    const { SessionResolver } = await import('./session-resolver');
+
     try {
-      return await prisma.$transaction(async (tx): Promise<LoginResult> => {
+      const result = await prisma.$transaction(async (tx): Promise<LoginResult> => {
         const now = new Date();
-        const consumed = await tx.participantLoginVerification.updateMany({
+        const candidate = await tx.participantLoginVerification.findFirst({
           where: {
             userId: user.id,
             code: code.trim(),
@@ -127,10 +130,50 @@ export class ParticipantVerificationDAL {
             expiresAtUtc: { gt: now },
             room: { teams: { some: { members: { some: { userId: user.id } } } } },
           },
+        });
+        if (!candidate) {
+          return { status: 'VERIFICATION_FAILED', message: 'Invalid or expired desk code. Request a new code at the desk.' };
+        }
+
+        const existingSession = await tx.session.findFirst({
+          where: {
+            userId: user.id,
+            revokedAtUtc: null,
+            expiresAtUtc: { gt: now },
+          },
+          orderBy: { createdAtUtc: 'desc' },
+          select: { ipAddress: true, userAgent: true, createdAtUtc: true },
+        });
+
+        if (existingSession && !replaceExistingSession) {
+          return {
+            status: 'ACTIVE_SESSION_EXISTS',
+            message: 'You are already logged in on another device. Choose where you want to stay logged in.',
+            existingSession: {
+              ipAddress: existingSession.ipAddress,
+              userAgent: existingSession.userAgent,
+              createdAtUtc: existingSession.createdAtUtc.toISOString(),
+            },
+          };
+        }
+
+        const consumed = await tx.participantLoginVerification.updateMany({
+          where: {
+            id: candidate.id,
+            usedAtUtc: null,
+            expiresAtUtc: { gt: now },
+          },
           data: { usedAtUtc: now },
         });
         if (!consumed.count) {
           return { status: 'VERIFICATION_FAILED', message: 'Invalid or expired desk code. Request a new code at the desk.' };
+        }
+
+        if (existingSession && replaceExistingSession) {
+          await tx.session.updateMany({
+            where: { userId: user.id, revokedAtUtc: null },
+            data: { revokedAtUtc: now },
+          });
         }
 
         const active = await tx.user.updateMany({
@@ -149,6 +192,11 @@ export class ParticipantVerificationDAL {
         const sessionToken = await AuthDAL.createSession(user.id, ipAddress, userAgent, tx);
         return { status: 'AUTHENTICATED', sessionToken, userId: user.id };
       });
+
+      if (result.status === 'AUTHENTICATED' && replaceExistingSession) {
+        SessionResolver.invalidateUserSessions(user.id);
+      }
+      return result;
     } catch (err) {
       if (!(err instanceof AuthenticationError)) throw err;
       return { status: 'VERIFICATION_FAILED', message: err.message };
@@ -237,46 +285,84 @@ export class ParticipantVerificationDAL {
   }
 
   /**
-   * Coordinator manual one-click approval: marks verification code as consumed.
+   * Checks whether a participant's assigned EventRoom currently requires 6-digit desk verification.
+   * Unassigned participants return false so they retain access to the waiting page.
    */
-  static async approveDeskVerification(ctx: SessionContext, verificationId: string) {
-    if (ctx.user.role !== Role.COORDINATOR && ctx.user.role !== Role.ADMIN) {
-      throw new AuthorizationError('Only coordinators and administrators can approve desk verifications');
-    }
-
-    const verification = await prisma.participantLoginVerification.findUnique({
-      where: { id: verificationId },
-      include: { room: true },
+  static async isRoomLoginLockedForUser(userId: string): Promise<boolean> {
+    const membership = await prisma.teamMember.findFirst({
+      where: { userId },
+      include: {
+        team: {
+          include: {
+            room: {
+              select: { isLoginLocked: true },
+            },
+          },
+        },
+      },
     });
 
-    if (!verification) {
-      throw new NotFoundError('Verification request not found');
+    if (!membership?.team?.room) {
+      return false;
+    }
+
+    return membership.team.room.isLoginLocked;
+  }
+
+  private static async resolveAuthorizedRoomId(ctx: SessionContext, roomId?: string): Promise<string> {
+    if (ctx.user.role !== Role.COORDINATOR && ctx.user.role !== Role.ADMIN) {
+      throw new AuthorizationError('Only coordinators and administrators can manage room check-in lock');
     }
 
     if (ctx.user.role === Role.COORDINATOR) {
-      const assignment = await prisma.coordinatorAssignment.findUnique({
-        where: {
-          roomId_userId: {
-            roomId: verification.roomId,
-            userId: ctx.user.id,
-          },
-        },
+      const assignment = await prisma.coordinatorAssignment.findFirst({
+        where: { userId: ctx.user.id },
+        select: { roomId: true },
       });
 
       if (!assignment) {
-        throw new AuthorizationError('Coordinator is not assigned to this participant\'s room');
+        throw new AuthorizationError('Coordinator is not assigned to an active room');
       }
+      return assignment.roomId;
     }
 
-    const updated = await prisma.participantLoginVerification.update({
-      where: { id: verificationId },
-      data: { usedAtUtc: new Date() },
-    });
+    if (!roomId) {
+      throw new NotFoundError('Room ID is required');
+    }
+    return roomId;
+  }
 
+  static async getRoomLoginLockStatus(ctx: SessionContext, roomId?: string) {
+    const targetRoomId = await this.resolveAuthorizedRoomId(ctx, roomId);
+    const room = await prisma.eventRoom.findUnique({
+      where: { id: targetRoomId },
+      select: { id: true, name: true, isLoginLocked: true },
+    });
+    if (!room) {
+      throw new NotFoundError('Room not found');
+    }
     return {
-      success: true,
-      verificationId: updated.id,
-      usedAtUtc: updated.usedAtUtc?.toISOString(),
+      roomId: room.id,
+      roomName: room.name,
+      isLoginLocked: room.isLoginLocked,
+    };
+  }
+
+  static async setRoomLoginLock(
+    ctx: SessionContext,
+    isLoginLocked: boolean,
+    roomId?: string
+  ) {
+    const targetRoomId = await this.resolveAuthorizedRoomId(ctx, roomId);
+    const updated = await prisma.eventRoom.update({
+      where: { id: targetRoomId },
+      data: { isLoginLocked },
+      select: { id: true, name: true, isLoginLocked: true },
+    });
+    return {
+      roomId: updated.id,
+      roomName: updated.name,
+      isLoginLocked: updated.isLoginLocked,
     };
   }
 

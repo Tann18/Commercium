@@ -203,6 +203,7 @@ model EventRoom {
   event         Event       @relation(fields: [eventId], references: [id], onDelete: Restrict)
   name          String
   isActive      Boolean     @default(false)
+  isLoginLocked Boolean     @default(true)
   isArchived    Boolean     @default(false)
   archivedAtUtc DateTime?   @db.Timestamptz
   createdAtUtc  DateTime    @default(now()) @db.Timestamptz

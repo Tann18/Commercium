@@ -11,7 +11,8 @@ import {
   KeyRound,
   Eye,
   EyeOff,
-  Check,
+  Lock,
+  Unlock,
   X,
   Trash2,
 } from 'lucide-react';
@@ -89,7 +90,13 @@ const INITIAL_HISTORY: HistoryEntry[] = [
   { time: '09:00 AM', actor: 'admin@commercium.io', action: 'Round 1 Case Document officially released' },
 ];
 
-export default function CoordinatorClient({ user }: { user?: any }) {
+export default function CoordinatorClient({
+  user,
+  assignedRoomName,
+}: {
+  user?: any;
+  assignedRoomName?: string;
+}) {
   const [activeTab, setActiveTab] = useState<'participants' | 'upload' | 'announcements' | 'history'>(
     'participants'
   );
@@ -113,6 +120,9 @@ export default function CoordinatorClient({ user }: { user?: any }) {
   const [annTitle, setAnnTitle] = useState('');
   const [annBody, setAnnBody] = useState('');
   const [annPublished, setAnnPublished] = useState(false);
+  const [isLoginLocked, setIsLoginLocked] = useState(true);
+  const [togglingRoomLock, setTogglingRoomLock] = useState(false);
+  const [roomName, setRoomName] = useState<string>(assignedRoomName || 'Unassigned Room');
 
   const coordId = user?.username || 'CM3-C-001';
 
@@ -122,6 +132,18 @@ export default function CoordinatorClient({ user }: { user?: any }) {
       .then((data) => {
         if (data?.verifications && data.verifications.length > 0) {
           setVerifications(data.verifications);
+        }
+      })
+      .catch(() => {});
+
+    fetch('/api/coordinator/room-lock')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (typeof data?.isLoginLocked === 'boolean') {
+          setIsLoginLocked(data.isLoginLocked);
+        }
+        if (data?.roomName) {
+          setRoomName(data.roomName);
         }
       })
       .catch(() => {});
@@ -149,28 +171,37 @@ export default function CoordinatorClient({ user }: { user?: any }) {
     );
   };
 
-  const handleApproveVerification = async (verificationId: string) => {
+  const handleToggleRoomLock = async () => {
+    const nextLocked = !isLoginLocked;
+    setTogglingRoomLock(true);
     try {
-      await fetch(`/api/coordinator/verifications/${verificationId}/approve`, {
+      const res = await fetch('/api/coordinator/room-lock', {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isLoginLocked: nextLocked }),
       });
-    } catch {}
-
-    setVerifications((prev) =>
-      prev.map((v) =>
-        v.id === verificationId
-          ? { ...v, status: 'CHECKED_IN', usedAtUtc: new Date().toISOString() }
-          : v
-      )
-    );
-    const target = verifications.find((v) => v.id === verificationId);
-    if (target) {
-      setParticipants((prev) =>
-        prev.map((p) => (p.code === target.teamCode ? { ...p, checkedIn: true } : p))
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setNotification(err.error || 'Failed to update room lock status.');
+        return;
+      }
+      const data = await res.json();
+      setIsLoginLocked(Boolean(data.isLoginLocked));
+      addHistory(
+        data.isLoginLocked
+          ? 'Locked room (participants now require 6-digit desk code to log in)'
+          : 'Opened room (participants can now log in directly without desk code)'
       );
-      addHistory(`Approved 6-digit desk code for ${target.teamCode}`);
+      setNotification(
+        data.isLoginLocked
+          ? 'Room locked: participants must enter their 6-digit desk check-in code to log in.'
+          : 'Room opened: participants can now log in directly without a desk code.'
+      );
+    } catch {
+      setNotification('Unable to reach server to update room lock.');
+    } finally {
+      setTogglingRoomLock(false);
     }
-    setNotification('Participant desk check-in verified and terminal unlocked.');
   };
 
   const handleConfirmDeleteVerification = async () => {
@@ -265,14 +296,38 @@ export default function CoordinatorClient({ user }: { user?: any }) {
       portalBadge="COORDINATOR PORTAL"
       sidebarCards={[
         { label: 'COORDINATOR ID', value: coordId, tone: 'sage' },
-        { label: 'ROOM', value: 'High command', tone: 'sage' },
+        { label: 'ROOM', value: roomName, tone: 'sage' },
       ]}
       nav={navItems}
       headerVariant="topline"
       eyebrow="COMMERCIUM 3.0"
-      title="COORDINATOR ROOM"
+      title={`ROOM: ${roomName.toUpperCase()}`}
       actions={
         <div className="cm-actions-row">
+          <button
+            type="button"
+            onClick={handleToggleRoomLock}
+            disabled={togglingRoomLock}
+            className={isLoginLocked ? 'cm-btn-orange' : 'cm-top-action'}
+            title={
+              isLoginLocked
+                ? 'Room is locked (6-digit desk code required). Click to open for direct login.'
+                : 'Room is open (direct login allowed). Click to lock and require desk code.'
+            }
+          >
+            {isLoginLocked ? (
+              <Lock className="h-3.5 w-3.5" />
+            ) : (
+              <Unlock className="h-3.5 w-3.5" />
+            )}
+            <span>
+              {togglingRoomLock
+                ? 'Updating…'
+                : isLoginLocked
+                ? 'Room Locked'
+                : 'Room Open'}
+            </span>
+          </button>
           <button
             type="button"
             onClick={() => setShowCheckInModal(true)}
@@ -506,6 +561,31 @@ export default function CoordinatorClient({ user }: { user?: any }) {
                 <X className="h-4 w-4" />
               </button>
             </div>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e7dfd5] bg-[#faf7f2] px-4 py-3 text-xs">
+              <div className="text-[#4a453f]">
+                {isLoginLocked ? (
+                  <span>
+                    <strong className="text-[#c94727]">Room Locked:</strong> Participants must enter their 6-digit code below to sign in. Sharing the code automatically marks them Checked In upon entry.
+                  </span>
+                ) : (
+                  <span>
+                    <strong className="text-[#26784f]">Room Open:</strong> Participants can sign in directly with username and password without a desk code.
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={handleToggleRoomLock}
+                disabled={togglingRoomLock}
+                className={isLoginLocked ? 'cm-top-action' : 'cm-btn-orange'}
+              >
+                {togglingRoomLock
+                  ? 'Updating…'
+                  : isLoginLocked
+                  ? 'Open Room'
+                  : 'Lock Room'}
+              </button>
+            </div>
             <div className="cm-modal-list">
               {verifications.map((v) => (
                 <div key={v.id} className="cm-modal-row">
@@ -535,15 +615,20 @@ export default function CoordinatorClient({ user }: { user?: any }) {
                     </button>
                     {v.status === 'CHECKED_IN' ? (
                       <span className="cm-status-pill">Checked In</span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleApproveVerification(v.id)}
-                        className="cm-btn-orange"
+                    ) : v.status === 'EXPIRED' ? (
+                      <span
+                        className="cm-status-pill"
+                        style={{ background: '#fdf2f1', color: '#b43c32', borderColor: '#f2c6c2' }}
                       >
-                        <Check className="h-3.5 w-3.5" />
-                        <span>Approve</span>
-                      </button>
+                        Expired
+                      </span>
+                    ) : (
+                      <span
+                        className="cm-status-pill"
+                        style={{ background: '#fef6e7', color: '#a16207', borderColor: '#f3d9a4' }}
+                      >
+                        Pending Code
+                      </span>
                     )}
                     <button
                       type="button"
