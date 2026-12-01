@@ -335,15 +335,11 @@ export default function ParticipantClient({ user }: { user?: any }) {
               <strong className="text-[#292521] font-bold">Event coordinators:</strong>
               <span>
                 Rahul Baarathi{' '}
-                <a href="tel:9944109230" className="text-[#a85d2b] font-semibold hover:underline ml-1">
-                  9944109230
-                </a>
+                <span className="text-[#a85d2b] font-semibold ml-1">9944109230</span>
               </span>
               <span>
                 Akshaya Krishna{' '}
-                <a href="tel:9962047879" className="text-[#a85d2b] font-semibold hover:underline ml-1">
-                  9962047879
-                </a>
+                <span className="text-[#a85d2b] font-semibold ml-1">9962047879</span>
               </span>
             </div>
           ),
