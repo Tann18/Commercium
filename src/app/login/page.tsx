@@ -84,6 +84,10 @@ export default function LoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanUsername = username.trim();
+    const cleanPassword = password.replace(/\s+$/, '');
+    if (cleanUsername !== username) setUsername(cleanUsername);
+    if (cleanPassword !== password) setPassword(cleanPassword);
     setLoading(true);
     setError(null);
 
@@ -92,8 +96,8 @@ export default function LoginPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          username,
-          password,
+          username: cleanUsername,
+          password: cleanPassword,
           mfaCode: requiresMfa ? mfaCode : undefined,
           verificationCode: requiresVerification ? verificationCode : undefined,
         }),
@@ -343,6 +347,7 @@ export default function LoginPage() {
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
+                    onBlur={() => setPassword((prev) => prev.replace(/\s+$/, ''))}
                     placeholder="Password"
                     aria-label="Password"
                     autoComplete="current-password"
