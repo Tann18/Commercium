@@ -92,10 +92,14 @@ const INITIAL_HISTORY: HistoryEntry[] = [
 
 export default function CoordinatorClient({
   user,
+  assignedRoomId,
   assignedRoomName,
+  initialIsLoginLocked = true,
 }: {
   user?: any;
+  assignedRoomId?: string;
   assignedRoomName?: string;
+  initialIsLoginLocked?: boolean;
 }) {
   const [activeTab, setActiveTab] = useState<'participants' | 'upload' | 'announcements' | 'history'>(
     'participants'
@@ -121,14 +125,18 @@ export default function CoordinatorClient({
   const [annTitle, setAnnTitle] = useState('');
   const [annBody, setAnnBody] = useState('');
   const [annPublished, setAnnPublished] = useState(false);
-  const [isLoginLocked, setIsLoginLocked] = useState(true);
+  const [isLoginLocked, setIsLoginLocked] = useState(initialIsLoginLocked);
   const [togglingRoomLock, setTogglingRoomLock] = useState(false);
+  const [roomLockError, setRoomLockError] = useState<string | null>(null);
   const [roomName, setRoomName] = useState<string>(assignedRoomName || 'Unassigned Room');
 
   const coordId = user?.username || 'CM3-C-001';
 
   useEffect(() => {
-    fetch('/api/coordinator/verifications')
+    const verificationsUrl = assignedRoomId
+      ? `/api/coordinator/verifications?roomId=${encodeURIComponent(assignedRoomId)}`
+      : '/api/coordinator/verifications';
+    fetch(verificationsUrl, { credentials: 'same-origin', cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.verifications && data.verifications.length > 0) {
@@ -137,7 +145,10 @@ export default function CoordinatorClient({
       })
       .catch(() => {});
 
-    fetch('/api/coordinator/room-lock')
+    const roomLockUrl = assignedRoomId
+      ? `/api/coordinator/room-lock?roomId=${encodeURIComponent(assignedRoomId)}`
+      : '/api/coordinator/room-lock';
+    fetch(roomLockUrl, { credentials: 'same-origin', cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (typeof data?.isLoginLocked === 'boolean') {
@@ -148,7 +159,7 @@ export default function CoordinatorClient({
         }
       })
       .catch(() => {});
-  }, []);
+  }, [assignedRoomId]);
 
   const addHistory = (action: string) => {
     setHistory((prev) => [
@@ -175,15 +186,23 @@ export default function CoordinatorClient({
   const handleToggleRoomLock = async () => {
     const nextLocked = !isLoginLocked;
     setTogglingRoomLock(true);
+    setRoomLockError(null);
     try {
       const res = await fetch('/api/coordinator/room-lock', {
         method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ isLoginLocked: nextLocked }),
+        body: JSON.stringify({
+          isLoginLocked: nextLocked,
+          ...(assignedRoomId ? { roomId: assignedRoomId } : {}),
+        }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        setNotification(err.error || 'Failed to update room lock status.');
+        const msg = err.error || `Failed to update room lock status (HTTP ${res.status}).`;
+        setRoomLockError(msg);
+        setNotification(null);
         return;
       }
       const data = await res.json();
@@ -199,7 +218,8 @@ export default function CoordinatorClient({
           : 'Room opened: participants can now log in directly without a desk code.'
       );
     } catch {
-      setNotification('Unable to reach server to update room lock.');
+      setRoomLockError('Unable to reach server to update room lock.');
+      setNotification(null);
     } finally {
       setTogglingRoomLock(false);
     }
@@ -353,6 +373,21 @@ export default function CoordinatorClient({
         </div>
       }
     >
+      {roomLockError && (
+        <div className="mb-5 flex items-center justify-between rounded-xl border border-[#f5c2b8] bg-[#fbe9e3] px-4 py-3 text-sm font-medium text-[#c94727]">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>{roomLockError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setRoomLockError(null)}
+            className="text-xs font-bold uppercase opacity-75 hover:opacity-100 cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       {notification && (
         <div className="mb-5 flex items-center justify-between rounded-xl border border-[#cde5d5] bg-[#eaf5ee] px-4 py-3 text-sm font-medium text-[#26784f]">
           <div className="flex items-center gap-2">
@@ -594,6 +629,18 @@ export default function CoordinatorClient({
                   : 'Lock Room'}
               </button>
             </div>
+            {roomLockError && (
+              <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-[#f5c2b8] bg-[#fbe9e3] px-4 py-2.5 text-xs font-medium text-[#c94727]">
+                <span>{roomLockError}</span>
+                <button
+                  type="button"
+                  onClick={() => setRoomLockError(null)}
+                  className="font-bold uppercase opacity-75 hover:opacity-100 cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
             <div className="cm-modal-list">
               {verifications.map((v) => (
                 <div key={v.id} className="cm-modal-row">

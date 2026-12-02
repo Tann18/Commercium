@@ -345,7 +345,14 @@ export class ParticipantVerificationDAL {
     }
 
     if (!roomId) {
-      throw new NotFoundError('Room ID is required');
+      const fallbackRoom = await prisma.eventRoom.findFirst({
+        orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
+        select: { id: true },
+      });
+      if (!fallbackRoom) {
+        throw new NotFoundError('No room found');
+      }
+      return fallbackRoom.id;
     }
     return roomId;
   }
