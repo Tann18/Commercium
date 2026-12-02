@@ -50,8 +50,17 @@ export class ParticipantVerificationDAL {
 
     const room = membership.team.room;
 
-    // Check if an existing unused code exists that has not expired
+    // Remove old used or expired verification codes for this team in this room
     const now = new Date();
+    await prisma.participantLoginVerification.deleteMany({
+      where: {
+        roomId: room.id,
+        user: { teamMemberships: { some: { teamId: membership.teamId } } },
+        OR: [{ usedAtUtc: { not: null } }, { expiresAtUtc: { lte: now } }],
+      },
+    });
+
+    // Check if an existing unused code exists that has not expired
     const existing = await prisma.participantLoginVerification.findFirst({
       where: {
         userId,

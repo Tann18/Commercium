@@ -111,6 +111,7 @@ export default function CoordinatorClient({
   const [pendingDeleteVerification, setPendingDeleteVerification] =
     useState<DeskVerificationItem | null>(null);
   const [deletingVerification, setDeletingVerification] = useState(false);
+  const [deleteVerificationError, setDeleteVerificationError] = useState<string | null>(null);
   const [showWarningsModal, setShowWarningsModal] = useState(false);
   const [warningTargetId, setWarningTargetId] = useState<string>(INITIAL_PARTICIPANTS[0].id);
   const [warningReason, setWarningReason] = useState('');
@@ -207,14 +208,17 @@ export default function CoordinatorClient({
   const handleConfirmDeleteVerification = async () => {
     if (!pendingDeleteVerification) return;
     setDeletingVerification(true);
+    setDeleteVerificationError(null);
     try {
       const res = await fetch(
-        `/api/coordinator/verifications/${pendingDeleteVerification.id}`,
-        { method: 'DELETE' }
+        `/api/coordinator/verifications/${encodeURIComponent(pendingDeleteVerification.id)}`,
+        { method: 'DELETE', credentials: 'same-origin' }
       );
-      if (!res.ok) {
+      if (!res.ok && res.status !== 404) {
         const err = await res.json().catch(() => ({}));
-        setNotification(err.error || 'Failed to remove check-in code.');
+        const msg = err.error || `Failed to remove check-in code (HTTP ${res.status}).`;
+        setDeleteVerificationError(msg);
+        setNotification(msg);
         return;
       }
       setVerifications((prev) =>
@@ -227,6 +231,10 @@ export default function CoordinatorClient({
         `Removed check-in record for ${pendingDeleteVerification.fullName}.`
       );
       setPendingDeleteVerification(null);
+    } catch {
+      const msg = 'Network error while deleting check-in code.';
+      setDeleteVerificationError(msg);
+      setNotification(msg);
     } finally {
       setDeletingVerification(false);
     }
@@ -632,7 +640,10 @@ export default function CoordinatorClient({
                     )}
                     <button
                       type="button"
-                      onClick={() => setPendingDeleteVerification(v)}
+                      onClick={() => {
+                        setDeleteVerificationError(null);
+                        setPendingDeleteVerification(v);
+                      }}
                       className="cm-modal-close"
                       style={{ color: '#c94727' }}
                       title="Remove check-in code"
@@ -662,11 +673,19 @@ export default function CoordinatorClient({
                 <p className="text-xs text-[#77746d] mt-1 mb-3">
                   This permanently deletes the verification record from the database and cannot be undone.
                 </p>
+                {deleteVerificationError && (
+                  <p className="text-xs font-semibold text-[#c94727] mb-3">
+                    {deleteVerificationError}
+                  </p>
+                )}
                 <div className="cm-actions-row">
                   <button
                     type="button"
                     disabled={deletingVerification}
-                    onClick={() => setPendingDeleteVerification(null)}
+                    onClick={() => {
+                      setDeleteVerificationError(null);
+                      setPendingDeleteVerification(null);
+                    }}
                     className="cm-top-action"
                   >
                     Cancel
