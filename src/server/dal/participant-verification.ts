@@ -271,7 +271,16 @@ export class ParticipantVerificationDAL {
       take: 100,
     });
 
-    return verifications.map((v) => {
+    const seenTeamKeys = new Set<string>();
+    const latestPerTeam = verifications.filter((v) => {
+      const teamId = v.user.teamMemberships[0]?.team?.id;
+      const key = teamId || v.userId;
+      if (seenTeamKeys.has(key)) return false;
+      seenTeamKeys.add(key);
+      return true;
+    });
+
+    return latestPerTeam.map((v) => {
       const team = v.user.teamMemberships[0]?.team;
       const isExpired = !v.usedAtUtc && new Date(v.expiresAtUtc).getTime() < Date.now();
       const status = v.usedAtUtc ? 'CHECKED_IN' : isExpired ? 'EXPIRED' : 'PENDING';
