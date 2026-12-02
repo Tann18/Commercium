@@ -86,7 +86,7 @@ interface HistoryEntry {
 
 const INITIAL_HISTORY: HistoryEntry[] = [
   { time: '10:58 AM', actor: 'CM3-C-001', action: 'Verified desk check-in for CM3-P-024' },
-  { time: '10:14 AM', actor: 'CM3-C-001', action: 'Opened Room High Command for Round 1' },
+  { time: '10:14 AM', actor: 'CM3-C-001', action: 'Opened room for Round 1' },
   { time: '09:00 AM', actor: 'admin@commercium.io', action: 'Round 1 Case Document officially released' },
 ];
 
@@ -95,19 +95,29 @@ export default function CoordinatorClient({
   assignedRoomId,
   assignedRoomName,
   initialIsLoginLocked = true,
+  initialParticipants,
+  initialHistory,
 }: {
   user?: any;
   assignedRoomId?: string;
   assignedRoomName?: string;
   initialIsLoginLocked?: boolean;
+  initialParticipants?: ParticipantRow[];
+  initialHistory?: HistoryEntry[];
 }) {
   const [activeTab, setActiveTab] = useState<'participants' | 'upload' | 'announcements' | 'history'>(
     'participants'
   );
-  const [participants, setParticipants] = useState<ParticipantRow[]>(INITIAL_PARTICIPANTS);
+  const resolvedParticipants =
+    initialParticipants && initialParticipants.length > 0
+      ? initialParticipants
+      : INITIAL_PARTICIPANTS;
+  const [participants, setParticipants] = useState<ParticipantRow[]>(resolvedParticipants);
   const [verifications, setVerifications] = useState<DeskVerificationItem[]>(INITIAL_VERIFICATIONS);
   const [revealedCodes, setRevealedCodes] = useState<Record<string, boolean>>({});
-  const [history, setHistory] = useState<HistoryEntry[]>(INITIAL_HISTORY);
+  const [history, setHistory] = useState<HistoryEntry[]>(
+    initialHistory && initialHistory.length > 0 ? initialHistory : INITIAL_HISTORY
+  );
   const [notification, setNotification] = useState<string | null>(null);
 
   // Modals for top-right Check In & Warnings buttons
@@ -117,7 +127,7 @@ export default function CoordinatorClient({
   const [deletingVerification, setDeletingVerification] = useState(false);
   const [deleteVerificationError, setDeleteVerificationError] = useState<string | null>(null);
   const [showWarningsModal, setShowWarningsModal] = useState(false);
-  const [warningTargetId, setWarningTargetId] = useState<string>(INITIAL_PARTICIPANTS[0].id);
+  const [warningTargetId, setWarningTargetId] = useState<string>(resolvedParticipants[0].id);
   const [warningReason, setWarningReason] = useState('');
 
   // Upload & Announcement state
@@ -125,6 +135,16 @@ export default function CoordinatorClient({
   const [annTitle, setAnnTitle] = useState('');
   const [annBody, setAnnBody] = useState('');
   const [annPublished, setAnnPublished] = useState(false);
+  const [annSubmitting, setAnnSubmitting] = useState(false);
+  const [annError, setAnnError] = useState<string | null>(null);
+  const [roomAnnouncements, setRoomAnnouncements] = useState<Array<{
+    id: string;
+    title: string;
+    body: string;
+    status: string;
+    publishedAtUtc?: string | null;
+    createdAtUtc?: string;
+  }>>([]);
   const [isLoginLocked, setIsLoginLocked] = useState(initialIsLoginLocked);
   const [togglingRoomLock, setTogglingRoomLock] = useState(false);
   const [roomLockError, setRoomLockError] = useState<string | null>(null);
@@ -159,6 +179,18 @@ export default function CoordinatorClient({
         }
       })
       .catch(() => {});
+
+    const announcementsUrl = assignedRoomId
+      ? `/api/coordinator/announcements?roomId=${encodeURIComponent(assignedRoomId)}`
+      : '/api/coordinator/announcements';
+    fetch(announcementsUrl, { credentials: 'same-origin', cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.data)) {
+          setRoomAnnouncements(data.data);
+        }
+      })
+      .catch(() => {});
   }, [assignedRoomId]);
 
   const addHistory = (action: string) => {
@@ -172,15 +204,38 @@ export default function CoordinatorClient({
     ]);
   };
 
-  const handleToggleCheckIn = (id: string) => {
+  const handleToggleCheckIn = async (id: string) => {
+    const target = participants.find((p) => p.id === id);
+    if (!target) return;
+    const nextChecked = !target.checkedIn;
     setParticipants((prev) =>
-      prev.map((p) => {
-        if (p.id !== id) return p;
-        const nextChecked = !p.checkedIn;
-        addHistory(`${nextChecked ? 'Checked in' : 'Reverted check-in for'} ${p.code}`);
-        return { ...p, checkedIn: nextChecked };
-      })
+      prev.map((p) => (p.id === id ? { ...p, checkedIn: nextChecked } : p))
     );
+    addHistory(`${nextChecked ? 'Checked in' : 'Reverted check-in for'} ${target.code}`);
+    try {
+      const res = await fetch('/api/coordinator/actions', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'TOGGLE_CHECKIN',
+          targetId: target.id,
+          teamCode: target.code,
+          checkedIn: nextChecked,
+        }),
+      });
+      if (!res.ok) {
+        setParticipants((prev) =>
+          prev.map((p) => (p.id === id ? { ...p, checkedIn: !nextChecked } : p))
+        );
+        setRoomLockError('Failed to save check-in status.');
+      }
+    } catch {
+      setParticipants((prev) =>
+        prev.map((p) => (p.id === id ? { ...p, checkedIn: !nextChecked } : p))
+      );
+      setRoomLockError('Unable to reach server to save check-in status.');
+    }
   };
 
   const handleToggleRoomLock = async () => {
@@ -260,33 +315,75 @@ export default function CoordinatorClient({
     }
   };
 
-  const handleIssueWarning = (e: React.FormEvent) => {
+  const handleIssueWarning = async (e: React.FormEvent) => {
     e.preventDefault();
     const target = participants.find((p) => p.id === warningTargetId);
     if (!target) return;
-    setParticipants((prev) =>
-      prev.map((p) => (p.id === warningTargetId ? { ...p, warnings: p.warnings + 1 } : p))
-    );
-    addHistory(`Issued warning to ${target.code}: ${warningReason}`);
-    setNotification(`Warning issued to ${target.code}.`);
-    setWarningReason('');
-    setShowWarningsModal(false);
+    try {
+      const res = await fetch('/api/coordinator/actions', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'ISSUE_WARNING',
+          targetId: target.id,
+          teamCode: target.code,
+          reason: warningReason,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setRoomLockError(err?.error || 'Failed to record warning.');
+        return;
+      }
+      setParticipants((prev) =>
+        prev.map((p) => (p.id === warningTargetId ? { ...p, warnings: p.warnings + 1 } : p))
+      );
+      addHistory(`Issued warning to ${target.code}: ${warningReason}`);
+      setNotification(`Warning issued to ${target.code}.`);
+      setWarningReason('');
+      setShowWarningsModal(false);
+    } catch {
+      setRoomLockError('Unable to reach server to record warning.');
+    }
   };
 
   const handlePublishAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (annSubmitting) return;
+    setAnnSubmitting(true);
+    setAnnError(null);
+    setAnnPublished(false);
     try {
-      await fetch('/api/coordinator/announcements', {
+      const res = await fetch('/api/coordinator/announcements', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: annTitle, content: annBody }),
+        body: JSON.stringify({
+          title: annTitle,
+          body: annBody,
+          ...(assignedRoomId ? { roomId: assignedRoomId } : {}),
+          publish: true,
+        }),
       });
-    } catch {}
-    setAnnPublished(true);
-    addHistory(`Published announcement: "${annTitle}"`);
-    setNotification(`Announcement "${annTitle}" broadcast to High Command room.`);
-    setAnnTitle('');
-    setAnnBody('');
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok || !payload?.success) {
+        setAnnError(payload?.error || `Failed to publish announcement (HTTP ${res.status}).`);
+        return;
+      }
+      if (payload.data) {
+        setRoomAnnouncements((prev) => [payload.data, ...prev]);
+      }
+      setAnnPublished(true);
+      addHistory(`Published announcement: "${annTitle}"`);
+      setNotification(`Announcement "${annTitle}" broadcast to ${roomName}.`);
+      setAnnTitle('');
+      setAnnBody('');
+    } catch {
+      setAnnError('Unable to reach server to publish announcement.');
+    } finally {
+      setAnnSubmitting(false);
+    }
   };
 
   const navItems: NavItem[] = [
@@ -542,21 +639,45 @@ export default function CoordinatorClient({
               className="cm-field"
               style={{ minHeight: '130px', resize: 'vertical' }}
             />
+            {annError && (
+              <div className="rounded-xl border border-[#f5c2b8] bg-[#fbe9e3] px-4 py-2.5 text-xs font-medium text-[#c94727]">
+                {annError}
+              </div>
+            )}
             <div className="flex items-center gap-3 pt-1">
               <button
                 type="submit"
+                disabled={annSubmitting}
                 className="cm-btn-orange"
                 style={{ background: '#c94727', padding: '10px 18px' }}
               >
-                Publish announcement
+                {annSubmitting ? 'Publishing…' : 'Publish announcement'}
               </button>
               {annPublished && (
                 <span className="text-xs font-semibold text-[#527d59]">
-                  Announcement published to High Command.
+                  Announcement published to {roomName}.
                 </span>
               )}
             </div>
           </form>
+          {roomAnnouncements.length > 0 && (
+            <div className="mt-6 border-t border-[#efe7dc] pt-5 space-y-3">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#8d857b]">
+                Published &amp; Draft Announcements ({roomAnnouncements.length})
+              </div>
+              {roomAnnouncements.map((a) => (
+                <div key={a.id} className="rounded-xl border border-[#ebe3d8] bg-[#fcfaf7] p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-[#25231f]">{a.title}</span>
+                    <span className="rounded-full bg-[#eaf5ee] px-2.5 py-0.5 text-[11px] font-bold text-[#26784f]">
+                      {a.status}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-xs text-[#554f48] whitespace-pre-wrap">{a.body}</p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -585,6 +706,9 @@ export default function CoordinatorClient({
       {showCheckInModal && (
         <div className="cm-modal-backdrop" onClick={() => setShowCheckInModal(false)}>
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Participant Check-In Codes"
             className="cm-modal-card cm-modal-card--wide"
             onClick={(e) => e.stopPropagation()}
           >

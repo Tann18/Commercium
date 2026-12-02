@@ -93,6 +93,7 @@ export default function LoginPage() {
   };
 
   const submitLogin = async (replaceExistingSession: boolean = false) => {
+    if (loading) return;
     const cleanUsername = username.trim();
     const cleanPassword = password.replace(/\s+$/, '');
     if (cleanUsername !== username) setUsername(cleanUsername);

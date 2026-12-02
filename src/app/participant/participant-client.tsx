@@ -67,7 +67,7 @@ const INITIAL_ROUNDS: RoundCardItem[] = [
   },
   {
     id: 'r2-sub',
-    roundLabel: 'Round 2',
+    roundLabel: 'Sub-Crisis',
     caseLabel: 'Sub-Crisis · Macroeconomic Shock',
     initialSeconds: null,
     status: 'new',
@@ -110,25 +110,36 @@ function formatSeconds(total: number | null): string {
 
 export default function ParticipantClient({
   user,
+  assignedTeamId,
   assignedRoomName,
   assignedTeamCode,
+  clientIp,
+  initialRounds,
+  initialVersions,
 }: {
   user?: any;
+  assignedTeamId?: string;
   assignedRoomName?: string;
   assignedTeamCode?: string;
+  clientIp?: string;
+  initialRounds?: RoundCardItem[];
+  initialVersions?: VersionItem[];
 }) {
   const [activeTab, setActiveTab] = useState<'room' | 'submissions' | 'announcements'>('room');
-  const [rounds, setRounds] = useState<RoundCardItem[]>(INITIAL_ROUNDS);
-  const [timers, setTimers] = useState<Record<string, number | null>>({
-    'r1-c1': 5400,
-    'r2-c2': 3600,
-    'r3-c1': 2700,
-    'r2-sub': null,
+  const resolvedInitialRounds = initialRounds && initialRounds.length > 0 ? initialRounds : INITIAL_ROUNDS;
+  const [rounds, setRounds] = useState<RoundCardItem[]>(resolvedInitialRounds);
+  const [timers, setTimers] = useState<Record<string, number | null>>(() => {
+    const map: Record<string, number | null> = {};
+    for (const r of resolvedInitialRounds) {
+      map[r.id] = r.initialSeconds;
+    }
+    return map;
   });
+  const [announcements, setAnnouncements] = useState(ANNOUNCEMENTS);
 
   const [showCaseModal, setShowCaseModal] = useState<boolean>(false);
   const [caseModalInitialDoc, setCaseModalInitialDoc] = useState<'primary' | 'crisis'>('primary');
-  const [activeUploadRoundId, setActiveUploadRoundId] = useState<string>('r1-c1');
+  const [activeUploadRoundId, setActiveUploadRoundId] = useState<string>(resolvedInitialRounds[0]?.id || 'r1-c1');
   const [uploading, setUploading] = useState<boolean>(false);
   const [uploadPhase, setUploadPhase] = useState<string>('');
   const [feedbackMessage, setFeedbackMessage] = useState<{
@@ -138,10 +149,12 @@ export default function ParticipantClient({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const participantId = user?.username || 'CM3-P-024';
-  const teamId = 'COM-2026-041';
-  const roundId = 'round-prelim-01';
+  const teamId = assignedTeamId || '';
 
-  const [versions, setVersions] = useState<VersionItem[]>([
+  const [versions, setVersions] = useState<VersionItem[]>(
+    initialVersions && initialVersions.length > 0
+      ? initialVersions
+      : [
     {
       id: 'v2',
       versionNumber: 2,
@@ -172,7 +185,29 @@ export default function ParticipantClient({
       status: 'ACCEPTED',
       submittedAtUtc: 'Oct 15 · 11:40 AM',
     },
-  ]);
+  ]
+  );
+
+  useEffect(() => {
+    fetch('/api/participant/announcements', { credentials: 'same-origin', cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (Array.isArray(payload?.data) && payload.data.length > 0) {
+          setAnnouncements(
+            payload.data.map((a: any) => ({
+              id: a.id,
+              title: a.title,
+              category: a.round?.title || a.room?.name || 'Official',
+              time: a.publishedAtUtc
+                ? new Date(a.publishedAtUtc).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                : 'Published',
+              content: a.body,
+            }))
+          );
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Live countdown tickers for each round card
   useEffect(() => {
@@ -211,11 +246,16 @@ export default function ParticipantClient({
     });
 
     try {
+      if (!teamId || !activeUploadRoundId) {
+        throw new Error('No active team or round assignment found for your account.');
+      }
+
       const resReserve = await fetch('/api/submissions/reserve', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          roundId,
+          roundId: activeUploadRoundId,
           teamId,
           expectedMimeType: selectedFile.type || 'application/pdf',
           fileName: selectedFile.name,
@@ -224,35 +264,8 @@ export default function ParticipantClient({
       });
 
       if (!resReserve.ok) {
-        await new Promise((r) => setTimeout(r, 450));
-        setUploadPhase('Phase 2: Streaming to S3 Quarantine...');
-        await new Promise((r) => setTimeout(r, 450));
-        setUploadPhase('Phase 3: Cryptographic verification...');
-        await new Promise((r) => setTimeout(r, 350));
-
-        const newVersion: VersionItem = {
-          id: `v-${Date.now()}`,
-          versionNumber: versions.length + 1,
-          fileName: selectedFile.name,
-          fileSizeBytes: `${Math.max(0.1, selectedFile.size / (1024 * 1024)).toFixed(1)} MB`,
-          mimeType: selectedFile.type || 'application/pdf',
-          checksumSha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-          status: 'ACCEPTED',
-          submittedAtUtc: 'Just now',
-        };
-        setVersions((prev) => [newVersion, ...prev]);
-        setRounds((prev) =>
-          prev.map((r) =>
-            r.id === activeUploadRoundId
-              ? { ...r, status: 'completed', statusText: 'Completed ✓', hint: 'Submission received' }
-              : r
-          )
-        );
-        setFeedbackMessage({
-          type: 'success',
-          text: `Selected & accepted: "${selectedFile.name}". SHA-256 verified.`,
-        });
-        return;
+        const errData = await resReserve.json().catch(() => ({}));
+        throw new Error(errData?.error || `Upload reservation failed (HTTP ${resReserve.status}).`);
       }
 
       const { attemptId, uploadUrl } = await resReserve.json();
@@ -552,7 +565,7 @@ export default function ParticipantClient({
       {/* TAB 3: ANNOUNCEMENTS */}
       {activeTab === 'announcements' && (
         <div className="grid gap-4">
-          {ANNOUNCEMENTS.map((a) => (
+          {announcements.map((a) => (
             <div key={a.id} className="cm-panel p-5">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <span className="cm-status-pill pending">{a.category}</span>
@@ -569,6 +582,7 @@ export default function ParticipantClient({
         isOpen={showCaseModal}
         onClose={() => setShowCaseModal(false)}
         participantId={participantId}
+        clientIp={clientIp}
         initialDocument={caseModalInitialDoc}
       />
     </AppShell>

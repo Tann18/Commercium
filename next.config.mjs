@@ -1,3 +1,19 @@
+function uploadOrigin() {
+  if (!process.env.S3_ENDPOINT) return '';
+  const endpoint = new URL(process.env.S3_ENDPOINT);
+  if (endpoint.protocol !== 'https:' && endpoint.protocol !== 'http:') {
+    throw new Error('S3_ENDPOINT must use HTTP or HTTPS');
+  }
+  if (process.env.S3_FORCE_PATH_STYLE === 'false') {
+    const bucket = process.env.S3_QUARANTINE_BUCKET || 'commercium-quarantine';
+    if (!/^[a-z0-9][a-z0-9.-]*[a-z0-9]$/.test(bucket)) {
+      throw new Error('S3_QUARANTINE_BUCKET must be a valid bucket name for virtual-hosted uploads');
+    }
+    endpoint.hostname = `${bucket}.${endpoint.hostname}`;
+  }
+  return ` ${endpoint.origin}`;
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -8,6 +24,7 @@ const nextConfig = {
     },
   },
   async headers() {
+    const storageOrigin = uploadOrigin();
     return [
       {
         source: '/(.*)',
@@ -38,7 +55,7 @@ const nextConfig = {
           },
           {
             key: 'Content-Security-Policy',
-            value: "default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none';",
+            value: `default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob:; font-src 'self' https://fonts.gstatic.com; connect-src 'self'${storageOrigin}; frame-ancestors 'none';`,
           },
         ],
       },

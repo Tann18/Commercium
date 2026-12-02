@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { logoutAction } from '@/app/actions/auth';
 import {
   LogOut,
   LucideIcon,
@@ -78,6 +79,19 @@ export function AppShell({
   const [grievanceSubject, setGrievanceSubject] = useState('');
   const [grievanceMessage, setGrievanceMessage] = useState('');
   const [grievanceSent, setGrievanceSent] = useState(false);
+  const [grievanceSubmitting, setGrievanceSubmitting] = useState(false);
+  const [grievanceError, setGrievanceError] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const handleLogout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await logoutAction();
+    } catch {
+      window.location.href = '/login';
+    }
+  };
 
   const badgeText =
     portalBadge ||
@@ -105,15 +119,39 @@ export function AppShell({
     setGrievanceOpen(true);
   };
 
-  const handleGrievanceSubmit = (e: React.FormEvent) => {
+  const handleGrievanceSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setGrievanceSent(true);
-    setTimeout(() => {
-      setGrievanceOpen(false);
-      setGrievanceSubject('');
-      setGrievanceMessage('');
-      setGrievanceSent(false);
-    }, 1400);
+    if (grievanceSubmitting) return;
+    setGrievanceSubmitting(true);
+    setGrievanceError(null);
+    try {
+      const res = await fetch('/api/grievance', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subject: grievanceSubject,
+          message: grievanceMessage,
+        }),
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok || !payload?.success) {
+        setGrievanceError(payload?.error || `Failed to submit grievance (HTTP ${res.status}).`);
+        return;
+      }
+      setGrievanceSent(true);
+      setTimeout(() => {
+        setGrievanceOpen(false);
+        setGrievanceSubject('');
+        setGrievanceMessage('');
+        setGrievanceSent(false);
+        setGrievanceError(null);
+      }, 1400);
+    } catch {
+      setGrievanceError('Unable to reach server to submit grievance.');
+    } finally {
+      setGrievanceSubmitting(false);
+    }
   };
 
   const renderNavButton = (item: NavItem, closeMobile = false) => {
@@ -219,10 +257,15 @@ export function AppShell({
               <span>Grievance</span>
             </button>
           )}
-          <Link href="/login" className="cm-bottom-link logout">
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={loggingOut}
+            className="cm-bottom-link logout"
+          >
             <LogOut className="h-4 w-4 shrink-0" />
-            <span>Log out &nbsp;→</span>
-          </Link>
+            <span>{loggingOut ? 'Logging out…' : 'Log out →'}</span>
+          </button>
         </div>
       </aside>
 
@@ -323,14 +366,18 @@ export function AppShell({
                   <AlertCircle className="h-4 w-4 shrink-0" />
                   <span>Grievance</span>
                 </button>
-                <Link
-                  href="/login"
-                  onClick={() => setMobileMenuOpen(false)}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    handleLogout();
+                  }}
+                  disabled={loggingOut}
                   className="cm-bottom-link logout"
                 >
                   <LogOut className="h-4 w-4 shrink-0" />
-                  <span>Log out &nbsp;→</span>
-                </Link>
+                  <span>{loggingOut ? 'Logging out…' : 'Log out →'}</span>
+                </button>
               </div>
             </div>
           </div>
@@ -415,10 +462,19 @@ export function AppShell({
                     rows={4}
                     value={grievanceMessage}
                     onChange={(e) => setGrievanceMessage(e.target.value)}
-                    placeholder="Describe the issue clearly for the room coordinator..."
+                    placeholder={
+                      portalVariant === 'coordinator' || portalVariant === 'admin'
+                        ? 'Describe the issue or escalation for the audit log...'
+                        : 'Describe the issue clearly for the room coordinator...'
+                    }
                     className="w-full rounded-lg border border-[#e3d9d1] px-3 py-2 text-sm text-[#292521] outline-none focus:border-[#F79548]"
                   />
                 </div>
+                {grievanceError && (
+                  <div className="rounded-lg border border-[#f5c2b8] bg-[#fbe9e3] px-3 py-2 text-xs font-medium text-[#c94727]">
+                    {grievanceError}
+                  </div>
+                )}
                 <div className="flex justify-end gap-2 pt-2">
                   <button
                     type="button"
@@ -427,8 +483,8 @@ export function AppShell({
                   >
                     Cancel
                   </button>
-                  <button type="submit" className="cm-btn-orange">
-                    <span>Submit Grievance</span>
+                  <button type="submit" disabled={grievanceSubmitting} className="cm-btn-orange">
+                    <span>{grievanceSubmitting ? 'Submitting…' : 'Submit Grievance'}</span>
                     <ArrowRight className="h-3.5 w-3.5" />
                   </button>
                 </div>

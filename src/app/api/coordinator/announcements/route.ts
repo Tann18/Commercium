@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { resolveRouteSession } from '@/server/dal/route-auth';
 import { AnnouncementDAL } from '@/server/dal/announcement';
-import { AnnouncementStatus } from '@prisma/client';
+import { prisma } from '@/server/db/client';
+import { AnnouncementStatus, Role } from '@prisma/client';
 
 export async function GET(req: NextRequest) {
   try {
@@ -50,13 +51,26 @@ export async function POST(req: NextRequest) {
     const ctx = await resolveRouteSession(req);
     const body = await req.json();
 
-    const announcement = await AnnouncementDAL.createDraft(ctx, {
+    let targetRoomId = typeof body.roomId === 'string' && body.roomId ? body.roomId : undefined;
+    if (!targetRoomId && ctx.user.role === Role.COORDINATOR) {
+      const assignment = await prisma.coordinatorAssignment.findFirst({
+        where: { userId: ctx.user.id },
+        select: { roomId: true },
+      });
+      targetRoomId = assignment?.roomId;
+    }
+
+    const draft = await AnnouncementDAL.createDraft(ctx, {
       title: body.title,
-      body: body.body,
-      roomId: body.roomId,
+      body: body.body ?? body.content,
+      roomId: targetRoomId,
       roundId: body.roundId,
       scheduledForUtc: body.scheduledForUtc,
     });
+
+    const announcement = body.publish
+      ? await AnnouncementDAL.publishAnnouncement(ctx, draft.id)
+      : draft;
 
     return NextResponse.json({
       success: true,

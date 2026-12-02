@@ -17,6 +17,7 @@ interface ControlledCaseViewerModalProps {
   isOpen: boolean;
   onClose: () => void;
   participantId?: string;
+  clientIp?: string;
   hasCrisisScenario?: boolean;
   initialDocument?: 'primary' | 'crisis';
 }
@@ -25,6 +26,7 @@ export function ControlledCaseViewerModal({
   isOpen,
   onClose,
   participantId = 'COM-041 (Alpha Capital)',
+  clientIp,
   hasCrisisScenario = true,
   initialDocument = 'primary',
 }: ControlledCaseViewerModalProps) {
@@ -88,7 +90,8 @@ export function ControlledCaseViewerModal({
     ? 'COM-041 (Alpha Capital)'
     : participantId;
   const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const watermarkText = `${cleanParticipant} • MICFE COMMERCIUM 3.0 • IP: 127.0.0.1 • ${timestamp}`;
+  const ipLabel = clientIp && clientIp !== '127.0.0.1' ? clientIp : 'Session Verified';
+  const watermarkText = `${cleanParticipant} • MICFE COMMERCIUM 3.0 • IP: ${ipLabel} • ${timestamp}`;
 
   return (
     <div
