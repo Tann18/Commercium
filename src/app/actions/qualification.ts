@@ -1,13 +1,12 @@
 'use server';
 
-import { cookies } from 'next/headers';
 import { SessionResolver } from '@/server/dal/session-resolver';
+import { getActionSessionToken } from '@/server/auth/action-session';
 import { QualificationDAL } from '@/server/dal/qualification';
 import { ConfigureQualificationPolicyInput, ApproveAdvancementInput } from '@/server/scoring/qualification';
 
 async function resolveSessionFromCookies() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get('session_token')?.value;
+  const token = await getActionSessionToken();
   if (!token) {
     throw new Error('Unauthorized: Authentication required');
   }

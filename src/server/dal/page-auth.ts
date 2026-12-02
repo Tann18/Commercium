@@ -4,6 +4,7 @@ import { SessionResolver } from './session-resolver';
 import { AuthDAL } from './auth';
 import { Role } from '@prisma/client';
 import { SessionContext, AuthenticationError, AuthorizationError } from './types';
+import { resolveTokenFromCookieGetter } from '../auth/portal-cookies';
 
 /**
  * Pure authorization check for pages and dashboard entry points.
@@ -40,7 +41,10 @@ export async function requirePageAuth(
 
   try {
     const cookieStore = await cookies();
-    token = cookieStore.get('session_token')?.value;
+    token = resolveTokenFromCookieGetter(
+      (name) => cookieStore.get(name)?.value,
+      allowedRoles
+    );
   } catch {
     // In environments where cookies() is unavailable
   }

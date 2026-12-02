@@ -1,8 +1,8 @@
 'use server';
 
-import { cookies } from 'next/headers';
 import { prisma } from '@/server/db/client';
 import { SessionResolver } from '@/server/dal/session-resolver';
+import { getActionSessionToken } from '@/server/auth/action-session';
 import { EvaluationDAL } from '@/server/dal/evaluation';
 import { JudgeRecusalDAL } from '@/server/scoring/recusal';
 import { PublicationDAL } from '@/server/scoring/publication';
@@ -10,8 +10,7 @@ import { ScoringConfigDAL } from '@/server/dal/scoring-config';
 import { Decimal } from '@prisma/client/runtime/library';
 
 async function resolveSessionFromCookies() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get('session_token')?.value;
+  const token = await getActionSessionToken();
   if (!token) {
     throw new Error('Unauthorized: Authentication required');
   }

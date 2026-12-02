@@ -1,7 +1,7 @@
 'use server';
 
-import { cookies } from 'next/headers';
 import { SessionResolver } from '@/server/dal/session-resolver';
+import { getActionSessionToken } from '@/server/auth/action-session';
 import { UploadReservationDAL, ReserveUploadInput } from '@/server/upload/reservation';
 import {
   SubmissionDAL,
@@ -14,8 +14,7 @@ import { FinalizeUploadResult } from '@/server/upload/types';
 import { AuthenticationError } from '@/server/dal/types';
 
 async function resolveSessionFromCookies() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get('session_token')?.value;
+  const token = await getActionSessionToken();
   if (!token) {
     throw new AuthenticationError('Unauthorized: Authentication required');
   }

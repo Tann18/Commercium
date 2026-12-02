@@ -1,17 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { SessionResolver } from '@/server/dal/session-resolver';
+import { resolveRouteSession } from '@/server/dal/route-auth';
 import { BulkImportDAL } from '@/server/dal/bulk-import';
-import { prisma } from '@/server/db/client';
 import { Role } from '@prisma/client';
 
 export async function POST(request: NextRequest) {
   try {
-    const sessionToken = request.cookies.get('session_token')?.value;
-    if (!sessionToken) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const ctx = await SessionResolver.resolveSession(sessionToken);
+    const ctx = await resolveRouteSession(request);
     if (ctx.user.role !== Role.ADMIN) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }

@@ -1,15 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { SessionResolver } from '@/server/dal/session-resolver';
+import { resolveRouteSession } from '@/server/dal/route-auth';
 import { BulkImportDAL, BulkImportRow } from '@/server/dal/bulk-import';
 
 export async function POST(request: NextRequest) {
   try {
-    const sessionToken = request.cookies.get('session_token')?.value;
-    if (!sessionToken) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const ctx = await SessionResolver.resolveSession(sessionToken);
+    const ctx = await resolveRouteSession(request);
 
     const contentType = request.headers.get('content-type') || '';
     let rows: BulkImportRow[] = [];

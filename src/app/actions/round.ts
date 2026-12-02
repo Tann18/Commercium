@@ -1,12 +1,11 @@
 'use server';
 
-import { cookies } from 'next/headers';
 import { SessionResolver } from '@/server/dal/session-resolver';
+import { getActionSessionToken } from '@/server/auth/action-session';
 import { RoundDAL, CreateRoundInput, ConfigureRoundInput } from '@/server/dal/round';
 
 async function resolveSessionFromCookies() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get('session_token')?.value;
+  const token = await getActionSessionToken();
   if (!token) {
     throw new Error('Unauthorized: Authentication required');
   }

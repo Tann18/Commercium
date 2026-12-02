@@ -1,7 +1,7 @@
 'use server';
 
-import { cookies } from 'next/headers';
 import { SessionResolver } from '@/server/dal/session-resolver';
+import { getActionSessionToken } from '@/server/auth/action-session';
 import {
   AdminDAL,
   ListUsersQuery,
@@ -22,8 +22,7 @@ import { AuthenticationError } from '@/server/dal/types';
 import { Role, EvaluationStatus } from '@prisma/client';
 
 async function resolveSessionFromCookies() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get('session_token')?.value;
+  const token = await getActionSessionToken([Role.ADMIN]);
   if (!token) {
     throw new AuthenticationError('Unauthorized: Authentication required');
   }

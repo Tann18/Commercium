@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { AuthDAL } from '@/server/dal/auth';
 import { SessionResolver } from '@/server/dal/session-resolver';
 import { extractClientIp } from '@/server/auth/proxy-ip';
+import { getRoleSessionCookieName } from '@/server/auth/portal-cookies';
 
 export async function POST(request: NextRequest) {
   try {
@@ -53,13 +54,15 @@ export async function POST(request: NextRequest) {
 
     const { user } = await SessionResolver.resolveSession(sessionToken);
     const response = NextResponse.json({ ...result, role: user.role });
-    response.cookies.set('session_token', sessionToken, {
+    const cookieOpts = {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
+      sameSite: 'lax' as const,
       path: '/',
       maxAge: 24 * 60 * 60,
-    });
+    };
+    response.cookies.set(getRoleSessionCookieName(user.role), sessionToken, cookieOpts);
+    response.cookies.set('session_token', sessionToken, cookieOpts);
     response.cookies.set('user_role', user.role, { path: '/', maxAge: 24 * 60 * 60 });
     return response;
   } catch {

@@ -1,15 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { SessionResolver } from '@/server/dal/session-resolver';
+import { resolveRouteSession } from '@/server/dal/route-auth';
 import { ParticipantVerificationDAL } from '@/server/dal/participant-verification';
 
 export async function GET(request: NextRequest) {
   try {
-    const sessionToken = request.cookies.get('session_token')?.value;
-    if (!sessionToken) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const ctx = await SessionResolver.resolveSession(sessionToken);
+    const ctx = await resolveRouteSession(request);
     const roomId = request.nextUrl.searchParams.get('roomId') || undefined;
     const status = await ParticipantVerificationDAL.getRoomLoginLockStatus(ctx, roomId);
     return NextResponse.json(status);
@@ -31,12 +26,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const sessionToken = request.cookies.get('session_token')?.value;
-    if (!sessionToken) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const ctx = await SessionResolver.resolveSession(sessionToken);
+    const ctx = await resolveRouteSession(request);
     const body = await request.json().catch(() => null);
     if (!body || typeof body.isLoginLocked !== 'boolean') {
       return NextResponse.json(
