@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { logoutAction } from '@/app/actions/auth';
 import {
@@ -82,6 +82,18 @@ export function AppShell({
   const [grievanceSubmitting, setGrievanceSubmitting] = useState(false);
   const [grievanceError, setGrievanceError] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
+
+  useEffect(() => {
+    if (!mobileMenuOpen && !grievanceOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (grievanceOpen) setGrievanceOpen(false);
+        else if (mobileMenuOpen) setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen, grievanceOpen]);
 
   const handleLogout = async () => {
     if (loggingOut) return;
@@ -277,10 +289,11 @@ export function AppShell({
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="rounded-lg border border-[#e3d9ce] bg-white p-2 text-[#554f48] cursor-pointer"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[#e3d9ce] bg-white text-[#554f48] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#F79548]"
               aria-label="Open menu"
+              aria-expanded={mobileMenuOpen}
             >
-              <Menu className="h-4 w-4" />
+              <Menu className="h-5 w-5" />
             </button>
             <img
               src="/mahe-micfe-logo-color.png"
@@ -305,12 +318,17 @@ export function AppShell({
 
         {/* Mobile Slide-Over Drawer */}
         {mobileMenuOpen && (
-          <div className="fixed inset-0 z-50 flex md:hidden">
+          <div className="fixed inset-0 z-50 flex">
             <div
               className="fixed inset-0 bg-black/50"
               onClick={() => setMobileMenuOpen(false)}
             />
-            <div className="relative z-50 flex w-72 max-w-[85vw] flex-col bg-[#fffdf9] p-5 shadow-2xl border-r border-[#e8e1d8]">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Portal navigation"
+              className="relative z-50 flex w-72 max-w-[85vw] flex-col overflow-y-auto bg-[#fffdf9] p-5 shadow-2xl border-r border-[#e8e1d8]"
+            >
               <div className="flex items-center justify-between pb-4 border-b border-[#e8e1d8]">
                 <img
                   src="/mahe-micfe-logo-color.png"
@@ -320,7 +338,7 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="rounded-lg p-1.5 text-[#655b54] hover:bg-[#f5efe6]"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#655b54] hover:bg-[#f5efe6] cursor-pointer"
                   aria-label="Close menu"
                 >
                   <X className="h-5 w-5" />
@@ -416,7 +434,13 @@ export function AppShell({
       {/* Built-in Grievance Modal */}
       {grievanceOpen && (
         <div className="cm-modal-backdrop" onClick={() => setGrievanceOpen(false)}>
-          <div className="cm-modal-card" onClick={(e) => e.stopPropagation()}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Submit Grievance"
+            className="cm-modal-card"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="cm-modal-header">
               <div>
                 <div className="cm-eyebrow">COMMERCIUM 3.0</div>

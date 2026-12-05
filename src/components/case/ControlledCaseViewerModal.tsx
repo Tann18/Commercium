@@ -100,6 +100,9 @@ export function ControlledCaseViewerModal({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Controlled Case Viewer"
         className="cm-case-modal"
         onClick={(e) => e.stopPropagation()}
       >

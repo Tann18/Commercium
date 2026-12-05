@@ -714,7 +714,13 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
       {/* New Room Modal */}
       {showNewRoomModal && (
         <div className="cm-modal-backdrop" onClick={() => setShowNewRoomModal(false)}>
-          <div className="cm-modal-card" onClick={(e) => e.stopPropagation()}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Admin dialog"
+            className="cm-modal-card"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="cm-modal-header">
               <h2 className="text-lg font-extrabold text-[#26332b] m-0">Create Event Room</h2>
               <button

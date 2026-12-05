@@ -599,16 +599,25 @@
 
 .login-eye {
   position: absolute;
-  right: 15px;
+  right: 4px;
   top: 50%;
   transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
   color: #78716c;
   cursor: pointer;
   display: flex;
   align-items: center;
+  justify-content: center;
   background: none;
   border: none;
-  padding: 2px;
+  padding: 0;
+  border-radius: 10px;
+}
+
+.login-eye:focus-visible {
+  outline: 2px solid #ea580c;
+  outline-offset: -2px;
 }
 
 .login-eye:hover {
@@ -769,7 +778,8 @@
     flex-direction: row;
     justify-content: center;
     gap: 6px;
-    padding: 9px 4px;
+    min-height: 44px;
+    padding: 10px 6px;
     font-size: 12px;
     border-radius: 10px;
   }

@@ -753,7 +753,13 @@ export default function JudgeDeskClient({
       {/* Conflict of Interest Recusal Modal */}
       {showRecusal && (
         <div className="cm-modal-backdrop" onClick={() => setShowRecusalModal(false)}>
-          <div className="cm-modal-card" onClick={(e) => e.stopPropagation()}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm action"
+            className="cm-modal-card"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="cm-modal-header">
               <div>
                 <div className="cm-eyebrow">BLIND JUDGING PROTOCOL</div>

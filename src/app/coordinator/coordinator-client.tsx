@@ -785,6 +785,7 @@ export default function CoordinatorClient({
                       }
                       className="cm-modal-close"
                       title="Toggle code visibility"
+                      aria-label={revealedCodes[v.id] ? `Hide code for ${v.teamCode}` : `Reveal code for ${v.teamCode}`}
                     >
                       {revealedCodes[v.id] ? (
                         <EyeOff className="h-3.5 w-3.5" />
@@ -880,7 +881,13 @@ export default function CoordinatorClient({
       {/* Issue Warning Modal */}
       {showWarningsModal && (
         <div className="cm-modal-backdrop" onClick={() => setShowWarningsModal(false)}>
-          <div className="cm-modal-card" onClick={(e) => e.stopPropagation()}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Issue Participant Warning"
+            className="cm-modal-card"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="cm-modal-header">
               <div>
                 <div className="cm-eyebrow">DISCIPLINARY LOG</div>
