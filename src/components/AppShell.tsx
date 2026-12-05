@@ -285,11 +285,11 @@ export function AppShell({
       <div className="flex min-w-0 flex-col">
         {/* Mobile Top Bar */}
         <header className="cm-mobile-bar">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="cm-mobile-bar-left">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[#e3d9ce] bg-white text-[#554f48] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#F79548]"
+              className="cm-mobile-menu-btn"
               aria-label="Open menu"
               aria-expanded={mobileMenuOpen}
             >
@@ -298,11 +298,11 @@ export function AppShell({
             <img
               src="/mahe-micfe-logo-color.png"
               alt="MICFE Bengaluru"
-              className="h-8 w-auto object-contain"
+              className="cm-mobile-logo"
             />
           </div>
           <span
-            className="rounded-md px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-white"
+            className="cm-mobile-role-badge"
             style={{
               background:
                 portalVariant === 'participant'
@@ -318,16 +318,16 @@ export function AppShell({
 
         {/* Mobile Slide-Over Drawer */}
         {mobileMenuOpen && (
-          <div className="fixed inset-0 z-50 flex">
+          <div className="cm-mobile-drawer-overlay">
             <div
-              className="fixed inset-0 bg-black/50"
+              className="cm-mobile-drawer-backdrop"
               onClick={() => setMobileMenuOpen(false)}
             />
             <div
               role="dialog"
               aria-modal="true"
               aria-label="Portal navigation"
-              className="relative z-50 flex w-72 max-w-[85vw] flex-col overflow-y-auto bg-[#fffdf9] p-5 shadow-2xl border-r border-[#e8e1d8]"
+              className="cm-mobile-drawer"
             >
               <div className="flex items-center justify-between pb-4 border-b border-[#e8e1d8]">
                 <img
@@ -338,7 +338,7 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#655b54] hover:bg-[#f5efe6] cursor-pointer"
+                  className="cm-mobile-drawer-close"
                   aria-label="Close menu"
                 >
                   <X className="h-5 w-5" />

@@ -130,6 +130,19 @@ export default function CoordinatorClient({
   const [warningTargetId, setWarningTargetId] = useState<string>(resolvedParticipants[0].id);
   const [warningReason, setWarningReason] = useState('');
 
+  useEffect(() => {
+    if (!showCheckInModal && !showWarningsModal && !pendingDeleteVerification) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (pendingDeleteVerification) setPendingDeleteVerification(null);
+        else if (showWarningsModal) setShowWarningsModal(false);
+        else if (showCheckInModal) setShowCheckInModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showCheckInModal, showWarningsModal, pendingDeleteVerification]);
+
   // Upload & Announcement state
   const [uploadedFileName, setUploadedFileName] = useState<string>('');
   const [annTitle, setAnnTitle] = useState('');
