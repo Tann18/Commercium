@@ -43,13 +43,15 @@ export async function GET(req: NextRequest) {
 
     const format = (searchParams.get('format') || 'csv').toLowerCase();
 
+    const safeRoundId = roundId.replace(/[^a-zA-Z0-9_-]/g, '');
+
     if (format === 'xlsx') {
       const buffer = await AdminDAL.exportResultsWorkbook(ctx, roundId);
       return new NextResponse(new Uint8Array(buffer), {
         status: 200,
         headers: {
           'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-          'Content-Disposition': `attachment; filename="results-${roundId}.xlsx"`,
+          'Content-Disposition': `attachment; filename="results-${safeRoundId}.xlsx"`,
         },
       });
     }
@@ -60,7 +62,7 @@ export async function GET(req: NextRequest) {
         status: 200,
         headers: {
           'Content-Type': 'application/pdf',
-          'Content-Disposition': `attachment; filename="results-${roundId}.pdf"`,
+          'Content-Disposition': `attachment; filename="results-${safeRoundId}.pdf"`,
         },
       });
     }
@@ -71,7 +73,7 @@ export async function GET(req: NextRequest) {
       status: 200,
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': `attachment; filename="results-${roundId}.csv"`,
+        'Content-Disposition': `attachment; filename="results-${safeRoundId}.csv"`,
       },
     });
   } catch (err: any) {

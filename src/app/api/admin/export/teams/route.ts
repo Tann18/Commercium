@@ -39,13 +39,15 @@ export async function GET(req: NextRequest) {
     const roomId = searchParams.get('roomId') || undefined;
     const format = (searchParams.get('format') || 'csv').toLowerCase();
 
+    const safeRoomId = roomId ? roomId.replace(/[^a-zA-Z0-9_-]/g, '') : '';
+
     if (format === 'xlsx') {
       const buffer = await AdminDAL.exportTeamsWorkbook(ctx, roomId);
       return new NextResponse(new Uint8Array(buffer), {
         status: 200,
         headers: {
           'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-          'Content-Disposition': `attachment; filename="teams${roomId ? `-${roomId}` : ''}.xlsx"`,
+          'Content-Disposition': `attachment; filename="teams${safeRoomId ? `-${safeRoomId}` : ''}.xlsx"`,
         },
       });
     }
@@ -56,7 +58,7 @@ export async function GET(req: NextRequest) {
       status: 200,
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': `attachment; filename="teams${roomId ? `-${roomId}` : ''}.csv"`,
+        'Content-Disposition': `attachment; filename="teams${safeRoomId ? `-${safeRoomId}` : ''}.csv"`,
       },
     });
   } catch (err: any) {

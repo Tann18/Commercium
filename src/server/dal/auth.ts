@@ -10,6 +10,9 @@ import { Role, Prisma, PrismaClient, User } from '@prisma/client';
 import { ParticipantVerificationDAL } from './participant-verification';
 
 const SESSION_TTL_HOURS = 24;
+// Dummy Argon2id hash used to equalize timing when a username does not exist
+const DUMMY_PASSWORD_HASH =
+  '$argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHR2YWx1ZQ$AAAAAAAAAAAAAAAAAAAAAA';
 
 export class AuthDAL {
   /**
@@ -78,12 +81,15 @@ export class AuthDAL {
     });
 
     if (!user) {
+      await CredentialService.verifyPassword(password, DUMMY_PASSWORD_HASH).catch(() => false);
       await RateLimiter.recordLoginFailure(ipAddress, username);
       return { status: 'INVALID_CREDENTIALS', message: 'Invalid username or password' };
     }
 
     if (!user.isActive) {
-      throw new AuthenticationError('User account is deactivated');
+      await CredentialService.verifyPassword(password, user.passwordHash).catch(() => false);
+      await RateLimiter.recordLoginFailure(ipAddress, username);
+      return { status: 'INVALID_CREDENTIALS', message: 'Invalid username or password' };
     }
 
     // Check account lockout
@@ -91,7 +97,7 @@ export class AuthDAL {
       return {
         status: 'LOCKED',
         lockoutExpiresAt: user.lockedUntilUtc!,
-        message: 'Account is temporarily locked due to excessive failed attempts. Please try again later.',
+        message: 'Too many failed login attempts. Please try again later.',
       };
     }
 
@@ -113,13 +119,13 @@ export class AuthDAL {
         return {
           status: 'LOCKED',
           lockoutExpiresAt: lockedUntilUtc,
-          message: 'Account locked due to 5 consecutive failed attempts. Locked for 15 minutes.',
+          message: 'Too many failed login attempts. Please try again later.',
         };
       }
 
       return {
         status: 'INVALID_CREDENTIALS',
-        message: `Invalid credentials. ${Math.max(0, MAX_FAILED_ATTEMPTS - newFailureCount)} attempts remaining before account lockout.`,
+        message: 'Invalid username or password',
       };
     }
 
