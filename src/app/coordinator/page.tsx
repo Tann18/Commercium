@@ -18,7 +18,7 @@ export default async function CoordinatorPage() {
       : null;
   const room = assignment?.room ?? fallbackRoom;
 
-  const [dbTeams, dbUsedVerifications, dbLogs] = await Promise.all([
+  const [dbTeams, dbUsedVerifications] = await Promise.all([
     room?.id
       ? prisma.team.findMany({
           where: { roomId: room.id },
@@ -43,19 +43,39 @@ export default async function CoordinatorPage() {
           select: { userId: true },
         })
       : Promise.resolve([]),
-    prisma.auditLog.findMany({
-      orderBy: { createdAtUtc: 'desc' },
-      take: 30,
-      select: {
-        actorUsername: true,
-        action: true,
-        targetId: true,
-        newValues: true,
-        reason: true,
-        createdAtUtc: true,
-      },
-    }),
   ]);
+
+  const roomTeamIds = dbTeams.map((t) => t.id);
+  const roomTeamCodes = dbTeams.map((t) => t.teamCode);
+  const roomMemberUsernames = dbTeams.flatMap((t) => t.members.map((m) => m.user.username));
+  const scopedTargetIds = [
+    ...(room?.id ? [room.id] : []),
+    ...roomTeamIds,
+    ...roomTeamCodes,
+  ];
+  const scopedActors = Array.from(new Set([ctx.user.username, ...roomMemberUsernames]));
+
+  const dbLogs =
+    scopedTargetIds.length > 0 || scopedActors.length > 0
+      ? await prisma.auditLog.findMany({
+          where: {
+            OR: [
+              ...(scopedTargetIds.length > 0 ? [{ targetId: { in: scopedTargetIds } }] : []),
+              ...(scopedActors.length > 0 ? [{ actorUsername: { in: scopedActors } }] : []),
+            ],
+          },
+          orderBy: { createdAtUtc: 'desc' },
+          take: 30,
+          select: {
+            actorUsername: true,
+            action: true,
+            targetId: true,
+            newValues: true,
+            reason: true,
+            createdAtUtc: true,
+          },
+        })
+      : [];
 
   const warningCounts = new Map<string, number>();
   const latestCheckInOverride = new Map<string, boolean>();

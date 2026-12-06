@@ -62,7 +62,7 @@ export async function loginAction(
     };
     cookieStore?.set(getRoleSessionCookieName(user.role), sessionToken, cookieOpts);
     cookieStore?.set('session_token', sessionToken, cookieOpts);
-    cookieStore?.set('user_role', user.role, { path: '/', maxAge: 24 * 60 * 60 });
+    cookieStore?.set('user_role', user.role, cookieOpts);
     return { ...result, status, role: user.role };
   } catch {
     return { status: 'ERROR', message: 'Authentication failed' };

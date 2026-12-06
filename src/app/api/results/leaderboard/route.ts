@@ -24,9 +24,9 @@ export async function GET(request: NextRequest) {
       status: 'PUBLISHED',
       leaderboard,
     });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { error: err.message || 'Failed to retrieve published leaderboard' },
+      { error: 'Internal server error' },
       { status: 500 }
     );
   }

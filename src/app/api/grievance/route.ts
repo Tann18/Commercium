@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { resolveRouteSession } from '@/server/dal/route-auth';
+import { RateLimiter } from '@/server/auth/rate-limiter';
 import { prisma } from '@/server/db/client';
 import { extractClientIp } from '@/server/auth/proxy-ip';
+
+const MAX_SUBJECT_LEN = 150;
+const MAX_MESSAGE_LEN = 2000;
 
 export async function POST(req: NextRequest) {
   try {
@@ -14,6 +18,30 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { success: false, error: 'Subject and message are required.' },
         { status: 400 }
+      );
+    }
+
+    if (subject.length > MAX_SUBJECT_LEN || message.length > MAX_MESSAGE_LEN) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Subject must be <= ${MAX_SUBJECT_LEN} chars and message <= ${MAX_MESSAGE_LEN} chars.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    const limit = await RateLimiter.recordFailure(`grievance:user:${ctx.user.id}`, 5, 300);
+    if (limit.serviceUnavailable) {
+      return NextResponse.json(
+        { success: false, error: 'Service temporarily unavailable. Please try again shortly.' },
+        { status: 503 }
+      );
+    }
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { success: false, error: 'Too many grievance submissions. Please wait a few minutes.' },
+        { status: 429 }
       );
     }
 
@@ -43,7 +71,10 @@ export async function POST(req: NextRequest) {
         ? 403
         : 500;
     return NextResponse.json(
-      { success: false, error: err?.message || 'Failed to submit grievance.' },
+      {
+        success: false,
+        error: status === 500 ? 'Internal server error' : err?.message || 'Request denied',
+      },
       { status }
     );
   }

@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
     };
     response.cookies.set(getRoleSessionCookieName(user.role), sessionToken, cookieOpts);
     response.cookies.set('session_token', sessionToken, cookieOpts);
-    response.cookies.set('user_role', user.role, { path: '/', maxAge: 24 * 60 * 60 });
+    response.cookies.set('user_role', user.role, cookieOpts);
     return response;
   } catch {
     return NextResponse.json({ status: 'ERROR', message: 'Authentication failed' }, { status: 500 });

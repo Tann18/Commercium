@@ -1,13 +1,22 @@
+import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { resolveRouteSession } from '@/server/dal/route-auth';
 import { CaseScheduler } from '@/server/queue/case-worker';
+import { UploadQueueWorker } from '@/server/queue/upload-worker';
 import { Role } from '@prisma/client';
 
+function constantTimeEquals(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 async function authorizeSweepRequest(req: NextRequest): Promise<boolean> {
-  // 1. Cron secret header check (for headless background jobs/schedulers)
+  // 1. Header-only cron secret check with constant-time comparison
   const cronSecret = process.env.CRON_SECRET?.trim();
-  const incomingSecret = req.headers.get('x-cron-secret') || req.nextUrl.searchParams.get('secret');
-  if (cronSecret && cronSecret.length > 0 && incomingSecret && incomingSecret === cronSecret) {
+  const incomingSecret = req.headers.get('x-cron-secret')?.trim();
+  if (cronSecret && cronSecret.length > 0 && incomingSecret && constantTimeEquals(incomingSecret, cronSecret)) {
     return true;
   }
 
@@ -19,8 +28,6 @@ async function authorizeSweepRequest(req: NextRequest): Promise<boolean> {
     return false;
   }
 }
-
-import { UploadQueueWorker } from '@/server/queue/upload-worker';
 
 export async function POST(req: NextRequest) {
   const isAuthorized = await authorizeSweepRequest(req);
@@ -45,14 +52,10 @@ export async function POST(req: NextRequest) {
         expiredAttempts: expiredResults,
       },
     });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: err.message || 'Sweep execution failed' },
+      { success: false, error: 'Internal server error' },
       { status: 500 }
     );
   }
-}
-
-export async function GET(req: NextRequest) {
-  return POST(req);
 }
