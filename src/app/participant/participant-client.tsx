@@ -8,13 +8,13 @@ import {
   Flag,
   CheckCircle2,
   AlertCircle,
-  AlertTriangle,
-  Upload,
-  ShieldCheck,
-  Eye,
+  ArrowLeft,
+  Plus,
+  X,
+  Lock,
+  Send,
 } from 'lucide-react';
 import { AppShell, NavItem } from '@/components/AppShell';
-import { ControlledCaseViewerModal } from '@/components/case/ControlledCaseViewerModal';
 
 interface VersionItem {
   id: string;
@@ -22,9 +22,16 @@ interface VersionItem {
   fileName: string;
   fileSizeBytes: string;
   mimeType: string;
+  roundLabel?: string;
   checksumSha256: string;
   status: 'ACCEPTED' | 'LATE' | 'SUPERSEDED' | 'REJECTED';
   submittedAtUtc: string;
+}
+
+interface CaseSections {
+  overview: string;
+  context: string;
+  deliverables: string[];
 }
 
 interface RoundCardItem {
@@ -35,7 +42,20 @@ interface RoundCardItem {
   status: 'new' | 'completed' | 'incomplete';
   statusText: string;
   hint: string;
+  caseSections?: CaseSections;
 }
+
+const DEFAULT_CASE_SECTIONS: CaseSections = {
+  overview:
+    'Kestrel Mobility Pvt. Ltd. is a mid-stage electric two-wheeler manufacturer evaluating a Series C capital raise of INR 420 Crore. Management has shared three-year unit economics, battery pack BOM projections, and regional dealership expansion plans.',
+  context:
+    'Over the past four quarters, lithium-ion cell prices declined 14%, while warranty claims in Tier-2 hubs rose 2.1% due to thermal stress. Your team must evaluate whether Kestrel should verticalize battery pack assembly or lock in a 36-month Tier-1 supplier contract, and construct a 5-year DCF valuation under base, upside, and stress scenarios.',
+  deliverables: [
+    'Executive Summary Deck (PDF/PPTX, max 12 slides) covering strategic recommendation and capital allocation.',
+    '5-Year DCF & Unit Economics Model (XLSX or PDF export) with WACC sensitivity table.',
+    'Risk Matrix addressing supplier concentration, FAME subsidy phase-out, and working capital cycle.',
+  ],
+};
 
 const INITIAL_ROUNDS: RoundCardItem[] = [
   {
@@ -45,7 +65,8 @@ const INITIAL_ROUNDS: RoundCardItem[] = [
     initialSeconds: 5400,
     status: 'new',
     statusText: 'New',
-    hint: 'Awaiting submission',
+    hint: 'Click to open case & submit',
+    caseSections: DEFAULT_CASE_SECTIONS,
   },
   {
     id: 'r2-c2',
@@ -55,6 +76,16 @@ const INITIAL_ROUNDS: RoundCardItem[] = [
     status: 'completed',
     statusText: 'Completed ✓',
     hint: 'Submission received',
+    caseSections: {
+      overview:
+        'Aurelia Naturals, a heritage personal-care brand with strong offline presence in South India, is experiencing stagnant urban Gen-Z market share despite 18% category growth in D2C channels.',
+      context:
+        'Competitors are capturing 62% of digital discovery through ingredient-led positioning and micro-creator campaigns. Design a 12-month omnichannel repositioning roadmap without cannibalizing existing general-trade distributor margins.',
+      deliverables: [
+        'Brand Architecture & Positioning Memo (PDF/DOCX).',
+        '12-Month Marketing Mix & CAC/LTV Forecast (PDF/XLSX).',
+      ],
+    },
   },
   {
     id: 'r3-c1',
@@ -64,6 +95,16 @@ const INITIAL_ROUNDS: RoundCardItem[] = [
     status: 'incomplete',
     statusText: 'Incomplete ×',
     hint: 'Submission required',
+    caseSections: {
+      overview:
+        'Vanguard Logistics is considering acquiring 70% of SwiftCold Chain, a temperature-controlled pharma freight operator with 140 refrigerated vehicles and INR 88 Crore in net debt.',
+      context:
+        'Assess post-merger synergies, fleet utilization uplift, regulatory cold-chain compliance CapEx, and propose an earn-out structure that protects Vanguard against customer churn in the top 5 pharma accounts.',
+      deliverables: [
+        'M&A Deal Thesis & Valuation Bridge (PDF/PPTX).',
+        'Post-Merger Integration 100-Day Plan (PDF/DOCX).',
+      ],
+    },
   },
   {
     id: 'r2-sub',
@@ -72,31 +113,43 @@ const INITIAL_ROUNDS: RoundCardItem[] = [
     initialSeconds: null,
     status: 'new',
     statusText: 'New',
-    hint: 'Not yet started',
+    hint: 'Click to open case & submit',
+    caseSections: {
+      overview:
+        'Breaking Macro Update: Central Bank unexpectedly hikes benchmark repo rates by 75 bps while import tariffs on specialty components increase by 8% effective immediately.',
+      context:
+        'Revise your working capital assumptions, debt-service coverage ratio, and pricing pass-through strategy to preserve EBITDA margins over the next four quarters.',
+      deliverables: [
+        'Crisis Response Brief (PDF, max 4 pages) detailing revised financing and pricing actions.',
+      ],
+    },
   },
 ];
 
 const ANNOUNCEMENTS = [
   {
     id: 1,
-    title: 'Case clarification: Finance R2',
-    category: 'Clarification',
-    time: '10:15 AM',
-    content: 'Debt-to-equity ratio should follow FY25 numbers from Exhibit C in the official appendix.',
+    title: 'Round 1 Case Brief Released',
+    category: 'Official',
+    time: '09:30 AM',
+    content:
+      'The Round 1 Primary Case Study is now unlocked. Open the round card in your Room tab to read the case and upload your deliverable before the countdown expires.',
   },
   {
     id: 2,
-    title: 'Lunch break schedule',
-    category: 'Logistics',
-    time: '09:45 AM',
-    content: '1:00 PM – 2:00 PM at Student Dining Hall 2. All team submissions will remain locked during this window.',
+    title: 'File Format Policy',
+    category: 'Compliance',
+    time: '09:15 AM',
+    content:
+      'All deliverables must be submitted as PDF, DOCX, PPTX, or XLSX. Ensure team blind codes are used in place of institution names.',
   },
   {
     id: 3,
     title: 'Welcome to Commercium 3.0',
     category: 'General',
     time: '08:30 AM',
-    content: 'All participants must ensure their submissions are finalized prior to the deadline countdown reaching zero.',
+    content:
+      'All participants must ensure their submissions are finalized prior to the deadline countdown reaching zero.',
   },
 ];
 
@@ -108,12 +161,23 @@ function formatSeconds(total: number | null): string {
   return [h, m, s].map((v) => String(v).padStart(2, '0')).join(':');
 }
 
+function getFileTypeLabel(fileName: string, mimeType: string): string {
+  const ext = fileName.split('.').pop()?.trim().toUpperCase();
+  if (ext && ext.length <= 5) return ext;
+  const lower = (mimeType || '').toLowerCase();
+  if (lower.includes('pdf')) return 'PDF';
+  if (lower.includes('presentation') || lower.includes('powerpoint')) return 'PPTX';
+  if (lower.includes('wordprocessing') || lower.includes('msword')) return 'DOCX';
+  if (lower.includes('spreadsheet') || lower.includes('excel')) return 'XLSX';
+  return 'FILE';
+}
+
 export default function ParticipantClient({
   user,
   assignedTeamId,
   assignedRoomName,
   assignedTeamCode,
-  clientIp,
+  clientIp: _clientIp,
   initialRounds,
   initialVersions,
 }: {
@@ -126,8 +190,10 @@ export default function ParticipantClient({
   initialVersions?: VersionItem[];
 }) {
   const [activeTab, setActiveTab] = useState<'room' | 'submissions' | 'announcements'>('room');
-  const resolvedInitialRounds = initialRounds && initialRounds.length > 0 ? initialRounds : INITIAL_ROUNDS;
+  const resolvedInitialRounds =
+    initialRounds && initialRounds.length > 0 ? initialRounds : INITIAL_ROUNDS;
   const [rounds, setRounds] = useState<RoundCardItem[]>(resolvedInitialRounds);
+  const [selectedRoundId, setSelectedRoundId] = useState<string | null>(null);
   const [timers, setTimers] = useState<Record<string, number | null>>(() => {
     const map: Record<string, number | null> = {};
     for (const r of resolvedInitialRounds) {
@@ -137,55 +203,58 @@ export default function ParticipantClient({
   });
   const [announcements, setAnnouncements] = useState(ANNOUNCEMENTS);
 
-  const [showCaseModal, setShowCaseModal] = useState<boolean>(false);
-  const [caseModalInitialDoc, setCaseModalInitialDoc] = useState<'primary' | 'crisis'>('primary');
-  const [activeUploadRoundId, setActiveUploadRoundId] = useState<string>(resolvedInitialRounds[0]?.id || 'r1-c1');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [pendingFilesByRound, setPendingFilesByRound] = useState<Record<string, File[]>>({});
   const [uploading, setUploading] = useState<boolean>(false);
   const [uploadPhase, setUploadPhase] = useState<string>('');
+  const [copyWarning, setCopyWarning] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<{
     type: 'success' | 'error' | 'info';
     text: string;
   } | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const participantId = user?.username || 'CM3-P-024';
+  const participantId = user?.username || assignedTeamCode || 'CM3-P-024';
+  const roomDisplayName = assignedRoomName || 'Unassigned';
   const teamId = assignedTeamId || '';
 
   const [versions, setVersions] = useState<VersionItem[]>(
     initialVersions && initialVersions.length > 0
       ? initialVersions
       : [
-    {
-      id: 'v2',
-      versionNumber: 2,
-      fileName: 'Marketing_R1_v2.pptx',
-      fileSizeBytes: '4.8 MB',
-      mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-      checksumSha256: '8f43b081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
-      status: 'ACCEPTED',
-      submittedAtUtc: 'Oct 16 · 4:58 PM',
-    },
-    {
-      id: 'v1',
-      versionNumber: 1,
-      fileName: 'Marketing_R1_v1.pptx',
-      fileSizeBytes: '4.2 MB',
-      mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-      checksumSha256: '3a12c081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
-      status: 'SUPERSEDED',
-      submittedAtUtc: 'Oct 16 · 3:12 PM',
-    },
-    {
-      id: 'v0',
-      versionNumber: 1,
-      fileName: 'Finance_R1.pdf',
-      fileSizeBytes: '2.4 MB',
-      mimeType: 'application/pdf',
-      checksumSha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
-      status: 'ACCEPTED',
-      submittedAtUtc: 'Oct 15 · 11:40 AM',
-    },
-  ]
+          {
+            id: 'v2',
+            versionNumber: 2,
+            fileName: 'Marketing_R1_v2.pptx',
+            fileSizeBytes: '4.8 MB',
+            mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            roundLabel: 'Round 2',
+            checksumSha256: '8f43b081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
+            status: 'ACCEPTED',
+            submittedAtUtc: 'Oct 16 · 4:58 PM',
+          },
+          {
+            id: 'v1',
+            versionNumber: 1,
+            fileName: 'Marketing_R1_v1.pptx',
+            fileSizeBytes: '4.2 MB',
+            mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            roundLabel: 'Round 2',
+            checksumSha256: '3a12c081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
+            status: 'SUPERSEDED',
+            submittedAtUtc: 'Oct 16 · 3:12 PM',
+          },
+          {
+            id: 'v0',
+            versionNumber: 1,
+            fileName: 'Finance_R1.pdf',
+            fileSizeBytes: '2.4 MB',
+            mimeType: 'application/pdf',
+            roundLabel: 'Round 1',
+            checksumSha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
+            status: 'ACCEPTED',
+            submittedAtUtc: 'Oct 15 · 11:40 AM',
+          },
+        ]
   );
 
   useEffect(() => {
@@ -199,7 +268,10 @@ export default function ParticipantClient({
               title: a.title,
               category: a.round?.title || a.room?.name || 'Official',
               time: a.publishedAtUtc
-                ? new Date(a.publishedAtUtc).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                ? new Date(a.publishedAtUtc).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })
                 : 'Published',
               content: a.body,
             }))
@@ -223,95 +295,151 @@ export default function ParticipantClient({
     return () => clearInterval(interval);
   }, []);
 
-  const openCaseModal = (doc: 'primary' | 'crisis' = 'primary') => {
-    setCaseModalInitialDoc(doc);
-    setShowCaseModal(true);
+  // Block copy/print/save shortcuts when viewing a case inline
+  useEffect(() => {
+    if (activeTab !== 'room' || !selectedRoundId) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && ['c', 'p', 's', 'u', 'a'].includes(e.key.toLowerCase())) {
+        e.preventDefault();
+        setCopyWarning('Copying or printing case text is disabled during active competition.');
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeTab, selectedRoundId]);
+
+  const handleOpenRound = (round: RoundCardItem) => {
+    setSelectedRoundId(round.id);
+    setCopyWarning(null);
+    if (round.status === 'new') {
+      setRounds((prev) =>
+        prev.map((r) =>
+          r.id === round.id
+            ? { ...r, status: 'incomplete', statusText: 'Incomplete ×', hint: 'Submission required' }
+            : r
+        )
+      );
+    }
   };
 
-  const triggerUploadForRound = (id: string) => {
-    setActiveUploadRoundId(id);
-    fileInputRef.current?.click();
+  const handleBackToRounds = () => {
+    setSelectedRoundId(null);
+    setCopyWarning(null);
   };
 
-  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFile = e.target.files?.[0];
-    if (!selectedFile) return;
+  const handleFilesSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
     e.target.value = '';
+    if (!selectedRoundId || files.length === 0) return;
+
+    setPendingFilesByRound((prev) => ({
+      ...prev,
+      [selectedRoundId]: [...(prev[selectedRoundId] || []), ...files],
+    }));
+  };
+
+  const handleRemovePendingFile = (rId: string, index: number) => {
+    setPendingFilesByRound((prev) => ({
+      ...prev,
+      [rId]: (prev[rId] || []).filter((_, idx) => idx !== index),
+    }));
+  };
+
+  const uploadSingleFile = async (selectedFile: File, targetRound: RoundCardItem) => {
+    if (!teamId) {
+      throw new Error('No active team assignment found for your account.');
+    }
+
+    const resReserve = await fetch('/api/submissions/reserve', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        roundId: targetRound.id,
+        teamId,
+        expectedMimeType: selectedFile.type || 'application/pdf',
+        fileName: selectedFile.name,
+        fileSizeBytes: selectedFile.size,
+      }),
+    });
+
+    const formattedNow = new Date().toLocaleString([], {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+
+    if (!resReserve.ok) {
+      const errData = await resReserve.json().catch(() => ({}));
+      throw new Error(errData.error || 'Unable to reserve upload slot for this round.');
+    }
+
+    const { attemptId, uploadUrl } = await resReserve.json();
+    setUploadPhase('Phase 2: Streaming Direct-to-S3 Quarantine...');
+
+    const resS3 = await fetch(uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': selectedFile.type || 'application/octet-stream' },
+      body: selectedFile,
+    });
+
+    if (!resS3.ok) throw new Error('S3 transfer failed');
+
+    setUploadPhase('Phase 3: Atomic Promotion & Lease Finalization...');
+    const resFinalize = await fetch('/api/submissions/finalize', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ attemptId }),
+    });
+
+    const finalData = await resFinalize.json();
+    if (!resFinalize.ok) throw new Error(finalData.error || 'Promotion failed');
+
+    setVersions((prev) => [
+      {
+        id: finalData.versionId || `v-${Date.now()}`,
+        versionNumber: finalData.versionNumber || prev.length + 1,
+        fileName: selectedFile.name,
+        fileSizeBytes: `${Math.max(0.1, selectedFile.size / (1024 * 1024)).toFixed(1)} MB`,
+        mimeType: selectedFile.type || 'application/pdf',
+        roundLabel: targetRound.roundLabel,
+        checksumSha256: finalData.checksumSha256 || 'verified',
+        status: 'ACCEPTED',
+        submittedAtUtc: formattedNow,
+      },
+      ...prev,
+    ]);
+  };
+
+  const handleSubmitWork = async (targetRound: RoundCardItem) => {
+    const filesToSubmit = pendingFilesByRound[targetRound.id] || [];
+    if (filesToSubmit.length === 0) return;
 
     setUploading(true);
     setUploadPhase('Phase 1: Reserving Upload Lease...');
     setFeedbackMessage({
       type: 'info',
-      text: `Uploading "${selectedFile.name}" (${(selectedFile.size / (1024 * 1024)).toFixed(2)} MB)...`,
+      text: `Submitting ${filesToSubmit.length} file(s) for ${targetRound.roundLabel}...`,
     });
 
     try {
-      if (!teamId || !activeUploadRoundId) {
-        throw new Error('No active team or round assignment found for your account.');
+      for (const file of filesToSubmit) {
+        await uploadSingleFile(file, targetRound);
       }
 
-      const resReserve = await fetch('/api/submissions/reserve', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          roundId: activeUploadRoundId,
-          teamId,
-          expectedMimeType: selectedFile.type || 'application/pdf',
-          fileName: selectedFile.name,
-          fileSizeBytes: selectedFile.size,
-        }),
-      });
-
-      if (!resReserve.ok) {
-        const errData = await resReserve.json().catch(() => ({}));
-        throw new Error(errData?.error || `Upload reservation failed (HTTP ${resReserve.status}).`);
-      }
-
-      const { attemptId, uploadUrl } = await resReserve.json();
-      setUploadPhase('Phase 2: Streaming Direct-to-S3 Quarantine...');
-
-      const resS3 = await fetch(uploadUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': selectedFile.type || 'application/octet-stream' },
-        body: selectedFile,
-      });
-
-      if (!resS3.ok) throw new Error('S3 transfer failed');
-
-      setUploadPhase('Phase 3: Atomic Promotion & Lease Finalization...');
-      const resFinalize = await fetch('/api/submissions/finalize', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ attemptId }),
-      });
-
-      const finalData = await resFinalize.json();
-      if (!resFinalize.ok) throw new Error(finalData.error || 'Promotion failed');
-
-      setVersions((prev) => [
-        {
-          id: finalData.versionId || `v-${Date.now()}`,
-          versionNumber: finalData.versionNumber || prev.length + 1,
-          fileName: selectedFile.name,
-          fileSizeBytes: `${Math.max(0.1, selectedFile.size / (1024 * 1024)).toFixed(1)} MB`,
-          mimeType: selectedFile.type || 'application/pdf',
-          checksumSha256: finalData.checksumSha256 || 'verified',
-          status: 'ACCEPTED',
-          submittedAtUtc: 'Just now',
-        },
-        ...prev,
-      ]);
+      setPendingFilesByRound((prev) => ({ ...prev, [targetRound.id]: [] }));
       setRounds((prev) =>
         prev.map((r) =>
-          r.id === activeUploadRoundId
+          r.id === targetRound.id
             ? { ...r, status: 'completed', statusText: 'Completed ✓', hint: 'Submission received' }
             : r
         )
       );
       setFeedbackMessage({
         type: 'success',
-        text: `Submission accepted as Version #${finalData.versionNumber || versions.length + 1}.`,
+        text: `Submitted ${filesToSubmit.length} file(s) for ${targetRound.roundLabel}. SHA-256 verified.`,
       });
     } catch (err: any) {
       setFeedbackMessage({
@@ -329,7 +457,10 @@ export default function ParticipantClient({
       label: 'Room',
       icon: LayoutGrid,
       active: activeTab === 'room',
-      onClick: () => setActiveTab('room'),
+      onClick: () => {
+        setActiveTab('room');
+        setSelectedRoundId(null);
+      },
     },
     {
       label: 'Submission History',
@@ -345,11 +476,43 @@ export default function ParticipantClient({
     },
   ];
 
+  const activeRound = selectedRoundId
+    ? rounds.find((r) => r.id === selectedRoundId) || null
+    : null;
+  const activeCaseSections = activeRound?.caseSections || DEFAULT_CASE_SECTIONS;
+
   const headerConfig =
-    activeTab === 'room'
+    activeTab === 'room' && activeRound
       ? {
-          eyebrow: assignedTeamCode ? `Commercium 3.0 · ${assignedTeamCode}` : 'Commercium 3.0',
-          title: `Room: ${assignedRoomName || 'Unassigned'}`,
+          eyebrow: 'COMMERCIUM 3.0',
+          title: activeRound.roundLabel,
+          subtitle: activeRound.caseLabel,
+          headerMeta: undefined,
+          actions: (
+            <div className="cm-actions-row items-center">
+              <div className="text-right mr-2">
+                <small className="block text-[10px] tracking-[1.2px] text-[#8a8178] font-extrabold uppercase">
+                  TIME LEFT
+                </small>
+                <div className="cm-timer-time" style={{ fontSize: '18px', lineHeight: 1.1 }}>
+                  {formatSeconds(timers[activeRound.id])}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleBackToRounds}
+                className="cm-top-action flex items-center gap-1.5"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Back</span>
+              </button>
+            </div>
+          ),
+        }
+      : activeTab === 'room'
+      ? {
+          eyebrow: 'COMMERCIUM 3.0',
+          title: `Room: ${roomDisplayName}`,
           subtitle: undefined,
           headerMeta: (
             <div className="cm-coord-row">
@@ -364,46 +527,18 @@ export default function ParticipantClient({
               </span>
             </div>
           ),
-          actions: (
-            <div className="cm-actions-row">
-              <button
-                type="button"
-                onClick={() => openCaseModal('primary')}
-                className="cm-top-action"
-              >
-                Case Brief
-              </button>
-              <button
-                type="button"
-                onClick={() => openCaseModal('crisis')}
-                className="cm-btn-orange"
-                style={{ background: '#d85b49' }}
-              >
-                Sub-Crisis
-              </button>
-            </div>
-          ),
+          actions: undefined,
         }
       : activeTab === 'submissions'
       ? {
-          eyebrow: 'Participant Portal',
+          eyebrow: 'COMMERCIUM 3.0',
           title: 'Submission History',
-          subtitle: 'Record of your cryptographically verified case submissions',
+          subtitle: 'Record of all submissions',
           headerMeta: undefined,
-          actions: (
-            <button
-              type="button"
-              onClick={() => triggerUploadForRound(activeUploadRoundId)}
-              disabled={uploading}
-              className="cm-btn-orange"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              <span>{uploading ? 'Uploading…' : 'New Submission'}</span>
-            </button>
-          ),
+          actions: undefined,
         }
       : {
-          eyebrow: 'Participant Portal',
+          eyebrow: 'COMMERCIUM 3.0',
           title: 'Announcements',
           subtitle: 'Updates and clarifications from the event coordinators',
           headerMeta: undefined,
@@ -416,7 +551,10 @@ export default function ParticipantClient({
       user={participantId}
       portalVariant="participant"
       portalBadge="Participant Portal"
-      sidebarCards={[{ label: 'PARTICIPANT ID', value: participantId, tone: 'sage' }]}
+      sidebarCards={[
+        { label: 'PARTICIPANT ID', value: participantId, tone: 'sage' },
+        { label: 'ROOM', value: roomDisplayName, tone: 'sage' },
+      ]}
       nav={navItems}
       headerVariant="room-head"
       eyebrow={headerConfig.eyebrow}
@@ -428,7 +566,8 @@ export default function ParticipantClient({
       <input
         ref={fileInputRef}
         type="file"
-        onChange={handleFileSelected}
+        multiple
+        onChange={handleFilesSelected}
         className="hidden"
         accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.zip"
       />
@@ -461,8 +600,8 @@ export default function ParticipantClient({
         </div>
       )}
 
-      {/* TAB 1: ROOM & ROUND CARDS */}
-      {activeTab === 'room' && (
+      {/* TAB 1A: ROOM & ROUND CARDS */}
+      {activeTab === 'room' && !activeRound && (
         <div className="cm-round-cards mt-4">
           {rounds.map((round) => {
             const seconds = timers[round.id];
@@ -474,7 +613,19 @@ export default function ParticipantClient({
                 : 'cm-status-pill pending';
 
             return (
-              <article key={round.id} className="cm-round-card">
+              <article
+                key={round.id}
+                onClick={() => handleOpenRound(round)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleOpenRound(round);
+                  }
+                }}
+                className="cm-round-card cursor-pointer transition-all hover:border-[#e07a3b]"
+              >
                 <div className="cm-round-title">
                   <div className="cm-round-icon" aria-hidden="true">
                     <Flag className="h-5 w-5" />
@@ -490,16 +641,6 @@ export default function ParticipantClient({
                     TIME LEFT
                   </small>
                   <div className="cm-timer-time">{formatSeconds(seconds)}</div>
-                  <button
-                    type="button"
-                    disabled={uploading}
-                    onClick={() => triggerUploadForRound(round.id)}
-                    className="cm-btn-orange"
-                  >
-                    {uploading && activeUploadRoundId === round.id
-                      ? 'Uploading…'
-                      : 'Submission'}
-                  </button>
                 </div>
 
                 <div className="cm-round-state">
@@ -515,45 +656,176 @@ export default function ParticipantClient({
         </div>
       )}
 
+      {/* TAB 1B: FULL-PAGE INLINE CASE DISPLAY + SUBMISSION BOX (GOOGLE CLASSROOM STYLE) */}
+      {activeTab === 'room' && activeRound && (
+        <div className="space-y-5 mt-2">
+          {copyWarning && (
+            <div className="rounded-xl border border-[#f3c6bf] bg-[#fff0ed] px-4 py-2.5 text-xs font-semibold text-[#bd5145] flex items-center justify-between">
+              <span className="flex items-center gap-2">
+                <Lock className="h-3.5 w-3.5" />
+                {copyWarning}
+              </span>
+              <button
+                type="button"
+                onClick={() => setCopyWarning(null)}
+                className="text-[11px] uppercase font-bold"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          {/* Copy-Protected Scrollable Case Box */}
+          <div className="cm-panel p-0 overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-3 border-b border-[#ebe4dc] bg-[#faf7f2]">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-[#655b54]">
+                Case Display · Protected View
+              </span>
+              <span className="text-[11px] font-semibold text-[#8a8178] flex items-center gap-1.5">
+                <Lock className="h-3 w-3" />
+                Text copying disabled
+              </span>
+            </div>
+
+            <div
+              onCopy={(e) => {
+                e.preventDefault();
+                setCopyWarning('Copying text from the case brief is disabled.');
+              }}
+              onCut={(e) => e.preventDefault()}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setCopyWarning('Right-click is disabled inside the case brief.');
+              }}
+              className="select-none max-h-[380px] overflow-y-auto p-6 space-y-5 text-sm text-[#292521] leading-relaxed"
+            >
+              <div>
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#a85d2b] mb-1.5">
+                  Executive Overview
+                </h3>
+                <p className="m-0 text-[#3c352f]">{activeCaseSections.overview}</p>
+              </div>
+
+              <div>
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#a85d2b] mb-1.5">
+                  Case Context & Constraints
+                </h3>
+                <p className="m-0 text-[#3c352f]">{activeCaseSections.context}</p>
+              </div>
+
+              <div className="rounded-xl border border-[#ebe4dc] bg-[#faf7f2] p-4">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#292521] mb-2">
+                  Required Deliverables
+                </h3>
+                <ul className="m-0 pl-5 space-y-1.5 text-[#3c352f]">
+                  {activeCaseSections.deliverables.map((item, idx) => (
+                    <li key={idx}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          {/* Google Classroom-style Submissions Box */}
+          <div className="cm-panel p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-extrabold uppercase tracking-wider text-[#292521] m-0">
+                  Submissions
+                </h3>
+                <p className="text-xs text-[#786f66] mt-0.5 mb-0">
+                  Attach your work from your computer or synced Drive folder, then click Submit.
+                </p>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="cm-top-action flex items-center gap-1.5"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add Work</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={uploading || (pendingFilesByRound[activeRound.id] || []).length === 0}
+                  onClick={() => handleSubmitWork(activeRound)}
+                  className="cm-btn-orange flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  <span>{uploading ? 'Submitting…' : 'Submit'}</span>
+                </button>
+              </div>
+            </div>
+
+            {(pendingFilesByRound[activeRound.id] || []).length > 0 ? (
+              <div className="space-y-2">
+                {(pendingFilesByRound[activeRound.id] || []).map((file, idx) => (
+                  <div
+                    key={`${file.name}-${idx}`}
+                    className="flex items-center justify-between rounded-xl border border-[#ebe4dc] bg-[#faf7f2] px-4 py-2.5 text-xs"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <FileText className="h-4 w-4 text-[#a85d2b]" />
+                      <span className="font-bold text-[#292521]">{file.name}</span>
+                      <span className="text-[#786f66]">
+                        ({Math.max(0.1, file.size / (1024 * 1024)).toFixed(1)} MB)
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={uploading}
+                      onClick={() => handleRemovePendingFile(activeRound.id, idx)}
+                      className="text-[#786f66] hover:text-[#bd5145] cursor-pointer"
+                      aria-label={`Remove ${file.name}`}
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-xl border border-dashed border-[#dfd6cc] bg-[#faf7f2] px-4 py-3 text-xs text-[#8a8178]">
+                No files attached yet. Click <strong>+ Add Work</strong> to select your file(s).
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* TAB 2: SUBMISSION HISTORY */}
       {activeTab === 'submissions' && (
         <div className="cm-panel">
           <div className="cm-panel-head">
             <h2>Submission History</h2>
-            <span className="cm-count-pill">{versions.length} Versions Recorded</span>
+            <span className="cm-count-pill">{versions.length} Submissions</span>
           </div>
           <div className="overflow-x-auto">
             <table className="cm-table">
               <thead>
                 <tr>
-                  <th>Ver</th>
+                  <th>S.No</th>
                   <th>File Name</th>
+                  <th>File Type</th>
                   <th>Size</th>
-                  <th>Submitted</th>
-                  <th>Status</th>
+                  <th>Round</th>
+                  <th>Date & Time</th>
                 </tr>
               </thead>
               <tbody>
-                {versions.map((v) => (
+                {versions.map((v, idx) => (
                   <tr key={v.id}>
-                    <td className="font-bold text-[#A66A3A]">v{v.versionNumber}</td>
+                    <td className="font-bold text-[#A66A3A]">{idx + 1}</td>
                     <td className="font-semibold text-[#292521]">{v.fileName}</td>
-                    <td className="text-[#786f66]">{v.fileSizeBytes}</td>
-                    <td className="text-[#786f66]">{v.submittedAtUtc}</td>
-                    <td>
-                      <span
-                        className={`cm-status-pill ${
-                          v.status === 'ACCEPTED'
-                            ? ''
-                            : v.status === 'REJECTED'
-                            ? 'incomplete'
-                            : 'pending'
-                        }`}
-                      >
-                        <i className="cm-status-dot" />
-                        {v.status}
-                      </span>
+                    <td className="text-[#786f66] font-semibold">
+                      {getFileTypeLabel(v.fileName, v.mimeType)}
                     </td>
+                    <td className="text-[#786f66]">{v.fileSizeBytes}</td>
+                    <td className="text-[#292521] font-medium">
+                      {v.roundLabel || `Round ${v.versionNumber}`}
+                    </td>
+                    <td className="text-[#786f66]">{v.submittedAtUtc}</td>
                   </tr>
                 ))}
               </tbody>
@@ -577,14 +849,6 @@ export default function ParticipantClient({
           ))}
         </div>
       )}
-
-      <ControlledCaseViewerModal
-        isOpen={showCaseModal}
-        onClose={() => setShowCaseModal(false)}
-        participantId={participantId}
-        clientIp={clientIp}
-        initialDocument={caseModalInitialDoc}
-      />
     </AppShell>
   );
 }

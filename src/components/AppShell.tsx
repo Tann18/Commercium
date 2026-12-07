@@ -500,13 +500,6 @@ export function AppShell({
                   </div>
                 )}
                 <div className="flex justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setGrievanceOpen(false)}
-                    className="cm-top-action"
-                  >
-                    Cancel
-                  </button>
                   <button type="submit" disabled={grievanceSubmitting} className="cm-btn-orange">
                     <span>{grievanceSubmitting ? 'Submitting…' : 'Submit Grievance'}</span>
                     <ArrowRight className="h-3.5 w-3.5" />
