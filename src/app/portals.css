@@ -566,9 +566,22 @@
   box-shadow: 0 3px 15px rgba(38, 61, 40, 0.03);
 }
 
-.cm-panel .overflow-x-auto {
-  -webkit-overflow-scrolling: touch;
+.cm-main > * {
+  min-width: 0;
   max-width: 100%;
+}
+
+.cm-main .overflow-x-auto,
+.cm-panel .overflow-x-auto {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: visible;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
+  scrollbar-width: thin;
 }
 
 .cm-panel-head {
@@ -1156,7 +1169,7 @@
     word-break: break-word;
   }
   .cm-round-card {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 14px;
     padding: 18px 16px;
   }
@@ -1169,7 +1182,17 @@
     text-align: left;
   }
   .cm-admin-top {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cm-table {
+    min-width: 640px;
+  }
+  .cm-table tbody td {
+    white-space: nowrap;
+    padding: 12px 14px;
+  }
+  .cm-table thead th {
+    padding: 12px 14px;
   }
   .cm-top-action,
   .cm-btn-orange,
@@ -1196,7 +1219,7 @@
 
 @media (max-width: 540px) {
   .cm-admin-cards {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .cm-modal-backdrop,
   .cm-case-backdrop {

@@ -342,7 +342,7 @@ export function SpreadsheetScoringGrid({
 
       {/* Grid Container */}
       <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-sm">
-        <table className="w-full text-left text-sm border-collapse">
+        <table className="w-full min-w-[760px] text-left text-sm border-collapse">
           <thead>
             <tr className="border-b border-border bg-muted/40 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
               <th className="p-3 w-16 text-center">Rank</th>
