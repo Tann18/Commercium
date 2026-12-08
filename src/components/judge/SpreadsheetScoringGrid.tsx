@@ -286,22 +286,20 @@ export function SpreadsheetScoringGrid({
     <div className="space-y-4">
       {/* Action Header Bar */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-xl border border-border bg-card/60 p-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h3 className="font-display text-lg font-bold text-foreground">
-              Multi-Participant Evaluation Grid
-            </h3>
-            {freezeAll && (
-              <span className="rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 text-xs font-mono font-bold text-emerald-500 flex items-center gap-1">
-                <Lock className="h-3 w-3" /> Locked & Signed
-              </span>
-            )}
-          </div>
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <h3 className="text-base font-extrabold text-[#26342D] m-0">
+            Multi-Participant Evaluation Grid
+          </h3>
+          {freezeAll && (
+            <span className="rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 text-xs font-mono font-bold text-emerald-500 flex items-center gap-1 whitespace-nowrap">
+              <Lock className="h-3 w-3" /> Locked &amp; Signed
+            </span>
+          )}
         </div>
 
         <div className="cm-actions-row">
           {lastSaved && (
-            <span className="text-[11px] font-mono text-muted-foreground mr-2">
+            <span className="text-[11px] font-mono text-muted-foreground mr-1 whitespace-nowrap">
               Auto-saved: {lastSaved}
             </span>
           )}
@@ -325,15 +323,15 @@ export function SpreadsheetScoringGrid({
       </div>
 
       {notification && (
-        <div className="flex items-center justify-between rounded-xl border border-primary/30 bg-primary/10 p-3 text-xs text-primary">
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/10 p-3 text-xs text-primary">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4" />
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
             <span>{notification}</span>
           </div>
           <button
             type="button"
             onClick={() => setNotification(null)}
-            className="font-bold uppercase opacity-70 hover:opacity-100"
+            className="font-bold uppercase opacity-70 hover:opacity-100 shrink-0 cursor-pointer"
           >
             Dismiss
           </button>
@@ -344,20 +342,20 @@ export function SpreadsheetScoringGrid({
       <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-sm">
         <table className="w-full min-w-[760px] text-left text-sm border-collapse">
           <thead>
-            <tr className="border-b border-border bg-muted/40 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              <th className="p-3 w-16 text-center">Rank</th>
-              <th className="p-3 w-28">Team Code</th>
-              <th className="p-3 min-w-[140px]">Participant Team</th>
+            <tr className="border-b border-border bg-muted/40 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+              <th className="px-2.5 py-3 w-14 text-center whitespace-nowrap">Rank</th>
+              <th className="px-2.5 py-3 whitespace-nowrap">Team Code</th>
+              <th className="px-2.5 py-3 min-w-[140px]">Participant Team</th>
               {DEFAULT_CRITERIA.map((crit) => (
-                <th key={crit.id} className="p-3 text-center min-w-[110px]">
-                  <div>{crit.name}</div>
-                  <div className="text-[10px] font-mono font-normal opacity-70">Max {crit.maxScore} pts</div>
+                <th key={crit.id} className="px-2 py-3 text-center min-w-[82px]">
+                  <div className="leading-tight">{crit.name}</div>
+                  <div className="text-[10px] font-mono font-normal opacity-70 mt-0.5 whitespace-nowrap">Max {crit.maxScore} pts</div>
                 </th>
               ))}
-              <th className="p-3 text-center w-28 font-bold text-primary">
+              <th className="px-2.5 py-3 text-center whitespace-nowrap font-bold text-primary">
                 Total (/25)
               </th>
-              <th className="p-3 text-center w-24">Status</th>
+              <th className="px-2.5 py-3 text-center whitespace-nowrap">Status</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -372,25 +370,25 @@ export function SpreadsheetScoringGrid({
                   }`}
                 >
                   {/* Rank */}
-                  <td className="p-3 text-center">
+                  <td className="px-2.5 py-3 text-center whitespace-nowrap">
                     <span
-                      className={`inline-flex items-center justify-center font-mono font-bold text-xs ${
+                      className={`inline-flex items-center justify-center gap-1 font-mono font-bold text-xs ${
                         isFirst ? 'text-[#c94727]' : 'text-muted-foreground'
                       }`}
                     >
-                      {isFirst && <Trophy className="h-3 w-3 mr-1 text-[#c94727]" />}
+                      {isFirst && <Trophy className="h-3 w-3 text-[#c94727] shrink-0" />}
                       {rank}
                     </span>
                   </td>
 
                   {/* Code */}
-                  <td className="p-3 font-mono font-bold text-foreground text-xs">
+                  <td className="px-2.5 py-3 font-mono font-bold text-foreground text-xs whitespace-nowrap">
                     {p.code}
                   </td>
 
                   {/* Team Name */}
-                  <td className="p-3">
-                    <div className="font-semibold text-foreground text-xs">{p.name}</div>
+                  <td className="px-2.5 py-3">
+                    <div className="font-semibold text-foreground text-xs whitespace-nowrap">{p.name}</div>
                     <div className="text-[11px] text-muted-foreground truncate max-w-[160px]">
                       {p.institution}
                     </div>
@@ -400,7 +398,7 @@ export function SpreadsheetScoringGrid({
                   {DEFAULT_CRITERIA.map((crit, colIdx) => {
                     const score = p.scores[crit.id] ?? 0;
                     return (
-                      <td key={crit.id} className="p-2 text-center">
+                      <td key={crit.id} className="px-1.5 py-2.5 text-center">
                         <input
                           id={`grid-cell-${rowIdx}-${colIdx}`}
                           type="number"
@@ -413,7 +411,7 @@ export function SpreadsheetScoringGrid({
                             handleScoreChange(p.id, crit.id, e.target.value, crit.maxScore)
                           }
                           onKeyDown={(e) => handleCellKeyDown(e, rowIdx, colIdx)}
-                          className={`w-16 rounded-md border text-center font-mono text-sm py-1.5 outline-none transition-all ${
+                          className={`w-14 rounded-md border text-center font-mono text-sm py-1.5 outline-none transition-all ${
                             freezeAll || p.isRecused
                               ? 'bg-muted/40 border-border/40 text-muted-foreground'
                               : 'bg-card border-border text-foreground hover:border-primary/50 focus:border-primary focus:ring-2 focus:ring-ring/20 font-bold'
@@ -424,14 +422,14 @@ export function SpreadsheetScoringGrid({
                   })}
 
                   {/* Total Banker's Rounding Sum */}
-                  <td className="p-3 text-center">
-                    <span className="font-mono text-sm font-bold text-primary bg-primary/10 border border-primary/20 px-2.5 py-1 rounded-md">
+                  <td className="px-2.5 py-3 text-center whitespace-nowrap">
+                    <span className="inline-block font-mono text-xs font-bold text-primary bg-primary/10 border border-primary/20 px-2.5 py-1 rounded-md">
                       {p.totalScore.toFixed(2)}
                     </span>
                   </td>
 
                   {/* Status Badge */}
-                  <td className="p-3 text-center">
+                  <td className="px-2.5 py-3 text-center whitespace-nowrap">
                     <Badge tone={p.status === 'FINALISED' ? 'success' : 'warn'}>
                       {p.status}
                     </Badge>

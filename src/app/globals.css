@@ -654,6 +654,16 @@
   cursor: not-allowed;
 }
 
+@media (min-width: 1024px) and (max-width: 1240px) {
+  .login-right-logo-box,
+  .login-card {
+    width: 390px;
+  }
+  .login-card {
+    padding: 32px 28px;
+  }
+}
+
 /* Responsive Overrides (< 1024px: Tablets & Phones) */
 @media (max-width: 1023px) {
   .login-page-container {

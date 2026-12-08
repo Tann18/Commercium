@@ -406,24 +406,24 @@ export function AppShell({
           {headerVariant === 'room-head' ? (
             <header className="cm-room-head">
               <div className="flex flex-wrap items-start justify-between gap-4 relative z-10">
-                <div>
+                <div className="min-w-0 max-w-full" style={{ flex: '1 1 240px' }}>
                   <div className="cm-eyebrow">{eyebrow}</div>
                   <h1>{title}</h1>
                   {subtitle && <p>{subtitle}</p>}
                   {headerMeta}
                 </div>
-                {actions && <div className="flex items-center gap-2">{actions}</div>}
+                {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
               </div>
             </header>
           ) : (
             <header className="cm-page-head">
-              <div>
+              <div className="min-w-0 max-w-full" style={{ flex: '1 1 240px' }}>
                 <div className="cm-eyebrow">{eyebrow}</div>
                 <h1 className="cm-page-title">{title}</h1>
                 {subtitle && <p className="cm-page-subtitle">{subtitle}</p>}
                 {headerMeta}
               </div>
-              {actions && <div className="flex flex-wrap items-center gap-2.5">{actions}</div>}
+              {actions && <div className="flex flex-wrap items-center gap-2.5 shrink-0">{actions}</div>}
             </header>
           )}
 

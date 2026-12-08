@@ -41,12 +41,6 @@ export function ControlledCaseViewerModal({
   }, [isOpen, initialDocument]);
 
   useEffect(() => {
-    if (isOpen) {
-      setActiveDocument(initialDocument);
-    }
-  }, [isOpen, initialDocument]);
-
-  useEffect(() => {
     if (contentRef.current) {
       contentRef.current.scrollTop = 0;
     }
@@ -108,7 +102,7 @@ export function ControlledCaseViewerModal({
       >
         {/* Header Bar */}
         <div className="cm-case-header">
-          <div>
+          <div className="min-w-0">
             <h3 className="text-lg font-extrabold text-[#292521] m-0">
               Controlled Case Viewer
             </h3>
@@ -213,23 +207,23 @@ export function ControlledCaseViewerModal({
               <section className="space-y-3">
                 <h2 className="font-display text-xl font-bold text-foreground">2. Financial Model Specifications</h2>
                 <div className="rounded-xl border border-border bg-card/60 p-4 font-mono text-xs space-y-2">
-                  <div className="flex justify-between py-1 border-b border-border/40">
+                  <div className="flex flex-wrap justify-between gap-2 py-1 border-b border-border/40">
                     <span className="text-muted-foreground">Historical Revenue (FY25):</span>
                     <span className="font-bold text-foreground">$118.4 Million</span>
                   </div>
-                  <div className="flex justify-between py-1 border-b border-border/40">
+                  <div className="flex flex-wrap justify-between gap-2 py-1 border-b border-border/40">
                     <span className="text-muted-foreground">Projected CAGR (5 Years):</span>
                     <span className="font-bold text-foreground">14.2%</span>
                   </div>
-                  <div className="flex justify-between py-1 border-b border-border/40">
+                  <div className="flex flex-wrap justify-between gap-2 py-1 border-b border-border/40">
                     <span className="text-muted-foreground">Operating Margin (EBITDA):</span>
                     <span className="font-bold text-foreground">22.5%</span>
                   </div>
-                  <div className="flex justify-between py-1 border-b border-border/40">
+                  <div className="flex flex-wrap justify-between gap-2 py-1 border-b border-border/40">
                     <span className="text-muted-foreground">Terminal Growth Rate (g):</span>
                     <span className="font-bold text-foreground">2.5%</span>
                   </div>
-                  <div className="flex justify-between py-1">
+                  <div className="flex flex-wrap justify-between gap-2 py-1">
                     <span className="text-muted-foreground">Risk-Free Rate (Rf) & ERP:</span>
                     <span className="font-bold text-foreground">Rf = 4.25%, ERP = 5.75%</span>
                   </div>
@@ -271,15 +265,15 @@ export function ControlledCaseViewerModal({
               <section className="space-y-3">
                 <h3 className="font-display text-lg font-bold text-foreground">Crisis Event Parameters</h3>
                 <div className="rounded-xl border border-border bg-card/60 p-4 font-mono text-xs space-y-2">
-                  <div className="flex justify-between py-1 border-b border-border/40">
+                  <div className="flex flex-wrap justify-between gap-2 py-1 border-b border-border/40">
                     <span className="text-[#e0533c]">Tariff Imposition:</span>
                     <span className="font-bold text-foreground">+18% on regional cross-border logistics</span>
                   </div>
-                  <div className="flex justify-between py-1 border-b border-border/40">
+                  <div className="flex flex-wrap justify-between gap-2 py-1 border-b border-border/40">
                     <span className="text-[#e0533c]">Currency Depreciation:</span>
                     <span className="font-bold text-foreground">Local currency depreciates 7.5% against USD</span>
                   </div>
-                  <div className="flex justify-between py-1">
+                  <div className="flex flex-wrap justify-between gap-2 py-1">
                     <span className="text-[#e0533c]">Required Action:</span>
                     <span className="font-bold text-foreground">Incorporate stress-test downside scenario in deck</span>
                   </div>

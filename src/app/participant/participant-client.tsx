@@ -494,7 +494,7 @@ export default function ParticipantClient({
                 <small className="block text-[10px] tracking-[1.2px] text-[#8a8178] font-extrabold uppercase">
                   TIME LEFT
                 </small>
-                <div className="cm-timer-time" style={{ fontSize: '18px', lineHeight: 1.1 }}>
+                <div className="cm-timer-time m-0" style={{ fontSize: '18px', lineHeight: 1.15, margin: 0 }}>
                   {formatSeconds(timers[activeRound.id])}
                 </div>
               </div>
@@ -677,12 +677,12 @@ export default function ParticipantClient({
 
           {/* Copy-Protected Scrollable Case Box */}
           <div className="cm-panel p-0 overflow-hidden">
-            <div className="flex items-center justify-between px-5 py-3 border-b border-[#ebe4dc] bg-[#faf7f2]">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 border-b border-[#ebe4dc] bg-[#faf7f2]">
               <span className="text-xs font-extrabold uppercase tracking-wider text-[#655b54]">
                 Case Display · Protected View
               </span>
               <span className="text-[11px] font-semibold text-[#8a8178] flex items-center gap-1.5">
-                <Lock className="h-3 w-3" />
+                <Lock className="h-3 w-3 shrink-0" />
                 Text copying disabled
               </span>
             </div>
@@ -717,7 +717,7 @@ export default function ParticipantClient({
                 <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#292521] mb-2">
                   Required Deliverables
                 </h3>
-                <ul className="m-0 pl-5 space-y-1.5 text-[#3c352f]">
+                <ul className="list-disc m-0 pl-5 space-y-1.5 text-[#3c352f]">
                   {activeCaseSections.deliverables.map((item, idx) => (
                     <li key={idx}>{item}</li>
                   ))}
@@ -729,7 +729,7 @@ export default function ParticipantClient({
           {/* Google Classroom-style Submissions Box */}
           <div className="cm-panel p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <h3 className="text-sm font-extrabold uppercase tracking-wider text-[#292521] m-0">
                   Submissions
                 </h3>
@@ -737,7 +737,7 @@ export default function ParticipantClient({
                   Attach your work from your computer or synced Drive folder, then click Submit.
                 </p>
               </div>
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   disabled={uploading}
@@ -764,12 +764,12 @@ export default function ParticipantClient({
                 {(pendingFilesByRound[activeRound.id] || []).map((file, idx) => (
                   <div
                     key={`${file.name}-${idx}`}
-                    className="flex items-center justify-between rounded-xl border border-[#ebe4dc] bg-[#faf7f2] px-4 py-2.5 text-xs"
+                    className="flex items-center justify-between gap-3 rounded-xl border border-[#ebe4dc] bg-[#faf7f2] px-4 py-2.5 text-xs"
                   >
-                    <div className="flex items-center gap-2.5">
-                      <FileText className="h-4 w-4 text-[#a85d2b]" />
-                      <span className="font-bold text-[#292521]">{file.name}</span>
-                      <span className="text-[#786f66]">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <FileText className="h-4 w-4 text-[#a85d2b] shrink-0" />
+                      <span className="font-bold text-[#292521] truncate">{file.name}</span>
+                      <span className="text-[#786f66] shrink-0">
                         ({Math.max(0.1, file.size / (1024 * 1024)).toFixed(1)} MB)
                       </span>
                     </div>
@@ -777,7 +777,7 @@ export default function ParticipantClient({
                       type="button"
                       disabled={uploading}
                       onClick={() => handleRemovePendingFile(activeRound.id, idx)}
-                      className="text-[#786f66] hover:text-[#bd5145] cursor-pointer"
+                      className="text-[#786f66] hover:text-[#bd5145] cursor-pointer shrink-0 p-1"
                       aria-label={`Remove ${file.name}`}
                     >
                       <X className="h-4 w-4" />

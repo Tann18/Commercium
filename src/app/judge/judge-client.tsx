@@ -102,6 +102,15 @@ export default function JudgeDeskClient({
     }
   }, [activeTab, judgeOverview, loadJudgeIntegrityOverview]);
 
+  useEffect(() => {
+    if (!showRecusal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowRecusalModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showRecusal]);
+
   const handleSelectIntegritySubmission = async (submissionVersionId: string) => {
     setSelectedIntegrityVersionId(submissionVersionId);
     setLoadingReport(true);
@@ -324,7 +333,7 @@ export default function JudgeDeskClient({
           <button
             type="button"
             onClick={() => setNotification(null)}
-            className="text-xs font-bold uppercase opacity-75 hover:opacity-100 cursor-pointer"
+            className="text-xs font-bold uppercase opacity-75 hover:opacity-100 cursor-pointer shrink-0"
           >
             Dismiss
           </button>
@@ -336,7 +345,7 @@ export default function JudgeDeskClient({
         <section className="cm-panel">
           <div className="cm-panel-head">
             <h2>MARKING SHEET</h2>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <span className="text-xs font-semibold text-[#839084]">
                 Maximum score: 25
               </span>
@@ -460,12 +469,12 @@ export default function JudgeDeskClient({
           <div className="cm-history-list">
             {teams.map((team) => (
               <div key={team.id} className="cm-history-row">
-                <div className="cm-round-title">
+                <div className="cm-round-title min-w-0 flex-1">
                   <div className="cm-round-icon">
                     <FileText className="h-5 w-5" />
                   </div>
-                  <div className="cm-round-meta">
-                    <div className="text-sm font-extrabold text-[#26342D]">
+                  <div className="cm-round-meta min-w-0">
+                    <div className="text-sm font-extrabold text-[#26342D] truncate">
                       Finance_R1_{team.code}.pdf
                     </div>
                     <div className="text-xs text-[#786f66] mt-1">
@@ -473,7 +482,7 @@ export default function JudgeDeskClient({
                     </div>
                   </div>
                 </div>
-                <div className="cm-actions-row" style={{ gap: '16px' }}>
+                <div className="cm-actions-row shrink-0" style={{ gap: '16px' }}>
                   <span
                     className={`cm-status-pill ${
                       team.status === 'Finalised'
@@ -507,7 +516,7 @@ export default function JudgeDeskClient({
           {/* Submission AI Content Detector */}
           <div className="cm-panel p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
+              <div className="min-w-0 flex-1">
                 <h2 className="text-base font-extrabold text-[#26342D] m-0">
                   Submission AI Content Detector
                 </h2>
@@ -519,7 +528,7 @@ export default function JudgeDeskClient({
                 type="button"
                 onClick={loadJudgeIntegrityOverview}
                 disabled={loadingIntegrityList}
-                className="cm-btn-outline text-xs"
+                className="cm-btn-outline text-xs shrink-0"
               >
                 {loadingIntegrityList ? 'Refreshing…' : 'Refresh Submissions'}
               </button>
@@ -566,7 +575,7 @@ export default function JudgeDeskClient({
                           }`}
                         >
                           <div className="flex flex-wrap items-center justify-between gap-3">
-                            <div>
+                            <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-2 flex-wrap">
                                 <span className="text-sm font-extrabold text-[#26342D]">
                                   Team {team.teamCode}
@@ -596,12 +605,12 @@ export default function JudgeDeskClient({
                                   </span>
                                 )}
                               </div>
-                              <div className="text-xs text-[#786f66] mt-1">
-                                📄 {team.submissionFileName || 'Accepted Submission'}
+                              <div className="text-xs text-[#786f66] mt-1 truncate">
+                                {team.submissionFileName || 'Accepted Submission'}
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
                               <button
                                 type="button"
                                 onClick={() => handleSelectIntegritySubmission(team.submissionVersionId)}

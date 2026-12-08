@@ -305,7 +305,8 @@ export default function LoginPage() {
                   }}
                   style={{
                     width: '100%',
-                    height: '40px',
+                    minHeight: '44px',
+                    padding: '10px 14px',
                     borderRadius: '11px',
                     border: '1px solid #e7dfd5',
                     background: '#f5f0e8',
@@ -329,7 +330,7 @@ export default function LoginPage() {
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <UserCheck className="h-4 w-4" style={{ color: '#ea580c' }} />
+                    <UserCheck className="h-4 w-4 shrink-0" style={{ color: '#ea580c' }} />
                     <span style={{ fontSize: '12px', fontWeight: 600, color: '#1c1917' }}>
                       Desk Verification Required
                     </span>
@@ -374,7 +375,7 @@ export default function LoginPage() {
                   />
                 )}
 
-                <div style={{ display: 'flex', gap: '8px', paddingTop: '4px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', paddingTop: '4px' }}>
                   <button
                     type="button"
                     onClick={() => {
@@ -386,15 +387,17 @@ export default function LoginPage() {
                       setError(null);
                     }}
                     style={{
-                      flex: 1,
-                      height: '40px',
+                      flex: '1 1 120px',
+                      minHeight: '44px',
+                      padding: '0 12px',
                       borderRadius: '11px',
                       border: '1px solid #e7dfd5',
                       background: '#f5f0e8',
                       fontSize: '12px',
-                      fontWeight: 500,
-                      color: '#78716c',
+                      fontWeight: 600,
+                      color: '#57534e',
                       cursor: 'pointer',
+                      whiteSpace: 'nowrap',
                     }}
                   >
                     Change Account
@@ -403,7 +406,7 @@ export default function LoginPage() {
                     type="submit"
                     disabled={loading || verificationCode.length !== 6}
                     className="login-btn"
-                    style={{ flex: 1, marginTop: 0, height: '40px' }}
+                    style={{ flex: '1 1 120px', marginTop: 0, minHeight: '44px', padding: '0 12px', whiteSpace: 'nowrap' }}
                   >
                     {loading ? 'Verifying…' : 'Verify & Enter'}
                   </button>

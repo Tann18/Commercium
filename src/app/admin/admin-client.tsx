@@ -175,6 +175,15 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
     verifyAuditChain();
   }, []);
 
+  useEffect(() => {
+    if (!showNewRoomModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowNewRoomModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showNewRoomModal]);
+
   const handleExportWorkbook = async () => {
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Commercium 3.0 Roster');
@@ -326,7 +335,7 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
           <button
             type="button"
             onClick={() => setNotification(null)}
-            className="text-xs font-bold uppercase opacity-75 hover:opacity-100 cursor-pointer"
+            className="text-xs font-bold uppercase opacity-75 hover:opacity-100 cursor-pointer shrink-0"
           >
             Dismiss
           </button>
@@ -633,9 +642,9 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
       {activePage === 'System Configuration' && (
         <div className="space-y-4">
           <div className="cm-panel p-5 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <ShieldCheck className="h-6 w-6 text-[#2e8b63]" />
-              <div>
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <ShieldCheck className="h-6 w-6 text-[#2e8b63] shrink-0" />
+              <div className="min-w-0">
                 <div className="text-sm font-extrabold text-[#26332b]">
                   Cryptographic Audit Chain:{' '}
                   {chainValid === true

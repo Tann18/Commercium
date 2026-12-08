@@ -674,13 +674,13 @@ export default function CoordinatorClient({
             </div>
           </form>
           {roomAnnouncements.length > 0 && (
-            <div className="mt-6 border-t border-[#efe7dc] pt-5 space-y-3">
+            <div className="border-t border-[#efe7dc] px-6 pt-5 pb-6 space-y-3">
               <div className="text-xs font-bold uppercase tracking-wider text-[#8d857b]">
                 Published &amp; Draft Announcements ({roomAnnouncements.length})
               </div>
               {roomAnnouncements.map((a) => (
                 <div key={a.id} className="rounded-xl border border-[#ebe3d8] bg-[#fcfaf7] p-4">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-sm font-bold text-[#25231f]">{a.title}</span>
                     <span className="rounded-full bg-[#eaf5ee] px-2.5 py-0.5 text-[11px] font-bold text-[#26784f]">
                       {a.status}
@@ -704,7 +704,7 @@ export default function CoordinatorClient({
           <div className="cm-history-list">
             {history.map((item, i) => (
               <div key={i} className="cm-history-row">
-                <div>
+                <div className="min-w-0 flex-1">
                   <div className="text-sm font-semibold text-[#25231f]">{item.action}</div>
                   <div className="text-xs text-[#77746d] mt-1">Actor: {item.actor}</div>
                 </div>
@@ -742,7 +742,7 @@ export default function CoordinatorClient({
               </button>
             </div>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e7dfd5] bg-[#faf7f2] px-4 py-3 text-xs">
-              <div className="text-[#4a453f]">
+              <div className="text-[#4a453f] min-w-0 flex-1">
                 {isLoginLocked ? (
                   <span>
                     <strong className="text-[#c94727]">Room Locked:</strong> Participants must enter their 6-digit code below to sign in. Sharing the code automatically marks them Checked In upon entry.
@@ -772,7 +772,7 @@ export default function CoordinatorClient({
                 <button
                   type="button"
                   onClick={() => setRoomLockError(null)}
-                  className="font-bold uppercase opacity-75 hover:opacity-100 cursor-pointer"
+                  className="font-bold uppercase opacity-75 hover:opacity-100 cursor-pointer shrink-0"
                 >
                   Dismiss
                 </button>
@@ -781,13 +781,13 @@ export default function CoordinatorClient({
             <div className="cm-modal-list">
               {verifications.map((v) => (
                 <div key={v.id} className="cm-modal-row">
-                  <div>
+                  <div className="min-w-0">
                     <div className="text-sm font-bold text-[#25231f]">
                       {v.fullName} · <span className="text-[#c94727]">{v.teamCode}</span>
                     </div>
                     <div className="text-xs text-[#77746d] mt-0.5">{v.teamName}</div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="cm-code-pill">
                       {revealedCodes[v.id] ? v.code : '••••••'}
                     </span>
@@ -809,17 +809,11 @@ export default function CoordinatorClient({
                     {v.status === 'CHECKED_IN' ? (
                       <span className="cm-status-pill">Checked In</span>
                     ) : v.status === 'EXPIRED' ? (
-                      <span
-                        className="cm-status-pill"
-                        style={{ background: '#fdf2f1', color: '#b43c32', borderColor: '#f2c6c2' }}
-                      >
+                      <span className="inline-flex items-center rounded-full border border-[#f2c6c2] bg-[#fdf2f1] px-2.5 py-0.5 text-xs font-bold text-[#b43c32]">
                         Expired
                       </span>
                     ) : (
-                      <span
-                        className="cm-status-pill"
-                        style={{ background: '#fef6e7', color: '#a16207', borderColor: '#f3d9a4' }}
-                      >
+                      <span className="inline-flex items-center rounded-full border border-[#f3d9a4] bg-[#fef6e7] px-2.5 py-0.5 text-xs font-bold text-[#a16207]">
                         Pending Code
                       </span>
                     )}
