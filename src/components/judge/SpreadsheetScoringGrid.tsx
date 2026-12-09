@@ -103,12 +103,14 @@ function roundHalfEven(val: number, decimals = 2): number {
 export function SpreadsheetScoringGrid({
   criteria: externalCriteria,
   participants: externalParticipants,
+  criterionAggregation = 'SUM',
   onScoreChange,
   onFinalizeGrid,
   onRecuseTeam,
 }: {
   criteria?: GridCriterion[];
   participants?: GridParticipant[];
+  criterionAggregation?: 'SUM' | 'AVERAGE' | 'WEIGHTED_AVERAGE';
   onScoreChange?: (participantId: string, criterionId: string, score: number) => void;
   onFinalizeGrid?: () => Promise<boolean | void> | boolean | void;
   onRecuseTeam?: (teamCode: string) => void;
@@ -156,17 +158,35 @@ export function SpreadsheetScoringGrid({
     }
   }, [isControlled, localParticipants]);
 
-  const maxTotalScore = activeCriteria.reduce((acc, c) => acc + c.maxScore * c.weight, 0);
+  const totalWeight = activeCriteria.reduce((acc, c) => acc + c.weight, 0);
+  const maxTotalScore =
+    criterionAggregation === 'AVERAGE'
+      ? roundHalfEven(
+          activeCriteria.reduce((acc, c) => acc + c.maxScore, 0) / Math.max(1, activeCriteria.length),
+          2
+        )
+      : criterionAggregation === 'WEIGHTED_AVERAGE'
+      ? roundHalfEven(
+          activeCriteria.reduce((acc, c) => acc + c.maxScore * c.weight, 0) / Math.max(0.0001, totalWeight),
+          2
+        )
+      : roundHalfEven(activeCriteria.reduce((acc, c) => acc + c.maxScore, 0), 2);
 
   // Compute sums and ranks
   const computedParticipants = participants.map((p) => {
-    let total = 0;
-    activeCriteria.forEach((c) => {
-      total += (p.scores[c.id] || 0) * c.weight;
-    });
+    let computed = 0;
+    if (criterionAggregation === 'AVERAGE') {
+      const sum = activeCriteria.reduce((acc, c) => acc + (p.scores[c.id] || 0), 0);
+      computed = sum / Math.max(1, activeCriteria.length);
+    } else if (criterionAggregation === 'WEIGHTED_AVERAGE') {
+      const wSum = activeCriteria.reduce((acc, c) => acc + (p.scores[c.id] || 0) * c.weight, 0);
+      computed = totalWeight > 0 ? wSum / totalWeight : 0;
+    } else {
+      computed = activeCriteria.reduce((acc, c) => acc + (p.scores[c.id] || 0), 0);
+    }
     return {
       ...p,
-      totalScore: roundHalfEven(total, 2),
+      totalScore: roundHalfEven(computed, 2),
     };
   }).sort((a, b) => {
     if (Boolean(a.isRecused) !== Boolean(b.isRecused)) {

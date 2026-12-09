@@ -31,6 +31,7 @@ export interface JudgeWorkspaceData {
   roundId: string;
   roundNumber: number;
   roundTitle: string;
+  criterionAggregation: 'SUM' | 'AVERAGE' | 'WEIGHTED_AVERAGE';
   criteria: WorkspaceCriterion[];
   teams: WorkspaceTeamItem[];
 }
@@ -166,6 +167,8 @@ export async function loadJudgeWorkspace(
     roundId: round.id,
     roundNumber: round.roundNumber,
     roundTitle: round.title,
+    criterionAggregation:
+      (activeRule?.criterionAggregation as 'SUM' | 'AVERAGE' | 'WEIGHTED_AVERAGE') || 'SUM',
     criteria,
     teams,
   };

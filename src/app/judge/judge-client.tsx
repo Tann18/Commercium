@@ -133,7 +133,24 @@ export default function JudgeDeskClient({
         }))
       : FALLBACK_CRITERIA;
 
-  const maxTotalScore = criteriaCols.reduce((sum, c) => sum + c.maxMarks * c.weight, 0);
+  const criterionAggregation = initialWorkspace?.criterionAggregation || 'SUM';
+  const totalWeight = criteriaCols.reduce((sum, c) => sum + c.weight, 0);
+  const maxTotalScore =
+    criterionAggregation === 'AVERAGE'
+      ? Number(
+          (
+            criteriaCols.reduce((sum, c) => sum + c.maxMarks, 0) /
+            Math.max(1, criteriaCols.length)
+          ).toFixed(2)
+        )
+      : criterionAggregation === 'WEIGHTED_AVERAGE'
+      ? Number(
+          (
+            criteriaCols.reduce((sum, c) => sum + c.maxMarks * c.weight, 0) /
+            Math.max(0.0001, totalWeight)
+          ).toFixed(2)
+        )
+      : criteriaCols.reduce((sum, c) => sum + c.maxMarks, 0);
   const roundNumber = initialWorkspace?.roundNumber || 1;
   const roundId = initialWorkspace?.roundId || null;
   const judgeAssignmentId = initialWorkspace?.judgeAssignmentId || null;
@@ -255,11 +272,27 @@ export default function JudgeDeskClient({
     }
   };
 
-  const computeRowTotal = (scores: Record<string, number | ''>) =>
-    criteriaCols.reduce<number>(
-      (sum, crit) => sum + (typeof scores[crit.id] === 'number' ? Number(scores[crit.id]) * crit.weight : 0),
+  const computeRowTotal = (scores: Record<string, number | ''>) => {
+    if (criterionAggregation === 'AVERAGE') {
+      const sum = criteriaCols.reduce<number>(
+        (acc, crit) => acc + (typeof scores[crit.id] === 'number' ? Number(scores[crit.id]) : 0),
+        0
+      );
+      return Number((sum / Math.max(1, criteriaCols.length)).toFixed(2));
+    }
+    if (criterionAggregation === 'WEIGHTED_AVERAGE') {
+      const wSum = criteriaCols.reduce<number>(
+        (acc, crit) =>
+          acc + (typeof scores[crit.id] === 'number' ? Number(scores[crit.id]) * crit.weight : 0),
+        0
+      );
+      return totalWeight > 0 ? Number((wSum / totalWeight).toFixed(2)) : 0;
+    }
+    return criteriaCols.reduce<number>(
+      (sum, crit) => sum + (typeof scores[crit.id] === 'number' ? Number(scores[crit.id]) : 0),
       0
     );
+  };
 
   const handleCellChange = (teamId: string, criterionId: string, raw: string) => {
     const crit = criteriaCols.find((c) => c.id === criterionId);
@@ -871,6 +904,7 @@ export default function JudgeDeskClient({
           <SpreadsheetScoringGrid
             criteria={gridCriteria}
             participants={gridParticipants}
+            criterionAggregation={criterionAggregation}
             onScoreChange={(participantId, criterionId, score) =>
               handleCellChange(participantId, criterionId, String(score))
             }

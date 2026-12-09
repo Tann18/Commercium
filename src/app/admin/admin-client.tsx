@@ -259,7 +259,7 @@ export default function AdminConsoleClient({
       const ruleRes = await createScoringRuleAction({
         roundId,
         rubricName: 'Official Competition Rubric',
-        criterionAggregation: 'WEIGHTED_AVERAGE',
+        criterionAggregation: 'SUM',
         judgeAggregation: 'TRIMMED_MEAN',
         roundingDecimals: 2,
         criteria: defaultCriteria,
