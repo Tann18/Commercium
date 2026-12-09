@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { AppShell, NavGroup } from '@/components/AppShell';
 import { usePlatformStats } from '@/lib/stats-store';
+import { createScoringRuleAction } from '@/app/actions/scoring';
 
 type AdminPage =
   | 'Overview'
@@ -215,6 +216,8 @@ export default function AdminConsoleClient({
   const [leaderboard, setLeaderboard] = useState(
     initialData ? initialData.initialLeaderboard : LEADERBOARD
   );
+  const [rubrics, setRubrics] = useState(initialData?.rubrics || []);
+  const [initializingRubric, setInitializingRubric] = useState(false);
   const [showNewRoomModal, setShowNewRoomModal] = useState(false);
   const [creatingRoom, setCreatingRoom] = useState(false);
   const [newRoom, setNewRoom] = useState({ name: '', room: '', coordinators: '' });
@@ -225,6 +228,81 @@ export default function AdminConsoleClient({
 
   // Platform stats
   const { stats, updateStats } = usePlatformStats();
+
+  const handleInitializeDefaultRubric = async () => {
+    const roundId = initialData?.primaryRoundId;
+    if (!roundId) {
+      setNotification({ type: 'error', text: 'No active round found to configure.' });
+      return;
+    }
+
+    setInitializingRubric(true);
+    try {
+      const draftRes = await fetch(`/api/rounds/${encodeURIComponent(roundId)}`, {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'DRAFT' }),
+      });
+      if (!draftRes.ok) {
+        const dErr = await draftRes.json().catch(() => ({}));
+        throw new Error(dErr.error || 'Unable to transition round to DRAFT for rubric setup.');
+      }
+
+      const defaultCriteria = [
+        { name: 'Technical Depth & Architecture', maxMarks: 30, weight: 1.5, orderIndex: 1 },
+        { name: 'Financial Model Viability', maxMarks: 25, weight: 1.25, orderIndex: 2 },
+        { name: 'Security & Threat Modeling', maxMarks: 25, weight: 1.25, orderIndex: 3 },
+        { name: 'Clarity & Presentation Quality', maxMarks: 20, weight: 1.0, orderIndex: 4 },
+      ];
+
+      const ruleRes = await createScoringRuleAction({
+        roundId,
+        rubricName: 'Official Competition Rubric',
+        criterionAggregation: 'WEIGHTED_AVERAGE',
+        judgeAggregation: 'TRIMMED_MEAN',
+        roundingDecimals: 2,
+        criteria: defaultCriteria,
+      });
+      if (!ruleRes.success) {
+        throw new Error(ruleRes.error || 'Failed to create scoring rule.');
+      }
+
+      const releaseRes = await fetch(`/api/rounds/${encodeURIComponent(roundId)}`, {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'RELEASED' }),
+      });
+      if (!releaseRes.ok) {
+        const rErr = await releaseRes.json().catch(() => ({}));
+        throw new Error(rErr.error || 'Rubric created, but failed to re-release round.');
+      }
+
+      const createdCriteria = (ruleRes.data?.criteria || defaultCriteria).map((c: any, idx: number) => ({
+        id: c.id || `crit-${idx}`,
+        roomName: rooms[0]?.name || 'Chamber',
+        roundTitle: 'Round 1',
+        name: c.name,
+        maxMarks: Number(c.maxMarks),
+        weight: Number(c.weight),
+      }));
+
+      setRubrics(createdCriteria);
+      setNotification({
+        type: 'success',
+        text: 'Official 4-criterion rubric configured and round re-released for judging.',
+      });
+      void fetchAuditLogs();
+    } catch (err: any) {
+      setNotification({
+        type: 'error',
+        text: err.message || 'Failed to configure default rubric.',
+      });
+    } finally {
+      setInitializingRubric(false);
+    }
+  };
 
   const fetchOverview = async () => {
     try {
@@ -916,7 +994,20 @@ export default function AdminConsoleClient({
         <div className="cm-panel">
           <div className="cm-panel-head">
             <h2>Active Scoring Rubrics</h2>
-            <span className="cm-count-pill">{initialData?.rubrics.length ?? 0} Criteria</span>
+            <div className="flex items-center gap-2">
+              {rubrics.length === 0 && initialData?.primaryRoundId && (
+                <button
+                  type="button"
+                  disabled={initializingRubric}
+                  onClick={handleInitializeDefaultRubric}
+                  className="cm-btn-orange"
+                  style={{ background: '#bd633d', padding: '6px 12px', fontSize: '11px' }}
+                >
+                  {initializingRubric ? 'Configuring…' : 'Initialize Default Rubric'}
+                </button>
+              )}
+              <span className="cm-count-pill">{rubrics.length} Criteria</span>
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="cm-table">
@@ -930,14 +1021,14 @@ export default function AdminConsoleClient({
                 </tr>
               </thead>
               <tbody>
-                {!initialData || initialData.rubrics.length === 0 ? (
+                {rubrics.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="text-center text-xs text-[#777d71] py-6">
                       No active rubric criteria configured yet.
                     </td>
                   </tr>
                 ) : (
-                  initialData.rubrics.map((rb) => (
+                  rubrics.map((rb) => (
                     <tr key={rb.id}>
                       <td className="font-bold text-[#26332b]">{rb.roomName}</td>
                       <td>{rb.roundTitle}</td>
