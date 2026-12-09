@@ -27,7 +27,6 @@ import {
 } from 'lucide-react';
 import { AppShell, NavGroup } from '@/components/AppShell';
 import { usePlatformStats } from '@/lib/stats-store';
-import { createScoringRuleAction } from '@/app/actions/scoring';
 
 type AdminPage =
   | 'Overview'
@@ -256,15 +255,20 @@ export default function AdminConsoleClient({
         { name: 'Clarity & Presentation Quality', maxMarks: 20, weight: 1.0, orderIndex: 4 },
       ];
 
-      const ruleRes = await createScoringRuleAction({
-        roundId,
-        rubricName: 'Official Competition Rubric',
-        criterionAggregation: 'SUM',
-        judgeAggregation: 'TRIMMED_MEAN',
-        roundingDecimals: 2,
-        criteria: defaultCriteria,
+      const ruleResRaw = await fetch(`/api/rounds/${encodeURIComponent(roundId)}/rubric`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          rubricName: 'Official Competition Rubric',
+          criterionAggregation: 'SUM',
+          judgeAggregation: 'TRIMMED_MEAN',
+          roundingDecimals: 2,
+          criteria: defaultCriteria,
+        }),
       });
-      if (!ruleRes.success) {
+      const ruleRes = await ruleResRaw.json();
+      if (!ruleResRaw.ok || !ruleRes.success) {
         throw new Error(ruleRes.error || 'Failed to create scoring rule.');
       }
 
