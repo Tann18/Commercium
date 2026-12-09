@@ -18,7 +18,7 @@ export default async function CoordinatorPage() {
       : null;
   const room = assignment?.room ?? fallbackRoom;
 
-  const [dbTeams, dbUsedVerifications] = await Promise.all([
+  const [dbTeams, dbUsedVerifications, dbRounds] = await Promise.all([
     room?.id
       ? prisma.team.findMany({
           where: { roomId: room.id },
@@ -43,11 +43,34 @@ export default async function CoordinatorPage() {
           select: { userId: true },
         })
       : Promise.resolve([]),
+    room?.id
+      ? prisma.round.findMany({
+          where: { roomId: room.id },
+          orderBy: { roundNumber: 'asc' },
+          select: { id: true, roundNumber: true, title: true, status: true },
+        })
+      : Promise.resolve([]),
   ]);
+
+  const activeRound =
+    dbRounds.find((r) => r.status === 'RELEASED') ?? dbRounds[0] ?? null;
 
   const roomTeamIds = dbTeams.map((t) => t.id);
   const roomTeamCodes = dbTeams.map((t) => t.teamCode);
+  const roomMemberUserIds = dbTeams.flatMap((t) => t.members.map((m) => m.user.id));
   const roomMemberUsernames = dbTeams.flatMap((t) => t.members.map((m) => m.user.username));
+  const activeSessions =
+    roomMemberUserIds.length > 0
+      ? await prisma.session.findMany({
+          where: {
+            userId: { in: roomMemberUserIds },
+            revokedAtUtc: null,
+            expiresAtUtc: { gt: new Date() },
+          },
+          select: { userId: true },
+        })
+      : [];
+  const activeSessionUserIds = new Set(activeSessions.map((s) => s.userId));
   const scopedTargetIds = [
     ...(room?.id ? [room.id] : []),
     ...roomTeamIds,
@@ -97,13 +120,14 @@ export default async function CoordinatorPage() {
 
   const initialParticipants = dbTeams.map((t) => {
     const hasUsedOtp = t.members.some((m) => usedOtpUserIds.has(m.user.id));
+    const hasActiveSession = t.members.some((m) => activeSessionUserIds.has(m.user.id));
     const checkedIn = latestCheckInOverride.has(t.teamCode)
       ? latestCheckInOverride.get(t.teamCode)!
-      : hasUsedOtp;
+      : hasUsedOtp || hasActiveSession;
     return {
       id: t.id,
       code: t.teamCode,
-      online: hasUsedOtp,
+      online: hasActiveSession || hasUsedOtp,
       checkedIn,
       hasGrievance: grievanceSet.size > 0 && t.members.some((m) => grievanceSet.has(m.user.username)),
       warnings: warningCounts.get(t.teamCode) ?? 0,
@@ -121,6 +145,7 @@ export default async function CoordinatorPage() {
       user={ctx.user}
       assignedRoomId={room?.id}
       assignedRoomName={room?.name || 'Unassigned Room'}
+      activeRoundId={activeRound?.id}
       initialIsLoginLocked={room?.isLoginLocked ?? true}
       initialParticipants={initialParticipants.length > 0 ? initialParticipants : undefined}
       initialHistory={initialHistory.length > 0 ? initialHistory : undefined}

@@ -17,6 +17,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { AppShell, NavItem } from '@/components/AppShell';
+import { uploadCaseDocumentAction } from '@/app/actions/case';
 
 interface ParticipantRow {
   id: string;
@@ -94,6 +95,7 @@ export default function CoordinatorClient({
   user,
   assignedRoomId,
   assignedRoomName,
+  activeRoundId,
   initialIsLoginLocked = true,
   initialParticipants,
   initialHistory,
@@ -101,6 +103,7 @@ export default function CoordinatorClient({
   user?: any;
   assignedRoomId?: string;
   assignedRoomName?: string;
+  activeRoundId?: string;
   initialIsLoginLocked?: boolean;
   initialParticipants?: ParticipantRow[];
   initialHistory?: HistoryEntry[];
@@ -113,7 +116,9 @@ export default function CoordinatorClient({
       ? initialParticipants
       : INITIAL_PARTICIPANTS;
   const [participants, setParticipants] = useState<ParticipantRow[]>(resolvedParticipants);
-  const [verifications, setVerifications] = useState<DeskVerificationItem[]>(INITIAL_VERIFICATIONS);
+  const [verifications, setVerifications] = useState<DeskVerificationItem[]>(
+    assignedRoomId ? [] : INITIAL_VERIFICATIONS
+  );
   const [revealedCodes, setRevealedCodes] = useState<Record<string, boolean>>({});
   const [history, setHistory] = useState<HistoryEntry[]>(
     initialHistory && initialHistory.length > 0 ? initialHistory : INITIAL_HISTORY
@@ -145,6 +150,7 @@ export default function CoordinatorClient({
 
   // Upload & Announcement state
   const [uploadedFileName, setUploadedFileName] = useState<string>('');
+  const [uploadingCaseFile, setUploadingCaseFile] = useState<boolean>(false);
   const [annTitle, setAnnTitle] = useState('');
   const [annBody, setAnnBody] = useState('');
   const [annPublished, setAnnPublished] = useState(false);
@@ -172,7 +178,7 @@ export default function CoordinatorClient({
     fetch(verificationsUrl, { credentials: 'same-origin', cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data?.verifications && data.verifications.length > 0) {
+        if (Array.isArray(data?.verifications) && (assignedRoomId || data.verifications.length > 0)) {
           setVerifications(data.verifications);
         }
       })
@@ -597,16 +603,45 @@ export default function CoordinatorClient({
               Choose a case document or room resource to upload
             </p>
             <label className="cm-upload-trigger">
-              <span>Choose File</span>
+              <span>{uploadingCaseFile ? 'Uploading…' : 'Choose File'}</span>
               <input
                 type="file"
+                disabled={uploadingCaseFile}
                 className="hidden"
-                onChange={(e) => {
+                accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.zip"
+                onChange={async (e) => {
                   const file = e.target.files?.[0];
-                  if (file) {
-                    setUploadedFileName(file.name);
+                  e.target.value = '';
+                  if (!file) return;
+
+                  setUploadedFileName(file.name);
+                  if (!activeRoundId) {
+                    setNotification(
+                      `Unable to upload "${file.name}": no active round exists in this room yet.`
+                    );
+                    return;
+                  }
+
+                  setUploadingCaseFile(true);
+                  setNotification(`Uploading "${file.name}" to room storage...`);
+                  try {
+                    const formData = new FormData();
+                    formData.append('roundId', activeRoundId);
+                    formData.append('title', file.name);
+                    formData.append('scheduledReleaseUtc', new Date().toISOString());
+                    formData.append('file', file);
+
+                    const res = await uploadCaseDocumentAction(formData);
+                    if (!res.success) {
+                      throw new Error(res.error || 'Upload failed');
+                    }
+
                     addHistory(`Uploaded room file: ${file.name}`);
-                    setNotification(`File "${file.name}" staged for room distribution.`);
+                    setNotification(`File "${file.name}" uploaded and released for room distribution.`);
+                  } catch (err: any) {
+                    setNotification(err?.message || `Failed to upload "${file.name}".`);
+                  } finally {
+                    setUploadingCaseFile(false);
                   }
                 }}
               />

@@ -107,19 +107,116 @@ const USERS_ROSTER = [
   { id: 'u5', username: 'CM3-P-031', role: 'PARTICIPANT', name: 'Team Equiti Labs', status: 'Inactive' },
 ];
 
-export default function AdminConsoleClient({ user }: { user?: any }) {
+export interface AdminInitialData {
+  activeEventId: string | null;
+  roleCounts: {
+    PARTICIPANT: number;
+    JUDGE: number;
+    COORDINATOR: number;
+    ADMIN: number;
+  };
+  activeSessionsCount: number;
+  rooms: Array<{
+    id: string;
+    name: string;
+    room: string;
+    teams: number;
+    submissions: number;
+    status: string;
+    coordinators: string;
+  }>;
+  portalStatusRows: Array<{
+    room: string;
+    participant: { id: string; active: boolean };
+    judge: { id: string; active: boolean };
+    coordinator: { id: string; active: boolean };
+  }>;
+  usersRoster: Array<{
+    id: string;
+    username: string;
+    role: string;
+    name: string;
+    status: string;
+  }>;
+  primaryRoundId: string | null;
+  initialPublicationId: string | null;
+  initialPubStep: 'DRAFT' | 'VERIFIED' | 'PUBLISHED';
+  initialLeaderboard: Array<{
+    code: string;
+    teamName: string;
+    score: number;
+    event: string;
+  }>;
+  rubrics: Array<{
+    id: string;
+    roomName: string;
+    roundTitle: string;
+    name: string;
+    maxMarks: number;
+    weight: number;
+  }>;
+  warnings: Array<{
+    id: string;
+    teamCode: string;
+    actor: string;
+    reason: string;
+    time: string;
+  }>;
+  grievances: Array<{
+    id: string;
+    actor: string;
+    category: string;
+    urgency: string;
+    summary: string;
+    time: string;
+  }>;
+  announcements: Array<{
+    id: string;
+    title: string;
+    body: string;
+    status: string;
+    roomName: string;
+    time: string;
+  }>;
+}
+
+export default function AdminConsoleClient({
+  user,
+  initialData,
+}: {
+  user?: any;
+  initialData?: AdminInitialData;
+}) {
   const [activePage, setActivePage] = useState<AdminPage>('Overview');
   const [roomFilter, setRoomFilter] = useState<string>('all');
   const [metrics, setMetrics] = useState<OverviewMetrics | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
   const [chainValid, setChainValid] = useState<boolean | null>(null);
-  const [pubStep, setPubStep] = useState<'DRAFT' | 'VERIFIED' | 'PUBLISHED'>('DRAFT');
+  const [pubStep, setPubStep] = useState<'DRAFT' | 'VERIFIED' | 'PUBLISHED'>(
+    initialData?.initialPubStep || 'DRAFT'
+  );
+  const [publicationId, setPublicationId] = useState<string | null>(
+    initialData?.initialPublicationId || null
+  );
+  const [pubLoading, setPubLoading] = useState(false);
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
   );
 
-  const [rooms, setRooms] = useState(INITIAL_ROOMS);
+  const [rooms, setRooms] = useState(
+    initialData ? initialData.rooms : INITIAL_ROOMS
+  );
+  const [usersRoster, setUsersRoster] = useState(
+    initialData ? initialData.usersRoster : USERS_ROSTER
+  );
+  const [portalStatusRows] = useState(
+    initialData ? initialData.portalStatusRows : PORTAL_STATUS_ROWS
+  );
+  const [leaderboard, setLeaderboard] = useState(
+    initialData ? initialData.initialLeaderboard : LEADERBOARD
+  );
   const [showNewRoomModal, setShowNewRoomModal] = useState(false);
+  const [creatingRoom, setCreatingRoom] = useState(false);
   const [newRoom, setNewRoom] = useState({ name: '', room: '', coordinators: '' });
 
   // Bulk import
@@ -131,7 +228,7 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
 
   const fetchOverview = async () => {
     try {
-      const res = await fetch('/api/admin/overview');
+      const res = await fetch('/api/admin/overview', { credentials: 'same-origin' });
       if (res.ok) {
         const json = await res.json();
         if (json.success && json.data?.metrics) {
@@ -141,9 +238,29 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
     } catch {}
   };
 
+  const fetchUsersRoster = async () => {
+    try {
+      const res = await fetch('/api/admin/users?limit=200', { credentials: 'same-origin' });
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && Array.isArray(json.data?.users)) {
+          setUsersRoster(
+            json.data.users.map((u: any) => ({
+              id: u.id,
+              username: u.username,
+              role: u.role,
+              name: u.fullName,
+              status: u.isActive ? 'Active' : 'Inactive',
+            }))
+          );
+        }
+      }
+    } catch {}
+  };
+
   const fetchAuditLogs = async () => {
     try {
-      const res = await fetch('/api/admin/audit-logs?limit=25');
+      const res = await fetch('/api/admin/audit-logs?limit=25', { credentials: 'same-origin' });
       if (res.ok) {
         const json = await res.json();
         if (json.success && json.data?.logs) {
@@ -155,7 +272,7 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
 
   const verifyAuditChain = async () => {
     try {
-      const res = await fetch('/api/admin/audit-logs/verify');
+      const res = await fetch('/api/admin/audit-logs/verify', { credentials: 'same-origin' });
       if (res.ok) {
         const json = await res.json();
         if (json.success && json.data) {
@@ -188,7 +305,7 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Commercium 3.0 Roster');
     ws.addRow(['ID', 'Username', 'Role', 'Display Name', 'Status']);
-    USERS_ROSTER.forEach((u) => ws.addRow([u.id, u.username, u.role, u.name, u.status]));
+    usersRoster.forEach((u) => ws.addRow([u.id, u.username, u.role, u.name, u.status]));
     const buffer = await wb.xlsx.writeBuffer();
     const blob = new Blob([buffer], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -202,22 +319,83 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
   };
 
   const handlePublicationAction = async (action: 'draft' | 'verify' | 'publish') => {
-    try {
-      await fetch('/api/results/publish', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, roundId: 'round-prelim-01', publicationId: 'pub-draft-01' }),
+    const roundId = initialData?.primaryRoundId;
+    if (!roundId) {
+      setNotification({ type: 'error', text: 'No active round found in database.' });
+      return;
+    }
+    if ((action === 'verify' || action === 'publish') && !publicationId) {
+      setNotification({
+        type: 'error',
+        text: 'Please run step 1 (Generate Draft) before verifying or publishing.',
       });
-    } catch {}
-    if (action === 'draft') {
-      setPubStep('DRAFT');
-      setNotification({ type: 'success', text: 'Results draft snapshot generated.' });
-    } else if (action === 'verify') {
-      setPubStep('VERIFIED');
-      setNotification({ type: 'success', text: 'Results verified by Principal 1. Ready to publish.' });
-    } else {
-      setPubStep('PUBLISHED');
-      setNotification({ type: 'success', text: 'Results officially published to all portals.' });
+      return;
+    }
+
+    setPubLoading(true);
+    try {
+      const res = await fetch('/api/results/publish', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action,
+          roundId,
+          publicationId: publicationId || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || `Publication action '${action}' failed.`);
+      }
+
+      if (data.publicationId) {
+        setPublicationId(data.publicationId);
+      }
+
+      if (action === 'draft') {
+        setPubStep('DRAFT');
+        setNotification({
+          type: 'success',
+          text: `Results draft snapshot generated (${data.rankingsCount ?? 0} ranked team(s)).`,
+        });
+      } else if (action === 'verify') {
+        setPubStep('VERIFIED');
+        setNotification({
+          type: 'success',
+          text: 'Results draft verified. Note: a second distinct principal must perform final Publish (Separation of Duties).',
+        });
+      } else {
+        setPubStep('PUBLISHED');
+        setNotification({
+          type: 'success',
+          text: 'Results officially published to all portals.',
+        });
+        const lbRes = await fetch(`/api/results/leaderboard?roundId=${encodeURIComponent(roundId)}`, {
+          credentials: 'same-origin',
+        });
+        if (lbRes.ok) {
+          const lbData = await lbRes.json();
+          if (Array.isArray(lbData?.leaderboard)) {
+            setLeaderboard(
+              lbData.leaderboard.map((r: any) => ({
+                code: r.teamCode || 'TEAM',
+                teamName: r.teamName || r.teamCode || 'Team',
+                score: Number(r.finalScore ?? r.weightedScore ?? 0),
+                event: r.roomName || 'Chamber',
+              }))
+            );
+          }
+        }
+      }
+      void fetchAuditLogs();
+    } catch (err: any) {
+      setNotification({
+        type: 'error',
+        text: err.message || 'Publication action failed.',
+      });
+    } finally {
+      setPubLoading(false);
     }
   };
 
@@ -227,15 +405,27 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
     try {
       const form = new FormData();
       form.append('file', bulkFile);
-      form.append('dryRun', 'true');
-      const res = await fetch('/api/admin/users/bulk-import', { method: 'POST', body: form });
-      if (res.ok) {
-        setNotification({ type: 'success', text: `Validated "${bulkFile.name}" via bulk-import pipeline.` });
-      } else {
-        setNotification({ type: 'success', text: `Staged "${bulkFile.name}" for ID generation.` });
+      form.append('dryRun', 'false');
+      const res = await fetch('/api/admin/users/bulk-import', {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: form,
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error || `Failed importing "${bulkFile.name}".`);
       }
-    } catch {
-      setNotification({ type: 'success', text: `Staged "${bulkFile.name}" for ID generation.` });
+      const d = json.data || {};
+      setNotification({
+        type: 'success',
+        text: `Imported "${bulkFile.name}": ${d.createdCount ?? 0} created, ${d.skippedCount ?? 0} skipped.`,
+      });
+      await Promise.all([fetchUsersRoster(), fetchOverview(), fetchAuditLogs()]);
+    } catch (err: any) {
+      setNotification({
+        type: 'error',
+        text: err.message || `Failed importing "${bulkFile.name}".`,
+      });
     } finally {
       setBulkLoading(false);
     }
@@ -279,12 +469,17 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
 
   const filteredStatusRows =
     roomFilter === 'all'
-      ? PORTAL_STATUS_ROWS
-      : PORTAL_STATUS_ROWS.filter((r) => r.room === roomFilter);
+      ? portalStatusRows
+      : portalStatusRows.filter((r) => r.room === roomFilter);
 
-  const participantCount = metrics?.totalTeams ? metrics.totalTeams : 120;
-  const roomsCount = metrics?.totalRooms ? String(metrics.totalRooms).padStart(2, '0') : '06';
-  const activeUsersCount = metrics?.totalUsers ? metrics.totalUsers : 142;
+  const participantCount = metrics?.totalTeams ?? initialData?.roleCounts.PARTICIPANT ?? 120;
+  const judgeCount = initialData ? initialData.roleCounts.JUDGE : 12;
+  const coordinatorCount = initialData ? initialData.roleCounts.COORDINATOR : 18;
+  const roomsCount = String(metrics?.totalRooms ?? rooms.length).padStart(2, '0');
+  const activeUsersCount =
+    initialData !== undefined
+      ? initialData.activeSessionsCount || metrics?.totalUsers || 0
+      : metrics?.totalUsers || 142;
 
   return (
     <AppShell
@@ -354,12 +549,12 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
               </div>
               <div className="cm-admin-stat">
                 <div className="cm-admin-stat-name">Judges</div>
-                <div className="cm-admin-stat-num">12</div>
+                <div className="cm-admin-stat-num">{judgeCount}</div>
                 <div className="cm-admin-stat-hint">Event judges</div>
               </div>
               <div className="cm-admin-stat">
                 <div className="cm-admin-stat-name">Coordinators</div>
-                <div className="cm-admin-stat-num">18</div>
+                <div className="cm-admin-stat-num">{coordinatorCount}</div>
                 <div className="cm-admin-stat-hint">Event coordinators</div>
               </div>
               <div className="cm-admin-stat">
@@ -385,9 +580,11 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
                 className="rounded-md border border-[#e5e6dd] bg-[#f7f7f2] px-2.5 py-1.5 text-xs text-[#555e53] outline-none"
               >
                 <option value="all">All Rooms</option>
-                <option value="Room 01">Room 01</option>
-                <option value="Room 02">Room 02</option>
-                <option value="Room 03">Room 03</option>
+                {portalStatusRows.map((row) => (
+                  <option key={row.room} value={row.room}>
+                    {row.room}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -457,7 +654,7 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
         <div className="cm-panel">
           <div className="cm-panel-head">
             <h2>Registered Roster</h2>
-            <span className="cm-count-pill">{USERS_ROSTER.length} Accounts</span>
+            <span className="cm-count-pill">{usersRoster.length} Accounts</span>
           </div>
           <div className="overflow-x-auto">
             <table className="cm-table">
@@ -470,7 +667,7 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
                 </tr>
               </thead>
               <tbody>
-                {USERS_ROSTER.map((u) => (
+                {usersRoster.map((u) => (
                   <tr key={u.id}>
                     <td className="font-bold text-[#26332b]">{u.username}</td>
                     <td>
@@ -521,7 +718,7 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
                 style={{ background: '#bd633d', padding: '10px 18px' }}
               >
                 <UploadCloud className="h-3.5 w-3.5" />
-                <span>{bulkLoading ? 'Validating…' : 'Validate & Generate IDs'}</span>
+                <span>{bulkLoading ? 'Importing…' : 'Validate & Generate IDs'}</span>
               </button>
             </div>
             <span className="text-xs font-medium text-[#777d71]">
@@ -551,7 +748,7 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
               </thead>
               <tbody>
                 {rooms.map((r) => (
-                  <tr key={r.name}>
+                  <tr key={(r as any).id || r.name}>
                     <td className="font-bold text-[#26332b]">{r.name}</td>
                     <td>{r.room}</td>
                     <td>{r.coordinators}</td>
@@ -582,6 +779,7 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
+                disabled={pubLoading}
                 onClick={() => handlePublicationAction('draft')}
                 className="cm-top-action"
               >
@@ -589,6 +787,7 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
               </button>
               <button
                 type="button"
+                disabled={pubLoading}
                 onClick={() => handlePublicationAction('verify')}
                 className="cm-top-action"
               >
@@ -596,6 +795,7 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
               </button>
               <button
                 type="button"
+                disabled={pubLoading}
                 onClick={() => handlePublicationAction('publish')}
                 className="cm-btn-orange"
                 style={{ background: '#bd633d' }}
@@ -608,7 +808,7 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
           <div className="cm-panel">
             <div className="cm-panel-head">
               <h2>Consolidated Leaderboard</h2>
-              <span className="cm-count-pill">{LEADERBOARD.length} Top Teams</span>
+              <span className="cm-count-pill">{leaderboard.length} Top Teams</span>
             </div>
             <div className="overflow-x-auto">
               <table className="cm-table">
@@ -622,15 +822,23 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {LEADERBOARD.map((row, idx) => (
-                    <tr key={row.code}>
-                      <td className="font-extrabold text-[#bd633d]">#{idx + 1}</td>
-                      <td className="font-bold">{row.code}</td>
-                      <td>{row.teamName}</td>
-                      <td>{row.event}</td>
-                      <td className="font-extrabold text-[#26332b]">{row.score}</td>
+                  {leaderboard.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="text-center text-xs text-[#777d71] py-6">
+                        No ranked results snapshot generated yet. Click 1. Generate Draft above once evaluations are finalized.
+                      </td>
                     </tr>
-                  ))}
+                  ) : (
+                    leaderboard.map((row, idx) => (
+                      <tr key={row.code}>
+                        <td className="font-extrabold text-[#bd633d]">#{idx + 1}</td>
+                        <td className="font-bold">{row.code}</td>
+                        <td>{row.teamName}</td>
+                        <td>{row.event}</td>
+                        <td className="font-extrabold text-[#26332b]">{row.score}</td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -703,13 +911,185 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
         </div>
       )}
 
+      {/* RUBRICS */}
+      {activePage === 'Rubrics' && (
+        <div className="cm-panel">
+          <div className="cm-panel-head">
+            <h2>Active Scoring Rubrics</h2>
+            <span className="cm-count-pill">{initialData?.rubrics.length ?? 0} Criteria</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="cm-table">
+              <thead>
+                <tr>
+                  <th>Room</th>
+                  <th>Round</th>
+                  <th>Criterion</th>
+                  <th>Max Marks</th>
+                  <th>Weight</th>
+                </tr>
+              </thead>
+              <tbody>
+                {!initialData || initialData.rubrics.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="text-center text-xs text-[#777d71] py-6">
+                      No active rubric criteria configured yet.
+                    </td>
+                  </tr>
+                ) : (
+                  initialData.rubrics.map((rb) => (
+                    <tr key={rb.id}>
+                      <td className="font-bold text-[#26332b]">{rb.roomName}</td>
+                      <td>{rb.roundTitle}</td>
+                      <td className="font-semibold">{rb.name}</td>
+                      <td>{rb.maxMarks}</td>
+                      <td>{rb.weight}x</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* WARNINGS */}
+      {activePage === 'Warnings' && (
+        <div className="cm-panel">
+          <div className="cm-panel-head">
+            <h2>Disciplinary Warnings Log</h2>
+            <span className="cm-count-pill">{initialData?.warnings.length ?? 0} Issued</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="cm-table">
+              <thead>
+                <tr>
+                  <th>Team Code</th>
+                  <th>Issued By</th>
+                  <th>Reason</th>
+                  <th>Timestamp</th>
+                </tr>
+              </thead>
+              <tbody>
+                {!initialData || initialData.warnings.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="text-center text-xs text-[#777d71] py-6">
+                      No coordinator warnings recorded yet.
+                    </td>
+                  </tr>
+                ) : (
+                  initialData.warnings.map((w) => (
+                    <tr key={w.id}>
+                      <td className="font-bold text-[#bd633d]">{w.teamCode}</td>
+                      <td>{w.actor}</td>
+                      <td>{w.reason}</td>
+                      <td className="text-xs text-[#777d71]">{w.time}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ANNOUNCEMENTS */}
+      {activePage === 'Announcements' && (
+        <div className="cm-panel">
+          <div className="cm-panel-head">
+            <h2>Room &amp; Event Announcements</h2>
+            <span className="cm-count-pill">{initialData?.announcements.length ?? 0} Total</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="cm-table">
+              <thead>
+                <tr>
+                  <th>Title</th>
+                  <th>Room</th>
+                  <th>Status</th>
+                  <th>Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                {!initialData || initialData.announcements.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="text-center text-xs text-[#777d71] py-6">
+                      No announcements published yet.
+                    </td>
+                  </tr>
+                ) : (
+                  initialData.announcements.map((a) => (
+                    <tr key={a.id}>
+                      <td className="font-bold text-[#26332b]">{a.title}</td>
+                      <td>{a.roomName}</td>
+                      <td>
+                        <span className="cm-status-pill">{a.status}</span>
+                      </td>
+                      <td className="text-xs text-[#777d71]">{a.time}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* GRIEVANCES */}
+      {activePage === 'Grievances' && (
+        <div className="cm-panel">
+          <div className="cm-panel-head">
+            <h2>Submitted Grievances &amp; Appeals</h2>
+            <span className="cm-count-pill">{initialData?.grievances.length ?? 0} Filed</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="cm-table">
+              <thead>
+                <tr>
+                  <th>Reporter</th>
+                  <th>Category</th>
+                  <th>Urgency</th>
+                  <th>Summary</th>
+                  <th>Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                {!initialData || initialData.grievances.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="text-center text-xs text-[#777d71] py-6">
+                      No grievances submitted yet.
+                    </td>
+                  </tr>
+                ) : (
+                  initialData.grievances.map((g) => (
+                    <tr key={g.id}>
+                      <td className="font-bold text-[#26332b]">{g.actor}</td>
+                      <td>{g.category}</td>
+                      <td>
+                        <span className="cm-status-pill">{g.urgency}</span>
+                      </td>
+                      <td>{g.summary}</td>
+                      <td className="text-xs text-[#777d71]">{g.time}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {/* REMAINING MANAGEMENT SECTIONS */}
       {![
         'Overview',
         'Participant Data',
         'ID Generation',
         'Rooms',
+        'Rubrics',
         'Scoreboard',
+        'Warnings',
+        'Announcements',
+        'Grievances',
         'System Configuration',
       ].includes(activePage) && (
         <div className="cm-panel p-6">
@@ -742,22 +1122,51 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
               </button>
             </div>
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                setRooms((prev) => [
-                  ...prev,
-                  {
-                    name: newRoom.name,
-                    room: newRoom.room,
-                    coordinators: newRoom.coordinators || 'TBD',
-                    teams: 0,
-                    submissions: 0,
-                    status: 'Scheduled',
-                  },
-                ]);
-                setNewRoom({ name: '', room: '', coordinators: '' });
-                setShowNewRoomModal(false);
-                setNotification({ type: 'success', text: `Room "${newRoom.name}" created.` });
+                if (!initialData?.activeEventId) {
+                  setNotification({ type: 'error', text: 'No active competition event found.' });
+                  return;
+                }
+                setCreatingRoom(true);
+                try {
+                  const res = await fetch('/api/rooms', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      eventId: initialData.activeEventId,
+                      name: newRoom.name.trim(),
+                    }),
+                  });
+                  const json = await res.json();
+                  if (!res.ok) {
+                    throw new Error(json.error || 'Failed to create room.');
+                  }
+                  const created = json.data;
+                  setRooms((prev) => [
+                    ...prev,
+                    {
+                      id: created?.id || `room-${Date.now()}`,
+                      name: created?.name || newRoom.name.trim(),
+                      room: newRoom.room.trim() || 'Standby Chamber',
+                      coordinators: newRoom.coordinators || 'Unassigned',
+                      teams: 0,
+                      submissions: 0,
+                      status: 'Scheduled',
+                    },
+                  ]);
+                  const createdName = created?.name || newRoom.name;
+                  setNewRoom({ name: '', room: '', coordinators: '' });
+                  setShowNewRoomModal(false);
+                  setNotification({ type: 'success', text: `Room "${createdName}" persisted in database.` });
+                  void fetchOverview();
+                  void fetchAuditLogs();
+                } catch (err: any) {
+                  setNotification({ type: 'error', text: err.message || 'Room creation failed.' });
+                } finally {
+                  setCreatingRoom(false);
+                }
               }}
               className="space-y-3"
             >
@@ -794,10 +1203,11 @@ export default function AdminConsoleClient({ user }: { user?: any }) {
                 </button>
                 <button
                   type="submit"
+                  disabled={creatingRoom}
                   className="cm-btn-orange"
                   style={{ background: '#bd633d' }}
                 >
-                  Create Room
+                  {creatingRoom ? 'Creating…' : 'Create Room'}
                 </button>
               </div>
             </form>

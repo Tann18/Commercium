@@ -34,6 +34,12 @@ interface CaseSections {
   deliverables: string[];
 }
 
+interface CaseDocItem {
+  id: string;
+  title: string;
+  mimeType: string;
+}
+
 interface RoundCardItem {
   id: string;
   roundLabel: string;
@@ -43,6 +49,7 @@ interface RoundCardItem {
   statusText: string;
   hint: string;
   caseSections?: CaseSections;
+  caseDocuments?: CaseDocItem[];
 }
 
 const DEFAULT_CASE_SECTIONS: CaseSections = {
@@ -172,11 +179,35 @@ function getFileTypeLabel(fileName: string, mimeType: string): string {
   return 'FILE';
 }
 
+function inferMimeType(file: File): string {
+  if (file.type && file.type !== 'application/octet-stream') {
+    return file.type;
+  }
+  const ext = file.name.split('.').pop()?.toLowerCase();
+  switch (ext) {
+    case 'pdf':
+      return 'application/pdf';
+    case 'docx':
+      return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    case 'doc':
+      return 'application/msword';
+    case 'pptx':
+      return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+    case 'xlsx':
+      return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    case 'zip':
+      return 'application/zip';
+    default:
+      return file.type || 'application/pdf';
+  }
+}
+
 export default function ParticipantClient({
   user,
   assignedTeamId,
   assignedRoomName,
   assignedTeamCode,
+  assignedCoordinators,
   clientIp: _clientIp,
   initialRounds,
   initialVersions,
@@ -185,6 +216,7 @@ export default function ParticipantClient({
   assignedTeamId?: string;
   assignedRoomName?: string;
   assignedTeamCode?: string;
+  assignedCoordinators?: { name: string; contact: string }[];
   clientIp?: string;
   initialRounds?: RoundCardItem[];
   initialVersions?: VersionItem[];
@@ -218,7 +250,9 @@ export default function ParticipantClient({
   const teamId = assignedTeamId || '';
 
   const [versions, setVersions] = useState<VersionItem[]>(
-    initialVersions && initialVersions.length > 0
+    assignedTeamId
+      ? initialVersions || []
+      : initialVersions && initialVersions.length > 0
       ? initialVersions
       : [
           {
@@ -231,28 +265,6 @@ export default function ParticipantClient({
             checksumSha256: '8f43b081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
             status: 'ACCEPTED',
             submittedAtUtc: 'Oct 16 · 4:58 PM',
-          },
-          {
-            id: 'v1',
-            versionNumber: 1,
-            fileName: 'Marketing_R1_v1.pptx',
-            fileSizeBytes: '4.2 MB',
-            mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-            roundLabel: 'Round 2',
-            checksumSha256: '3a12c081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
-            status: 'SUPERSEDED',
-            submittedAtUtc: 'Oct 16 · 3:12 PM',
-          },
-          {
-            id: 'v0',
-            versionNumber: 1,
-            fileName: 'Finance_R1.pdf',
-            fileSizeBytes: '2.4 MB',
-            mimeType: 'application/pdf',
-            roundLabel: 'Round 1',
-            checksumSha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
-            status: 'ACCEPTED',
-            submittedAtUtc: 'Oct 15 · 11:40 AM',
           },
         ]
   );
@@ -295,7 +307,7 @@ export default function ParticipantClient({
     return () => clearInterval(interval);
   }, []);
 
-  // Block copy/print/save shortcuts when viewing a case inline
+  // Block copy/print/save shortcuts when viewing a case inline + send visibility telemetry
   useEffect(() => {
     if (activeTab !== 'room' || !selectedRoundId) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -304,9 +316,32 @@ export default function ParticipantClient({
         setCopyWarning('Copying or printing case text is disabled during active competition.');
       }
     };
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      selectedRoundId
+    );
+    const sendTelemetry = (eventType: 'VISIBILITY_HIDDEN' | 'VISIBILITY_VISIBLE') => {
+      if (!isUuid || !teamId) return;
+      fetch('/api/participant/telemetry', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          roundId: selectedRoundId,
+          eventType,
+          clientTimestamp: new Date().toISOString(),
+        }),
+      }).catch(() => {});
+    };
+    const handleVisibilityChange = () => {
+      sendTelemetry(document.hidden ? 'VISIBILITY_HIDDEN' : 'VISIBILITY_VISIBLE');
+    };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeTab, selectedRoundId]);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [activeTab, selectedRoundId, teamId]);
 
   const handleOpenRound = (round: RoundCardItem) => {
     setSelectedRoundId(round.id);
@@ -350,6 +385,8 @@ export default function ParticipantClient({
       throw new Error('No active team assignment found for your account.');
     }
 
+    const mimeType = inferMimeType(selectedFile);
+
     const resReserve = await fetch('/api/submissions/reserve', {
       method: 'POST',
       credentials: 'same-origin',
@@ -357,7 +394,7 @@ export default function ParticipantClient({
       body: JSON.stringify({
         roundId: targetRound.id,
         teamId,
-        expectedMimeType: selectedFile.type || 'application/pdf',
+        expectedMimeType: mimeType,
         fileName: selectedFile.name,
         fileSizeBytes: selectedFile.size,
       }),
@@ -376,37 +413,60 @@ export default function ParticipantClient({
     }
 
     const { attemptId, uploadUrl } = await resReserve.json();
-    setUploadPhase('Phase 2: Streaming Direct-to-S3 Quarantine...');
+    setUploadPhase('Phase 2: Streaming Direct-to-Storage Quarantine...');
 
     const resS3 = await fetch(uploadUrl, {
       method: 'PUT',
-      headers: { 'Content-Type': selectedFile.type || 'application/octet-stream' },
+      headers: { 'Content-Type': mimeType },
       body: selectedFile,
     });
 
-    if (!resS3.ok) throw new Error('S3 transfer failed');
+    if (!resS3.ok) {
+      const errBody = await resS3.json().catch(() => ({}));
+      throw new Error(errBody.error || 'Storage transfer failed');
+    }
 
     setUploadPhase('Phase 3: Atomic Promotion & Lease Finalization...');
     const resFinalize = await fetch('/api/submissions/finalize', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ attemptId }),
+      body: JSON.stringify({
+        attemptId,
+        fileName: selectedFile.name,
+        mimeType,
+      }),
     });
 
     const finalData = await resFinalize.json();
     if (!resFinalize.ok) throw new Error(finalData.error || 'Promotion failed');
 
+    if (finalData.status === 'REJECTED') {
+      throw new Error(
+        finalData.rejectionReason ||
+          'File rejected during verification (ensure valid PDF or DOCX/PPTX/XLSX contents).'
+      );
+    }
+    if (finalData.status === 'PENDING_RETRY') {
+      throw new Error(
+        finalData.rejectionReason ||
+          'Upload could not be promoted cleanly right now. Please try submitting again.'
+      );
+    }
+
+    const persistedStatus =
+      finalData.status === 'LATE' ? ('LATE' as const) : ('ACCEPTED' as const);
+
     setVersions((prev) => [
       {
-        id: finalData.versionId || `v-${Date.now()}`,
+        id: finalData.submissionVersionId || `v-${Date.now()}`,
         versionNumber: finalData.versionNumber || prev.length + 1,
         fileName: selectedFile.name,
         fileSizeBytes: `${Math.max(0.1, selectedFile.size / (1024 * 1024)).toFixed(1)} MB`,
-        mimeType: selectedFile.type || 'application/pdf',
+        mimeType,
         roundLabel: targetRound.roundLabel,
         checksumSha256: finalData.checksumSha256 || 'verified',
-        status: 'ACCEPTED',
+        status: persistedStatus,
         submittedAtUtc: formattedNow,
       },
       ...prev,
@@ -517,14 +577,25 @@ export default function ParticipantClient({
           headerMeta: (
             <div className="cm-coord-row">
               <strong className="text-[#292521] font-bold">Event coordinators:</strong>
-              <span>
-                Rahul Baarathi{' '}
-                <span className="text-[#a85d2b] font-semibold ml-1">9944109230</span>
-              </span>
-              <span>
-                Akshaya Krishna{' '}
-                <span className="text-[#a85d2b] font-semibold ml-1">9962047879</span>
-              </span>
+              {assignedCoordinators && assignedCoordinators.length > 0 ? (
+                assignedCoordinators.map((c, idx) => (
+                  <span key={`${c.contact}-${idx}`}>
+                    {c.name}{' '}
+                    <span className="text-[#a85d2b] font-semibold ml-1">{c.contact}</span>
+                  </span>
+                ))
+              ) : (
+                <>
+                  <span>
+                    Rahul Baarathi{' '}
+                    <span className="text-[#a85d2b] font-semibold ml-1">9944109230</span>
+                  </span>
+                  <span>
+                    Akshaya Krishna{' '}
+                    <span className="text-[#a85d2b] font-semibold ml-1">9962047879</span>
+                  </span>
+                </>
+              )}
             </div>
           ),
           actions: undefined,
@@ -544,6 +615,24 @@ export default function ParticipantClient({
           headerMeta: undefined,
           actions: undefined,
         };
+
+  const handleOpenCaseDocument = async (caseDocId: string) => {
+    try {
+      const res = await fetch(`/api/cases/${encodeURIComponent(caseDocId)}/download`, {
+        credentials: 'same-origin',
+      });
+      const json = await res.json();
+      if (!res.ok || !json?.data?.downloadUrl) {
+        throw new Error(json?.error || 'Unable to generate download link.');
+      }
+      window.open(json.data.downloadUrl, '_blank', 'noopener,noreferrer');
+    } catch (err: any) {
+      setFeedbackMessage({
+        type: 'error',
+        text: err.message || 'Unable to download case file.',
+      });
+    }
+  };
 
   return (
     <AppShell
@@ -723,6 +812,22 @@ export default function ParticipantClient({
                   ))}
                 </ul>
               </div>
+
+              {activeRound.caseDocuments && activeRound.caseDocuments.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {activeRound.caseDocuments.map((doc) => (
+                    <button
+                      key={doc.id}
+                      type="button"
+                      onClick={() => handleOpenCaseDocument(doc.id)}
+                      className="cm-top-action flex items-center gap-1.5 text-xs"
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      <span>{doc.title}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 

@@ -13,6 +13,7 @@ import {
   SubmissionVersionStatus,
 } from '@prisma/client';
 import { S3StorageDriver } from '../storage/s3-driver';
+import { getDefaultStorageDriver } from '../storage/default-driver';
 
 export type DerivedSubmissionStatus = 'ACCEPTED' | 'LATE' | 'PENDING' | 'MISSING';
 
@@ -368,7 +369,7 @@ export class SubmissionDAL {
       db
     );
 
-    const driver = storageDriver || new S3StorageDriver();
+    const driver = storageDriver || getDefaultStorageDriver();
     const bucket = process.env.S3_ACCEPTED_BUCKET || process.env.ACCEPTED_BUCKET || 'commercium-accepted';
     const downloadUrl = await driver.getPresignedDownloadUrl(bucket, version.acceptedObjectKey, 300);
 

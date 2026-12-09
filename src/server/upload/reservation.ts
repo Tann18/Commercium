@@ -4,6 +4,7 @@ import { SessionContext, AuthorizationError, NotFoundError } from '../dal/types'
 import { AuthDAL } from '../dal/auth';
 import { SessionResolver } from '../dal/session-resolver';
 import { S3StorageDriver } from '../storage/s3-driver';
+import { getDefaultStorageDriver } from '../storage/default-driver';
 import { Role, RoundStatus, UploadAttemptStatus } from '@prisma/client';
 import { SnapshotCoordinator } from '../backup/snapshot-coordinator';
 import { QualificationDAL } from '../dal/qualification';
@@ -197,7 +198,7 @@ export class UploadReservationDAL {
     });
 
     // 7. Generate presigned URL
-    const driver = storageDriver || new S3StorageDriver();
+    const driver = storageDriver || getDefaultStorageDriver();
     const uploadUrl = await driver.getPresignedUploadUrl(
       process.env.S3_QUARANTINE_BUCKET || 'commercium-quarantine',
       quarantineKey,

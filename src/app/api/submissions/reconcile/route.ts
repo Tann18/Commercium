@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { resolveRouteSession } from '@/server/dal/route-auth';
 import { SubmissionDAL } from '@/server/dal/submission';
 import { UploadStateMachine } from '@/server/upload/state-machine';
-import { defaultStorageDriver } from '@/server/storage/s3-driver';
+import { getDefaultStorageDriver } from '@/server/storage/default-driver';
 
 export async function POST(request: NextRequest) {
   try {
@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
     const quarantineBucket = process.env.S3_QUARANTINE_BUCKET || 'commercium-quarantine';
     const acceptedBucket = process.env.S3_ACCEPTED_BUCKET || 'commercium-accepted';
 
-    const stateMachine = new UploadStateMachine(defaultStorageDriver);
+    const stateMachine = new UploadStateMachine(getDefaultStorageDriver());
 
     // Call state machine with isRecovery = true
     const result = await stateMachine.finalizeAttempt({

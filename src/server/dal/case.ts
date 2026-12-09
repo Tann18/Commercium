@@ -3,6 +3,7 @@ import { prisma } from '../db/client';
 import { SessionContext, AuthorizationError, NotFoundError, ValidationError } from './types';
 import { AuthDAL } from './auth';
 import { S3StorageDriver } from '../storage/s3-driver';
+import { getDefaultStorageDriver } from '../storage/default-driver';
 import { CaseScheduler } from '../queue/case-worker';
 import { Role } from '@prisma/client';
 
@@ -58,7 +59,7 @@ export class CaseDAL {
     const fileSizeBytes = BigInt(fileBuffer.length);
 
     // Generate isolated object key in accepted/cases bucket
-    const driver = storageDriver || new S3StorageDriver();
+    const driver = storageDriver || getDefaultStorageDriver();
     const bucket = process.env.CASES_BUCKET || process.env.ACCEPTED_BUCKET || 'commercium-accepted';
     const safeName = this.sanitizeFileName(fileName || 'case.pdf');
     const objectKey = `cases/${roundId}/${randomUUID()}_${safeName}`;
@@ -199,7 +200,7 @@ export class CaseDAL {
     // getCaseDocument enforces all authorization, room boundaries, revocation, and release time checks
     const caseDoc = await this.getCaseDocument(ctx, caseDocumentId);
 
-    const driver = storageDriver || new S3StorageDriver();
+    const driver = storageDriver || getDefaultStorageDriver();
     const bucket = process.env.CASES_BUCKET || process.env.ACCEPTED_BUCKET || 'commercium-accepted';
     const downloadUrl = await driver.getPresignedDownloadUrl(bucket, caseDoc.objectKey, 300);
 
@@ -434,7 +435,7 @@ export class CaseDAL {
     const checksumSha256 = createHash('sha256').update(fileBuffer).digest('hex');
     const fileSizeBytes = BigInt(fileBuffer.length);
 
-    const driver = storageDriver || new S3StorageDriver();
+    const driver = storageDriver || getDefaultStorageDriver();
     const bucket = process.env.CASES_BUCKET || process.env.ACCEPTED_BUCKET || 'commercium-accepted';
     const safeName = this.sanitizeFileName(fileName || 'case.pdf');
     const objectKey = `cases/${oldDoc.roundId}/${randomUUID()}_${safeName}`;

@@ -1,6 +1,7 @@
 import { prisma } from '../db/client';
 import { UploadStateMachine } from '../upload/state-machine';
 import { S3StorageDriver } from '../storage/s3-driver';
+import { getDefaultStorageDriver } from '../storage/default-driver';
 import { PrismaClient, UploadAttemptStatus } from '@prisma/client';
 import { SnapshotCoordinator } from '../backup/snapshot-coordinator';
 
@@ -30,7 +31,7 @@ export class UploadQueueWorker {
 
   constructor(driver?: S3StorageDriver, db?: PrismaClient) {
     this.db = db || prisma;
-    this.storageDriver = driver || new S3StorageDriver();
+    this.storageDriver = driver || getDefaultStorageDriver();
     this.stateMachine = new UploadStateMachine(this.storageDriver, this.db);
   }
 

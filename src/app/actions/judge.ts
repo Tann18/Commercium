@@ -4,6 +4,7 @@ import { Role } from '@prisma/client';
 import { SessionResolver } from '@/server/dal/session-resolver';
 import { getActionSessionToken } from '@/server/auth/action-session';
 import { JudgeDAL } from '@/server/dal/judge';
+import { loadJudgeWorkspace } from '@/server/dal/judge-workspace';
 import { AuthenticationError } from '@/server/dal/types';
 
 async function resolveSessionFromCookies() {
@@ -124,6 +125,22 @@ export async function triggerJudgeIntegrityScanAction(submissionVersionId: strin
     return {
       success: false,
       error: err.message || 'Failed to run AI integrity scan',
+    };
+  }
+}
+
+export async function getJudgeScoringWorkspaceAction() {
+  try {
+    const ctx = await resolveSessionFromCookies();
+    const data = await loadJudgeWorkspace(ctx);
+    return {
+      success: true,
+      data,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err.message || 'Failed to load judge scoring workspace',
     };
   }
 }

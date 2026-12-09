@@ -29,6 +29,7 @@ export interface GridParticipant {
   name: string;
   institution: string;
   isRecused?: boolean;
+  canScore?: boolean;
   status: 'DRAFT' | 'FINALISED';
   scores: Record<string, number>;
   remarks?: string;
@@ -100,11 +101,23 @@ function roundHalfEven(val: number, decimals = 2): number {
 }
 
 export function SpreadsheetScoringGrid({
+  criteria: externalCriteria,
+  participants: externalParticipants,
+  onScoreChange,
+  onFinalizeGrid,
   onRecuseTeam,
 }: {
+  criteria?: GridCriterion[];
+  participants?: GridParticipant[];
+  onScoreChange?: (participantId: string, criterionId: string, score: number) => void;
+  onFinalizeGrid?: () => Promise<boolean | void> | boolean | void;
   onRecuseTeam?: (teamCode: string) => void;
 }) {
-  const [participants, setParticipants] = useState<GridParticipant[]>(() => {
+  const activeCriteria =
+    externalCriteria && externalCriteria.length > 0 ? externalCriteria : DEFAULT_CRITERIA;
+  const isControlled = Array.isArray(externalParticipants);
+
+  const [localParticipants, setLocalParticipants] = useState<GridParticipant[]>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('commercium_judge_grid_draft');
       if (saved) {
@@ -116,22 +129,39 @@ export function SpreadsheetScoringGrid({
     return DEFAULT_PARTICIPANTS;
   });
 
+  const participants = isControlled ? externalParticipants! : localParticipants;
+
   const [lastSaved, setLastSaved] = useState<string | null>(null);
   const [freezeAll, setFreezeAll] = useState(false);
+  const [submittingGrid, setSubmittingGrid] = useState(false);
   const [notification, setNotification] = useState<string | null>(null);
 
-  // Auto-save to LocalStorage
+  // Sync freeze state if all controlled scorable teams are finalized
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('commercium_judge_grid_draft', JSON.stringify(participants));
+    if (isControlled && participants.length > 0) {
+      const scorable = participants.filter((p) => !p.isRecused);
+      if (scorable.length > 0 && scorable.every((p) => p.status === 'FINALISED')) {
+        setFreezeAll(true);
+      } else {
+        setFreezeAll(false);
+      }
+    }
+  }, [isControlled, participants]);
+
+  // Auto-save to LocalStorage when standalone
+  useEffect(() => {
+    if (!isControlled && typeof window !== 'undefined') {
+      localStorage.setItem('commercium_judge_grid_draft', JSON.stringify(localParticipants));
       setLastSaved(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
     }
-  }, [participants]);
+  }, [isControlled, localParticipants]);
+
+  const maxTotalScore = activeCriteria.reduce((acc, c) => acc + c.maxScore * c.weight, 0);
 
   // Compute sums and ranks
   const computedParticipants = participants.map((p) => {
     let total = 0;
-    DEFAULT_CRITERIA.forEach((c) => {
+    activeCriteria.forEach((c) => {
       total += (p.scores[c.id] || 0) * c.weight;
     });
     return {
@@ -165,7 +195,13 @@ export function SpreadsheetScoringGrid({
     const num = parseFloat(rawVal);
     const validVal = isNaN(num) ? 0 : Math.max(0, Math.min(maxScore, num));
 
-    setParticipants((prev) =>
+    if (onScoreChange) {
+      onScoreChange(participantId, criterionId, validVal);
+      setLastSaved(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+      return;
+    }
+
+    setLocalParticipants((prev) =>
       prev.map((p) => {
         if (p.id !== participantId) return p;
         return {
@@ -201,7 +237,7 @@ export function SpreadsheetScoringGrid({
     } else if (e.key === 'ArrowRight') {
       if (e.currentTarget.selectionEnd === e.currentTarget.value.length) {
         e.preventDefault();
-        targetCol = Math.min(DEFAULT_CRITERIA.length - 1, colIndex + 1);
+        targetCol = Math.min(activeCriteria.length - 1, colIndex + 1);
       }
     }
 
@@ -214,14 +250,30 @@ export function SpreadsheetScoringGrid({
     }
   };
 
-  const handleFreezeToggle = () => {
+  const handleFreezeToggle = async () => {
+    if (onFinalizeGrid && !freezeAll) {
+      setSubmittingGrid(true);
+      try {
+        const result = await onFinalizeGrid();
+        if (result !== false) {
+          setFreezeAll(true);
+          setNotification('Evaluation grid locked and submitted with cryptographic timestamp.');
+        }
+      } finally {
+        setSubmittingGrid(false);
+      }
+      return;
+    }
+
     const nextState = !freezeAll;
     setFreezeAll(nextState);
-    if (nextState) {
-      setParticipants((prev) => prev.map((p) => ({ ...p, status: 'FINALISED' })));
-      setNotification('Evaluation grid locked and submitted with cryptographic timestamp.');
-    } else {
-      setNotification('Evaluation grid unlocked for draft adjustments.');
+    if (!isControlled) {
+      if (nextState) {
+        setLocalParticipants((prev) => prev.map((p) => ({ ...p, status: 'FINALISED' })));
+        setNotification('Evaluation grid locked and submitted with cryptographic timestamp.');
+      } else {
+        setNotification('Evaluation grid unlocked for draft adjustments.');
+      }
     }
   };
 
@@ -237,11 +289,11 @@ export function SpreadsheetScoringGrid({
       { header: 'Institution', key: 'institution', width: 24 },
     ];
 
-    DEFAULT_CRITERIA.forEach((c) => {
+    activeCriteria.forEach((c) => {
       cols.push({ header: `${c.name} (/${c.maxScore})`, key: c.id, width: 18 });
     });
 
-    cols.push({ header: 'Total Score (/25)', key: 'total', width: 18 });
+    cols.push({ header: `Total Score (/${maxTotalScore})`, key: 'total', width: 18 });
     cols.push({ header: 'Status', key: 'status', width: 14 });
 
     sheet.columns = cols;
@@ -264,7 +316,7 @@ export function SpreadsheetScoringGrid({
         total: p.totalScore,
         status: p.status,
       };
-      DEFAULT_CRITERIA.forEach((c) => {
+      activeCriteria.forEach((c) => {
         rowData[c.id] = p.scores[c.id] || 0;
       });
       sheet.addRow(rowData);
@@ -313,11 +365,18 @@ export function SpreadsheetScoringGrid({
           </button>
           <button
             type="button"
+            disabled={submittingGrid}
             onClick={handleFreezeToggle}
             className={freezeAll ? 'cm-top-action' : 'cm-btn-orange'}
           >
             <Lock className="h-3.5 w-3.5" />
-            <span>{freezeAll ? 'Reopen Evaluations' : 'Submit & Freeze Grid'}</span>
+            <span>
+              {submittingGrid
+                ? 'Submitting…'
+                : freezeAll
+                ? 'Locked'
+                : 'Submit & Freeze Grid'}
+            </span>
           </button>
         </div>
       </div>
@@ -346,14 +405,14 @@ export function SpreadsheetScoringGrid({
               <th className="px-2.5 py-3 w-14 text-center whitespace-nowrap">Rank</th>
               <th className="px-2.5 py-3 whitespace-nowrap">Team Code</th>
               <th className="px-2.5 py-3 min-w-[140px]">Participant Team</th>
-              {DEFAULT_CRITERIA.map((crit) => (
+              {activeCriteria.map((crit) => (
                 <th key={crit.id} className="px-2 py-3 text-center min-w-[82px]">
                   <div className="leading-tight">{crit.name}</div>
                   <div className="text-[10px] font-mono font-normal opacity-70 mt-0.5 whitespace-nowrap">Max {crit.maxScore} pts</div>
                 </th>
               ))}
               <th className="px-2.5 py-3 text-center whitespace-nowrap font-bold text-primary">
-                Total (/25)
+                Total (/{maxTotalScore})
               </th>
               <th className="px-2.5 py-3 text-center whitespace-nowrap">Status</th>
             </tr>
@@ -362,6 +421,11 @@ export function SpreadsheetScoringGrid({
             {computedParticipants.map((p, rowIdx) => {
               const rank = getRank(p.totalScore, p.isRecused);
               const isFirst = rank === '#1';
+              const cellDisabled =
+                freezeAll ||
+                p.isRecused ||
+                p.status === 'FINALISED' ||
+                p.canScore === false;
               return (
                 <tr
                   key={p.id}
@@ -395,14 +459,14 @@ export function SpreadsheetScoringGrid({
                   </td>
 
                   {/* Criterion Score Input Cells */}
-                  {DEFAULT_CRITERIA.map((crit, colIdx) => {
+                  {activeCriteria.map((crit, colIdx) => {
                     const score = p.scores[crit.id] ?? 0;
                     return (
                       <td key={crit.id} className="px-1.5 py-2.5 text-center">
                         <input
                           id={`grid-cell-${rowIdx}-${colIdx}`}
                           type="number"
-                          disabled={freezeAll || p.isRecused}
+                          disabled={cellDisabled}
                           min={0}
                           max={crit.maxScore}
                           step={0.5}
@@ -412,7 +476,7 @@ export function SpreadsheetScoringGrid({
                           }
                           onKeyDown={(e) => handleCellKeyDown(e, rowIdx, colIdx)}
                           className={`w-14 rounded-md border text-center font-mono text-sm py-1.5 outline-none transition-all ${
-                            freezeAll || p.isRecused
+                            cellDisabled
                               ? 'bg-muted/40 border-border/40 text-muted-foreground'
                               : 'bg-card border-border text-foreground hover:border-primary/50 focus:border-primary focus:ring-2 focus:ring-ring/20 font-bold'
                           }`}

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { resolveRouteSession } from '@/server/dal/route-auth';
 import { UploadReservationDAL } from '@/server/upload/reservation';
-import { defaultStorageDriver } from '@/server/storage/s3-driver';
+import { getDefaultStorageDriver } from '@/server/storage/default-driver';
 
 export async function POST(request: NextRequest) {
   try {
@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
         fileName,
         fileSizeBytes,
       },
-      defaultStorageDriver
+      getDefaultStorageDriver()
     );
 
     return NextResponse.json({

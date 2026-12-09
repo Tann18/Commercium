@@ -9,7 +9,7 @@ import {
   ListRoundSubmissionsResult,
 } from '@/server/dal/submission';
 import { UploadStateMachine } from '@/server/upload/state-machine';
-import { S3StorageDriver } from '@/server/storage/s3-driver';
+import { getDefaultStorageDriver } from '@/server/storage/default-driver';
 import { FinalizeUploadResult } from '@/server/upload/types';
 import { AuthenticationError } from '@/server/dal/types';
 
@@ -63,7 +63,7 @@ export async function finalizeUploadAction(input: {
     const quarantineBucket = process.env.S3_QUARANTINE_BUCKET || 'commercium-quarantine';
     const acceptedBucket = process.env.S3_ACCEPTED_BUCKET || 'commercium-accepted';
 
-    const driver = new S3StorageDriver();
+    const driver = getDefaultStorageDriver();
     const stateMachine = new UploadStateMachine(driver);
 
     const result = await stateMachine.finalizeAttempt({

@@ -13,7 +13,22 @@ export default async function ParticipantPage() {
           id: true,
           teamCode: true,
           roomId: true,
-          room: { select: { id: true, name: true } },
+          room: {
+            select: {
+              id: true,
+              name: true,
+              coordinators: {
+                select: {
+                  user: {
+                    select: {
+                      fullName: true,
+                      username: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
         },
       },
     },
@@ -30,14 +45,26 @@ export default async function ParticipantPage() {
           id: true,
           roundNumber: true,
           title: true,
+          description: true,
           status: true,
           deadlineUtc: true,
           submissions: teamId
             ? {
                 where: { teamId },
-                select: { id: true },
+                select: { id: true, currentVersionId: true },
               }
             : false,
+          caseDocuments: {
+            where: { isRevoked: false },
+            orderBy: { createdAtUtc: 'desc' },
+            select: {
+              id: true,
+              title: true,
+              mimeType: true,
+              scheduledReleaseUtc: true,
+              releasedAtUtc: true,
+            },
+          },
         },
       })
     : [];
@@ -45,16 +72,35 @@ export default async function ParticipantPage() {
   const nowMs = Date.now();
   const initialRounds = dbRounds.map((r) => {
     const remainingSec = Math.max(0, Math.floor((r.deadlineUtc.getTime() - nowMs) / 1000));
-    const hasSubmission = Array.isArray(r.submissions) && r.submissions.length > 0;
+    const hasAcceptedSubmission =
+      Array.isArray(r.submissions) && r.submissions.some((s) => Boolean(s.currentVersionId));
     const isClosed = r.status !== 'DRAFT' && r.status !== 'RELEASED';
+    const releasedCaseDocs = (r.caseDocuments || [])
+      .filter((doc) => doc.releasedAtUtc !== null || doc.scheduledReleaseUtc.getTime() <= nowMs)
+      .map((doc) => ({
+        id: doc.id,
+        title: doc.title,
+        mimeType: doc.mimeType,
+      }));
+
     return {
       id: r.id,
       roundLabel: `Round ${r.roundNumber}`,
       caseLabel: r.title,
       initialSeconds: isClosed ? null : remainingSec,
-      status: hasSubmission ? ('completed' as const) : ('new' as const),
-      statusText: hasSubmission ? 'Completed ✓' : 'New',
-      hint: hasSubmission ? 'Submission received' : 'Awaiting submission',
+      status: hasAcceptedSubmission ? ('completed' as const) : ('new' as const),
+      statusText: hasAcceptedSubmission ? 'Completed ✓' : 'New',
+      hint: hasAcceptedSubmission ? 'Submission received' : 'Click to open case & submit',
+      caseSections: r.description
+        ? {
+            overview: r.description,
+            context: `Active room challenge for ${membership?.team?.room?.name || 'assigned room'}. Ensure your team blind code (${membership?.team?.teamCode || 'TEAM'}) is used inside your deck rather than institution identifiers.`,
+            deliverables: [
+              'Upload your submission in PDF or DOCX format via the Submissions panel below before the round deadline.',
+            ],
+          }
+        : undefined,
+      caseDocuments: releasedCaseDocs,
     };
   });
 
@@ -72,6 +118,15 @@ export default async function ParticipantPage() {
           checksumSha256: true,
           status: true,
           submittedAtUtc: true,
+          submission: {
+            select: {
+              round: {
+                select: {
+                  roundNumber: true,
+                },
+              },
+            },
+          },
         },
       })
     : [];
@@ -82,6 +137,9 @@ export default async function ParticipantPage() {
     fileName: v.fileName,
     fileSizeBytes: `${Math.max(0.1, Number(v.fileSizeBytes) / (1024 * 1024)).toFixed(1)} MB`,
     mimeType: v.mimeType,
+    roundLabel: v.submission?.round?.roundNumber
+      ? `Round ${v.submission.round.roundNumber}`
+      : `v${v.versionNumber}`,
     checksumSha256: v.checksumSha256,
     status: v.status as 'ACCEPTED' | 'LATE' | 'SUPERSEDED' | 'REJECTED',
     submittedAtUtc: v.submittedAtUtc.toLocaleString('en-US', {
@@ -92,15 +150,22 @@ export default async function ParticipantPage() {
     }),
   }));
 
+  const assignedCoordinators =
+    membership?.team?.room?.coordinators?.map((ca) => ({
+      name: ca.user.fullName,
+      contact: ca.user.username,
+    })) || [];
+
   return (
     <ParticipantClient
       user={ctx.user}
       assignedTeamId={teamId}
       assignedRoomName={membership?.team?.room?.name || 'Unassigned Room'}
       assignedTeamCode={membership?.team?.teamCode}
+      assignedCoordinators={assignedCoordinators}
       clientIp={ctx.session?.ipAddress}
       initialRounds={initialRounds.length > 0 ? initialRounds : undefined}
-      initialVersions={initialVersions.length > 0 ? initialVersions : undefined}
+      initialVersions={initialVersions}
     />
   );
 }

@@ -19,56 +19,165 @@ import {
   X,
 } from 'lucide-react';
 import { AppShell, NavItem } from '@/components/AppShell';
-import { SpreadsheetScoringGrid } from '@/components/judge/SpreadsheetScoringGrid';
+import {
+  SpreadsheetScoringGrid,
+  GridCriterion,
+  GridParticipant,
+} from '@/components/judge/SpreadsheetScoringGrid';
 import {
   getJudgeOverviewAction,
   getJudgeIntegrityReportAction,
   triggerJudgeIntegrityScanAction,
 } from '@/app/actions/judge';
 import type { AssignedTeamItem, IntegrityReport, JudgeDeskOverview } from '@/server/dal/judge';
+import type { JudgeWorkspaceData } from '@/server/dal/judge-workspace';
+
+interface CriterionDef {
+  id: string;
+  label: string;
+  maxMarks: number;
+  weight: number;
+}
 
 interface AssignedTeam {
   code: string;
   id: string;
+  assignmentStatus: 'ACTIVE' | 'RECUSED' | 'COMPLETED';
+  hasSubmission: boolean;
+  submissionVersionId: string | null;
+  submissionFileName: string | null;
+  submissionSizeBytes: string | null;
+  evaluationId: string | null;
+  evaluationStatus: 'NOT_STARTED' | 'DRAFT' | 'SUBMITTED' | 'FINALIZED' | 'REOPENED';
   status: 'In progress' | 'Finalised' | 'Not started';
-  scores: [number | '', number | '', number | '', number | '', number | ''];
+  scores: Record<string, number | ''>;
 }
 
-const CRITERIA_COLS = [
-  { key: 'presentation', label: 'PRESENTATION', max: 5 },
-  { key: 'understanding', label: 'UNDERSTANDING', max: 5 },
-  { key: 'clarity', label: 'CLARITY', max: 5 },
-  { key: 'knowledge', label: 'KNOWLEDGE', max: 5 },
-  { key: 'overall', label: 'OVERALL', max: 5 },
-] as const;
+const FALLBACK_CRITERIA: CriterionDef[] = [
+  { id: 'presentation', label: 'PRESENTATION', maxMarks: 5, weight: 1 },
+  { id: 'understanding', label: 'UNDERSTANDING', maxMarks: 5, weight: 1 },
+  { id: 'clarity', label: 'CLARITY', maxMarks: 5, weight: 1 },
+  { id: 'knowledge', label: 'KNOWLEDGE', maxMarks: 5, weight: 1 },
+  { id: 'overall', label: 'OVERALL', maxMarks: 5, weight: 1 },
+];
 
 const INITIAL_TEAMS: AssignedTeam[] = [
-  { id: 't1', code: '583-KDM', status: 'In progress', scores: [4, 5, 4, 4, 4] },
-  { id: 't2', code: '147-XPA', status: 'Finalised', scores: [5, 5, 4, 5, 4] },
-  { id: 't3', code: '926-LTR', status: 'Not started', scores: ['', '', '', '', ''] },
-  { id: 't4', code: '304-VQH', status: 'Not started', scores: ['', '', '', '', ''] },
-  { id: 't5', code: '761-BNC', status: 'Finalised', scores: [5, 5, 5, 4, 5] },
+  {
+    id: 't1',
+    code: '583-KDM',
+    assignmentStatus: 'ACTIVE',
+    hasSubmission: true,
+    submissionVersionId: null,
+    submissionFileName: 'Finance_R1_583-KDM.pdf',
+    submissionSizeBytes: '2.41 MB',
+    evaluationId: null,
+    evaluationStatus: 'DRAFT',
+    status: 'In progress',
+    scores: { presentation: 4, understanding: 5, clarity: 4, knowledge: 4, overall: 4 },
+  },
+  {
+    id: 't2',
+    code: '147-XPA',
+    assignmentStatus: 'ACTIVE',
+    hasSubmission: true,
+    submissionVersionId: null,
+    submissionFileName: 'Finance_R1_147-XPA.pdf',
+    submissionSizeBytes: '2.41 MB',
+    evaluationId: null,
+    evaluationStatus: 'FINALIZED',
+    status: 'Finalised',
+    scores: { presentation: 5, understanding: 5, clarity: 4, knowledge: 5, overall: 4 },
+  },
+  {
+    id: 't3',
+    code: '926-LTR',
+    assignmentStatus: 'ACTIVE',
+    hasSubmission: true,
+    submissionVersionId: null,
+    submissionFileName: 'Finance_R1_926-LTR.pdf',
+    submissionSizeBytes: '2.41 MB',
+    evaluationId: null,
+    evaluationStatus: 'NOT_STARTED',
+    status: 'Not started',
+    scores: { presentation: '', understanding: '', clarity: '', knowledge: '', overall: '' },
+  },
 ];
+
+function mapEvalStatusToUi(
+  evalStatus: AssignedTeam['evaluationStatus'],
+  scores: Record<string, number | ''>
+): AssignedTeam['status'] {
+  if (evalStatus === 'FINALIZED' || evalStatus === 'SUBMITTED') return 'Finalised';
+  const hasAny = Object.values(scores).some((v) => v !== '' && v !== undefined);
+  if (evalStatus === 'DRAFT' && hasAny) return 'In progress';
+  if (evalStatus === 'REOPENED') return 'In progress';
+  return hasAny ? 'In progress' : 'Not started';
+}
 
 export default function JudgeDeskClient({
   user,
   assignedRoomName,
+  initialWorkspace,
 }: {
   user?: any;
   assignedRoomName?: string;
+  initialWorkspace?: JudgeWorkspaceData | null;
 }) {
+  const criteriaCols: CriterionDef[] =
+    initialWorkspace && initialWorkspace.criteria.length > 0
+      ? initialWorkspace.criteria.map((c) => ({
+          id: c.id,
+          label: c.name.toUpperCase(),
+          maxMarks: c.maxMarks,
+          weight: c.weight,
+        }))
+      : FALLBACK_CRITERIA;
+
+  const maxTotalScore = criteriaCols.reduce((sum, c) => sum + c.maxMarks * c.weight, 0);
+  const roundNumber = initialWorkspace?.roundNumber || 1;
+  const roundId = initialWorkspace?.roundId || null;
+  const judgeAssignmentId = initialWorkspace?.judgeAssignmentId || null;
+
   const [activeTab, setActiveTab] = useState<'marking' | 'consolidation' | 'submissions' | 'ai'>('marking');
-  const [teams, setTeams] = useState<AssignedTeam[]>(INITIAL_TEAMS);
-  const [selectedTeam, setSelectedTeam] = useState<AssignedTeam>(INITIAL_TEAMS[0]);
+  const [teams, setTeams] = useState<AssignedTeam[]>(() => {
+    if (initialWorkspace) {
+      return initialWorkspace.teams.map((t) => ({
+        id: t.teamId,
+        code: t.teamCode,
+        assignmentStatus: t.assignmentStatus,
+        hasSubmission: t.hasSubmission,
+        submissionVersionId: t.submissionVersionId,
+        submissionFileName: t.submissionFileName,
+        submissionSizeBytes: t.submissionSizeBytes,
+        evaluationId: t.evaluationId,
+        evaluationStatus: t.evaluationStatus,
+        status: mapEvalStatusToUi(t.evaluationStatus, t.scores),
+        scores: t.scores,
+      }));
+    }
+    return INITIAL_TEAMS;
+  });
+  const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
+    if (initialWorkspace && initialWorkspace.teams.length > 0) {
+      return initialWorkspace.teams[0].teamId;
+    }
+    return INITIAL_TEAMS[0].id;
+  });
+  const selectedTeam = teams.find((t) => t.id === selectedTeamId) || teams[0];
+
   const [statusMessage, setStatusMessage] = useState<string>(
-    'Enter scores from 0 to 5 for each criterion.'
+    criteriaCols.length > 0
+      ? `Enter scores within each criterion max limit (Total / ${maxTotalScore}).`
+      : 'Enter scores for each criterion.'
   );
+  const [savingScores, setSavingScores] = useState(false);
   const [notification, setNotification] = useState<{
     type: 'success' | 'info' | 'error';
     text: string;
   } | null>(null);
   const [showRecusal, setShowRecusalModal] = useState(false);
   const [recusalReason, setRecusalReason] = useState('');
+  const [recusing, setRecusing] = useState(false);
   const [aiChecking, setAiChecking] = useState(false);
   const [aiResult, setAiResult] = useState<string | null>(null);
   const [judgeOverview, setJudgeOverview] = useState<JudgeDeskOverview | null>(null);
@@ -97,10 +206,8 @@ export default function JudgeDeskClient({
   }, []);
 
   useEffect(() => {
-    if (activeTab === 'ai' && !judgeOverview) {
-      void loadJudgeIntegrityOverview();
-    }
-  }, [activeTab, judgeOverview, loadJudgeIntegrityOverview]);
+    void loadJudgeIntegrityOverview();
+  }, [loadJudgeIntegrityOverview]);
 
   useEffect(() => {
     if (!showRecusal) return;
@@ -148,22 +255,26 @@ export default function JudgeDeskClient({
     }
   };
 
-  const computeRowTotal = (scores: AssignedTeam['scores']) =>
-    scores.reduce<number>((sum, val) => sum + (typeof val === 'number' ? val : 0), 0);
+  const computeRowTotal = (scores: Record<string, number | ''>) =>
+    criteriaCols.reduce<number>(
+      (sum, crit) => sum + (typeof scores[crit.id] === 'number' ? Number(scores[crit.id]) * crit.weight : 0),
+      0
+    );
 
-  const handleCellChange = (teamId: string, colIndex: number, raw: string) => {
+  const handleCellChange = (teamId: string, criterionId: string, raw: string) => {
+    const crit = criteriaCols.find((c) => c.id === criterionId);
+    const maxMarks = crit?.maxMarks ?? 5;
     const parsed = raw === '' ? '' : Number(raw);
-    if (parsed !== '' && (!Number.isInteger(parsed) || parsed < 0 || parsed > 5)) {
-      setStatusMessage('Scores must be whole numbers between 0 and 5.');
+    if (parsed !== '' && (isNaN(parsed) || parsed < 0 || parsed > maxMarks)) {
+      setStatusMessage(`Scores for ${crit?.label || 'criterion'} must be between 0 and ${maxMarks}.`);
     } else {
-      setStatusMessage('Scores update automatically.');
+      setStatusMessage('Scores updated locally. Click Save Draft or Submit Scores to persist.');
     }
 
     setTeams((prev) =>
       prev.map((t) => {
         if (t.id !== teamId) return t;
-        const nextScores = [...t.scores] as AssignedTeam['scores'];
-        nextScores[colIndex] = parsed as number | '';
+        const nextScores = { ...t.scores, [criterionId]: parsed as number | '' };
         return {
           ...t,
           scores: nextScores,
@@ -173,25 +284,237 @@ export default function JudgeDeskClient({
     );
   };
 
-  const handleSubmitScores = async () => {
-    const hasInvalid = teams.some((t) =>
-      t.scores.some((v) => v === '' || !Number.isInteger(v) || v < 0 || v > 5)
-    );
-    if (hasInvalid) {
-      setStatusMessage('Complete all fields with valid scores from 0 to 5.');
+  const buildPayloadScores = (team: AssignedTeam, requireComplete: boolean) => {
+    const list: Array<{ criterionId: string; scoreAwarded: number }> = [];
+    for (const crit of criteriaCols) {
+      const val = team.scores[crit.id];
+      if (val === '' || val === undefined || val === null) {
+        if (requireComplete) {
+          throw new Error(`Please fill in ${crit.label} for ${team.code}.`);
+        }
+        continue;
+      }
+      const num = Number(val);
+      if (isNaN(num) || num < 0 || num > crit.maxMarks) {
+        throw new Error(`Invalid score for ${team.code} (${crit.label}): must be 0–${crit.maxMarks}.`);
+      }
+      list.push({ criterionId: crit.id, scoreAwarded: num });
+    }
+    return list;
+  };
+
+  const handleSaveDraft = async () => {
+    if (!roundId) {
       setNotification({
-        type: 'error',
-        text: 'Please complete all criterion fields (0–5) before submitting.',
+        type: 'info',
+        text: 'Draft scores saved locally. Live persistence requires an assigned round.',
       });
       return;
     }
 
-    setTeams((prev) => prev.map((t) => ({ ...t, status: 'Finalised' })));
-    setStatusMessage('Scores validated and finalised successfully.');
-    setNotification({
-      type: 'success',
-      text: `All ${teams.length} participant evaluations validated and recorded with cryptographic timestamp.`,
-    });
+    const draftTargets = teams.filter(
+      (t) =>
+        t.hasSubmission &&
+        t.assignmentStatus !== 'RECUSED' &&
+        t.status !== 'Finalised' &&
+        Object.values(t.scores).some((v) => v !== '' && v !== undefined)
+    );
+
+    if (draftTargets.length === 0) {
+      setNotification({
+        type: 'info',
+        text: 'No draft changes on submitted deliverables to save yet.',
+      });
+      return;
+    }
+
+    setSavingScores(true);
+    try {
+      const updatedIds: Record<string, string> = {};
+      for (const team of draftTargets) {
+        const scoresPayload = buildPayloadScores(team, false);
+        if (scoresPayload.length === 0) continue;
+
+        const res = await fetch(`/api/evaluations/${encodeURIComponent(team.id)}`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            evaluationId: team.evaluationId,
+            roundId,
+            scores: scoresPayload,
+            isDraft: true,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || `Failed saving draft for ${team.code}`);
+        }
+        if (data.evaluationId) {
+          updatedIds[team.id] = data.evaluationId;
+        }
+      }
+
+      setTeams((prev) =>
+        prev.map((t) =>
+          updatedIds[t.id]
+            ? { ...t, evaluationId: updatedIds[t.id], evaluationStatus: 'DRAFT', status: 'In progress' }
+            : t
+        )
+      );
+      setStatusMessage('Draft scores saved to database.');
+      setNotification({
+        type: 'success',
+        text: `Draft saved for ${Object.keys(updatedIds).length} submitted team(s).`,
+      });
+    } catch (err: any) {
+      setNotification({
+        type: 'error',
+        text: err.message || 'Unable to save draft scores.',
+      });
+    } finally {
+      setSavingScores(false);
+    }
+  };
+
+  const handleSubmitScores = async (): Promise<boolean> => {
+    const activeTeams = teams.filter(
+      (t) => t.assignmentStatus !== 'RECUSED' && t.hasSubmission
+    );
+    const pendingTeams = activeTeams.filter((t) => t.status !== 'Finalised');
+
+    if (activeTeams.length === 0) {
+      setNotification({
+        type: 'error',
+        text: 'No finalized participant submissions are available to score in this round yet.',
+      });
+      return false;
+    }
+
+    if (pendingTeams.length === 0) {
+      setNotification({
+        type: 'info',
+        text: 'All submitted team evaluations are already finalized.',
+      });
+      return true;
+    }
+
+    try {
+      for (const t of pendingTeams) {
+        buildPayloadScores(t, true);
+      }
+    } catch (err: any) {
+      setStatusMessage(err.message);
+      setNotification({
+        type: 'error',
+        text: err.message,
+      });
+      return false;
+    }
+
+    if (!roundId) {
+      setTeams((prev) => prev.map((t) => ({ ...t, status: 'Finalised' })));
+      setStatusMessage('Scores validated and finalised.');
+      return true;
+    }
+
+    setSavingScores(true);
+    try {
+      const finalizedMap: Record<string, string> = {};
+      for (const team of pendingTeams) {
+        const scoresPayload = buildPayloadScores(team, true);
+        let evalId = team.evaluationId;
+
+        if (!evalId) {
+          const draftRes = await fetch(`/api/evaluations/${encodeURIComponent(team.id)}`, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              roundId,
+              scores: scoresPayload,
+              isDraft: true,
+            }),
+          });
+          const draftJson = await draftRes.json();
+          if (!draftRes.ok || !draftJson.evaluationId) {
+            throw new Error(draftJson.error || `Failed initializing evaluation for ${team.code}`);
+          }
+          evalId = draftJson.evaluationId;
+        }
+
+        const finRes = await fetch(`/api/evaluations/${encodeURIComponent(team.id)}`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            evaluationId: evalId,
+            roundId,
+            scores: scoresPayload,
+            finalize: true,
+          }),
+        });
+        const finJson = await finRes.json();
+        if (!finRes.ok) {
+          throw new Error(finJson.error || `Failed finalizing evaluation for ${team.code}`);
+        }
+        finalizedMap[team.id] = finJson.evaluationId || evalId!;
+      }
+
+      setTeams((prev) =>
+        prev.map((t) =>
+          finalizedMap[t.id]
+            ? {
+                ...t,
+                evaluationId: finalizedMap[t.id],
+                evaluationStatus: 'FINALIZED',
+                status: 'Finalised',
+              }
+            : t
+        )
+      );
+      setStatusMessage('Scores validated, signed, and finalised in PostgreSQL.');
+      setNotification({
+        type: 'success',
+        text: `${Object.keys(finalizedMap).length} evaluation(s) finalized with cryptographic audit timestamp.`,
+      });
+      void loadJudgeIntegrityOverview();
+      return true;
+    } catch (err: any) {
+      setNotification({
+        type: 'error',
+        text: err.message || 'Score finalization failed.',
+      });
+      return false;
+    } finally {
+      setSavingScores(false);
+    }
+  };
+
+  const handleDownloadSubmission = async (team: AssignedTeam) => {
+    if (!team.submissionVersionId) {
+      setNotification({
+        type: 'info',
+        text: `No deliverable uploaded yet for ${team.code}.`,
+      });
+      return;
+    }
+    try {
+      const res = await fetch(
+        `/api/submissions/versions/${encodeURIComponent(team.submissionVersionId)}/download`,
+        { credentials: 'same-origin' }
+      );
+      const data = await res.json();
+      if (!res.ok || !data?.data?.downloadUrl) {
+        throw new Error(data.error || 'Failed to generate download link.');
+      }
+      window.open(data.data.downloadUrl, '_blank', 'noopener,noreferrer');
+    } catch (err: any) {
+      setNotification({
+        type: 'error',
+        text: err.message || 'Download failed.',
+      });
+    }
   };
 
   const handleExportExcel = async () => {
@@ -200,17 +523,17 @@ export default function JudgeDeskClient({
     ws.addRow([
       'S.NO',
       'PARTICIPANT ID',
-      ...CRITERIA_COLS.map((c) => `${c.label} (${c.max})`),
-      'TOTAL (25)',
+      ...criteriaCols.map((c) => `${c.label} (${c.maxMarks})`),
+      `TOTAL (${maxTotalScore})`,
       'STATUS',
     ]);
     teams.forEach((t, idx) => {
       ws.addRow([
         idx + 1,
         t.code,
-        ...t.scores.map((s) => (s === '' ? 0 : s)),
+        ...criteriaCols.map((c) => (t.scores[c.id] === '' ? 0 : Number(t.scores[c.id] || 0))),
         computeRowTotal(t.scores),
-        t.status,
+        t.assignmentStatus === 'RECUSED' ? 'Recused' : t.status,
       ]);
     });
     const buffer = await wb.xlsx.writeBuffer();
@@ -220,31 +543,115 @@ export default function JudgeDeskClient({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `Commercium_Judge_${judgeId}_Round1.xlsx`;
+    a.download = `Commercium_Judge_${judgeId}_Round${roundNumber}.xlsx`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
   const handleRecusal = async () => {
-    if (!recusalReason.trim()) return;
-    setTeams((prev) => prev.filter((t) => t.id !== selectedTeam.id));
-    setShowRecusalModal(false);
-    setRecusalReason('');
-    setNotification({
-      type: 'info',
-      text: `Conflict of Interest recorded. Participant ${selectedTeam.code} recused and excluded from trimmed mean.`,
-    });
+    if (!recusalReason.trim() || !selectedTeam) return;
+    if (!judgeAssignmentId) {
+      setTeams((prev) =>
+        prev.map((t) => (t.id === selectedTeam.id ? { ...t, assignmentStatus: 'RECUSED' } : t))
+      );
+      setShowRecusalModal(false);
+      setRecusalReason('');
+      return;
+    }
+
+    setRecusing(true);
+    try {
+      const res = await fetch('/api/scoring/recusal', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          judgeAssignmentId,
+          teamId: selectedTeam.id,
+          reason: recusalReason.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to declare conflict of interest.');
+      }
+      setTeams((prev) =>
+        prev.map((t) =>
+          t.id === selectedTeam.id
+            ? { ...t, assignmentStatus: 'RECUSED', recusalReason: recusalReason.trim() }
+            : t
+        )
+      );
+      setShowRecusalModal(false);
+      setRecusalReason('');
+      setNotification({
+        type: 'info',
+        text: `Conflict of Interest recorded in database. ${selectedTeam.code} excluded from trimmed mean.`,
+      });
+    } catch (err: any) {
+      setNotification({
+        type: 'error',
+        text: err.message || 'Unable to process recusal.',
+      });
+    } finally {
+      setRecusing(false);
+    }
   };
 
   const runAiCheck = async () => {
     setAiChecking(true);
     setAiResult(null);
-    await new Promise((r) => setTimeout(r, 700));
+    const numericTotals = teams
+      .filter((t) => t.assignmentStatus !== 'RECUSED' && t.hasSubmission)
+      .map((t) => computeRowTotal(t.scores))
+      .filter((total) => total > 0);
+
+    if (numericTotals.length === 0) {
+      setAiChecking(false);
+      setAiResult(
+        'No non-zero evaluation scores entered yet for submitted teams. Enter scores on the Marking Sheet to compute distribution variance.'
+      );
+      return;
+    }
+
+    const mean = numericTotals.reduce((a, b) => a + b, 0) / numericTotals.length;
+    const variance =
+      numericTotals.reduce((acc, v) => acc + Math.pow(v - mean, 2), 0) / numericTotals.length;
+    const sigma = Math.sqrt(variance).toFixed(2);
     setAiChecking(false);
     setAiResult(
-      `Consistency check passed for ${teams.length} sheets. Inter-criterion variance is within normal bounds (σ = 0.68). No outlier anomalies detected.`
+      `Consistency check complete across ${numericTotals.length} scored team sheet(s). Mean total: ${mean.toFixed(2)}/${maxTotalScore}, sample spread σ = ${sigma}.`
     );
   };
+
+  const gridCriteria: GridCriterion[] = criteriaCols.map((c) => ({
+    id: c.id,
+    name: c.label,
+    maxScore: c.maxMarks,
+    weight: c.weight,
+  }));
+
+  const gridParticipants: GridParticipant[] = teams.map((t) => {
+    const numericScores: Record<string, number> = {};
+    criteriaCols.forEach((c) => {
+      numericScores[c.id] = typeof t.scores[c.id] === 'number' ? Number(t.scores[c.id]) : 0;
+    });
+    return {
+      id: t.id,
+      code: t.code,
+      name: t.code,
+      institution:
+        t.assignmentStatus === 'RECUSED'
+          ? 'Recused (COI)'
+          : t.hasSubmission
+          ? t.submissionFileName || 'Submitted'
+          : 'Awaiting submission',
+      isRecused: t.assignmentStatus === 'RECUSED',
+      canScore: t.hasSubmission,
+      status: t.status === 'Finalised' ? 'FINALISED' : 'DRAFT',
+      scores: numericScores,
+    };
+  });
 
   const navItems: NavItem[] = [
     {
@@ -292,7 +699,7 @@ export default function JudgeDeskClient({
       eyebrow="COMMERCIUM 3.0"
       title={
         activeTab === 'marking'
-          ? 'ROUND 1'
+          ? `ROUND ${roundNumber}`
           : activeTab === 'consolidation'
           ? 'CONSOLIDATION'
           : activeTab === 'submissions'
@@ -308,7 +715,7 @@ export default function JudgeDeskClient({
           >
             Declare COI
           </button>
-          <div className="cm-round-pill">ROUND 1</div>
+          <div className="cm-round-pill">ROUND {roundNumber}</div>
         </div>
       }
     >
@@ -347,7 +754,7 @@ export default function JudgeDeskClient({
             <h2>MARKING SHEET</h2>
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-xs font-semibold text-[#839084]">
-                Maximum score: 25
+                Maximum score: {maxTotalScore}
               </span>
               <button
                 type="button"
@@ -366,11 +773,11 @@ export default function JudgeDeskClient({
                 <tr>
                   <th className="w-[68px] !text-center">S.NO</th>
                   <th>PARTICIPANT ID</th>
-                  {CRITERIA_COLS.map((c) => (
-                    <th key={c.key}>
+                  {criteriaCols.map((c) => (
+                    <th key={c.id}>
                       {c.label}
                       <br />
-                      ({c.max})
+                      ({c.maxMarks})
                     </th>
                   ))}
                   <th>TOTAL</th>
@@ -379,36 +786,51 @@ export default function JudgeDeskClient({
               <tbody>
                 {teams.map((team, idx) => {
                   const total = computeRowTotal(team.scores);
+                  const rowDisabled =
+                    team.assignmentStatus === 'RECUSED' ||
+                    team.status === 'Finalised' ||
+                    !team.hasSubmission;
                   return (
                     <tr key={team.id}>
                       <td className="!text-center font-extrabold text-[#A65D2C]">
                         {idx + 1}
                       </td>
-                      <td className="font-extrabold text-[#46564a]">{team.code}</td>
-                      {team.scores.map((val, colIdx) => {
+                      <td className="font-extrabold text-[#46564a]">
+                        <div>{team.code}</div>
+                        {team.assignmentStatus === 'RECUSED' ? (
+                          <div className="text-[10px] font-bold text-[#c94727]">Recused</div>
+                        ) : !team.hasSubmission ? (
+                          <div className="text-[10px] font-medium text-[#8a8178]">Awaiting upload</div>
+                        ) : team.status === 'Finalised' ? (
+                          <div className="text-[10px] font-bold text-[#26784f]">Finalised ✓</div>
+                        ) : null}
+                      </td>
+                      {criteriaCols.map((crit) => {
+                        const val = team.scores[crit.id] ?? '';
                         const isBad =
                           val !== '' &&
-                          (!Number.isInteger(Number(val)) || Number(val) < 0 || Number(val) > 5);
+                          (isNaN(Number(val)) || Number(val) < 0 || Number(val) > crit.maxMarks);
                         return (
-                          <td key={colIdx}>
+                          <td key={crit.id}>
                             <input
                               type="number"
+                              disabled={rowDisabled}
                               min={0}
-                              max={5}
-                              step={1}
+                              max={crit.maxMarks}
+                              step={0.5}
                               value={val}
-                              aria-label={`Participant ${team.code}, ${CRITERIA_COLS[colIdx].label}`}
-                              onChange={(e) => handleCellChange(team.id, colIdx, e.target.value)}
+                              aria-label={`Participant ${team.code}, ${crit.label}`}
+                              onChange={(e) => handleCellChange(team.id, crit.id, e.target.value)}
                               className={`cm-score-input ${
                                 isBad ? '!border-[#d94e43] !bg-[#fff6f5]' : ''
-                              }`}
+                              } ${rowDisabled ? 'opacity-50 cursor-not-allowed' : ''}`}
                             />
                           </td>
                         );
                       })}
                       <td>
                         <span className="inline-block min-w-[58px] rounded-md bg-[#fff4e9] px-2.5 py-1.5 text-[13px] font-extrabold text-[#A95720]">
-                          {total} / 25
+                          {total} / {maxTotalScore}
                         </span>
                       </td>
                     </tr>
@@ -423,23 +845,20 @@ export default function JudgeDeskClient({
             <div className="cm-actions-row">
               <button
                 type="button"
-                onClick={() =>
-                  setNotification({
-                    type: 'info',
-                    text: 'Draft scores saved locally. You can continue editing before final submission.',
-                  })
-                }
+                disabled={savingScores}
+                onClick={handleSaveDraft}
                 className="cm-top-action"
               >
-                SAVE DRAFT
+                {savingScores ? 'SAVING…' : 'SAVE DRAFT'}
               </button>
               <button
                 type="button"
+                disabled={savingScores}
                 onClick={handleSubmitScores}
                 className="cm-btn-orange"
                 style={{ padding: '10px 20px', fontSize: '12px', fontWeight: 800, letterSpacing: '0.4px' }}
               >
-                SUBMIT SCORES &nbsp;→
+                {savingScores ? 'SUBMITTING…' : 'SUBMIT SCORES →'}
               </button>
             </div>
           </div>
@@ -450,9 +869,15 @@ export default function JudgeDeskClient({
       {activeTab === 'consolidation' && (
         <div className="cm-panel p-5">
           <SpreadsheetScoringGrid
+            criteria={gridCriteria}
+            participants={gridParticipants}
+            onScoreChange={(participantId, criterionId, score) =>
+              handleCellChange(participantId, criterionId, String(score))
+            }
+            onFinalizeGrid={handleSubmitScores}
             onRecuseTeam={(code) => {
               const found = teams.find((t) => t.code === code);
-              if (found) setSelectedTeam(found);
+              if (found) setSelectedTeamId(found.id);
               setShowRecusalModal(true);
             }}
           />
@@ -464,7 +889,9 @@ export default function JudgeDeskClient({
         <div className="cm-panel">
           <div className="cm-panel-head">
             <h2>SUBMISSION DELIVERABLES</h2>
-            <span className="cm-count-pill">{teams.length} Blind Packets</span>
+            <span className="cm-count-pill">
+              {teams.filter((t) => t.hasSubmission).length} / {teams.length} Blind Packets
+            </span>
           </div>
           <div className="cm-history-list">
             {teams.map((team) => (
@@ -475,10 +902,14 @@ export default function JudgeDeskClient({
                   </div>
                   <div className="cm-round-meta min-w-0">
                     <div className="text-sm font-extrabold text-[#26342D] truncate">
-                      Finance_R1_{team.code}.pdf
+                      {team.hasSubmission
+                        ? `${team.code} · ${team.submissionFileName}`
+                        : `${team.code} · Awaiting Participant Upload`}
                     </div>
                     <div className="text-xs text-[#786f66] mt-1">
-                      Blind Participant Packet · S3 Quarantine Verified · 2.41 MB
+                      {team.hasSubmission
+                        ? `Blind Participant Packet · Verified · ${team.submissionSizeBytes || 'Ready'}`
+                        : 'No accepted deliverable uploaded for this round yet'}
                     </div>
                   </div>
                 </div>
@@ -493,15 +924,16 @@ export default function JudgeDeskClient({
                     }`}
                   >
                     <i className="cm-status-dot" />
-                    {team.status}
+                    {team.assignmentStatus === 'RECUSED' ? 'Recused' : team.status}
                   </span>
                   <button
                     type="button"
-                    onClick={() => window.open('/api/cases/download', '_blank')}
-                    className="cm-btn-orange"
+                    disabled={!team.hasSubmission}
+                    onClick={() => handleDownloadSubmission(team)}
+                    className="cm-btn-orange disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <Download className="h-3.5 w-3.5" />
-                    <span>Download</span>
+                    <span>{team.hasSubmission ? 'Download' : 'Pending'}</span>
                   </button>
                 </div>
               </div>
@@ -794,18 +1226,17 @@ export default function JudgeDeskClient({
                   Participant ID
                 </label>
                 <select
-                  value={selectedTeam.id}
-                  onChange={(e) => {
-                    const found = teams.find((t) => t.id === e.target.value);
-                    if (found) setSelectedTeam(found);
-                  }}
+                  value={selectedTeam?.id || ''}
+                  onChange={(e) => setSelectedTeamId(e.target.value)}
                   className="w-full rounded-lg border border-[#e3d9d1] px-3 py-2 text-sm text-[#292521] bg-white"
                 >
-                  {teams.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.code} ({t.status})
-                    </option>
-                  ))}
+                  {teams
+                    .filter((t) => t.assignmentStatus !== 'RECUSED')
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.code} ({t.status})
+                      </option>
+                    ))}
                 </select>
               </div>
               <div>
@@ -832,12 +1263,12 @@ export default function JudgeDeskClient({
               <button
                 type="button"
                 onClick={handleRecusal}
-                disabled={!recusalReason.trim()}
+                disabled={!recusalReason.trim() || recusing || !selectedTeam}
                 className="cm-btn-orange"
                 style={{ background: '#C94727' }}
               >
                 <Lock className="h-3.5 w-3.5" />
-                <span>Confirm Recusal</span>
+                <span>{recusing ? 'Recording…' : 'Confirm Recusal'}</span>
               </button>
             </div>
           </div>

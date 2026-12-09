@@ -1,6 +1,6 @@
 import { IntegrityCheckStatus, PrismaClient } from '@prisma/client';
 import { prisma } from '../db/client';
-import { S3StorageDriver } from '../storage/s3-driver';
+import { getDefaultStorageDriver } from '../storage/default-driver';
 import { StorageDriver } from '../upload/types';
 import { extractTextFromBuffer } from '../integrity/text-extractor';
 import { createIntegrityProvider } from '../integrity/provider-factory';
@@ -28,7 +28,7 @@ export class IntegrityWorker {
     acceptedBucket?: string;
   }) {
     this.db = options?.db || prisma;
-    this.storageDriver = options?.storageDriver || new S3StorageDriver();
+    this.storageDriver = options?.storageDriver || getDefaultStorageDriver();
     this.providerOverride = options?.provider;
     this.acceptedBucket =
       options?.acceptedBucket || process.env.S3_ACCEPTED_BUCKET || 'commercium-accepted';

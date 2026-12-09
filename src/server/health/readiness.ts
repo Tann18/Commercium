@@ -1,5 +1,6 @@
 import { prisma } from '@/server/db/client';
-import { S3StorageDriver } from '@/server/storage/s3-driver';
+import { getDefaultStorageDriver } from '@/server/storage/default-driver';
+import { DbFallbackStorageDriver } from '@/server/storage/db-blob-driver';
 import { HeadBucketCommand } from '@aws-sdk/client-s3';
 
 const DEPENDENCY_TIMEOUT_MS = 2500;
@@ -44,12 +45,16 @@ export async function checkReadiness(): Promise<ReadinessResult> {
 
   // 2. Check Object Storage accessibility with bounded timeout
   try {
-    const driver = new S3StorageDriver();
-    const bucket = process.env.S3_ACCEPTED_BUCKET || 'commercium-accepted';
-    await withTimeout(
-      driver.getClient().send(new HeadBucketCommand({ Bucket: bucket })),
-      DEPENDENCY_TIMEOUT_MS
-    );
+    const driver = getDefaultStorageDriver();
+    if (driver instanceof DbFallbackStorageDriver) {
+      await withTimeout(driver.checkHealthy(), DEPENDENCY_TIMEOUT_MS);
+    } else {
+      const bucket = process.env.S3_ACCEPTED_BUCKET || 'commercium-accepted';
+      await withTimeout(
+        driver.getClient().send(new HeadBucketCommand({ Bucket: bucket })),
+        DEPENDENCY_TIMEOUT_MS
+      );
+    }
     storageStatus = 'healthy';
   } catch {
     storageStatus = 'unhealthy';
