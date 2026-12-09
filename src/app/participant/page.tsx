@@ -60,7 +60,7 @@ export default async function ParticipantPage() {
             select: {
               id: true,
               title: true,
-              mimeType: true,
+              objectKey: true,
               scheduledReleaseUtc: true,
               releasedAtUtc: true,
             },
@@ -80,7 +80,9 @@ export default async function ParticipantPage() {
       .map((doc) => ({
         id: doc.id,
         title: doc.title,
-        mimeType: doc.mimeType,
+        mimeType: doc.objectKey.toLowerCase().endsWith('.docx')
+          ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+          : 'application/pdf',
       }));
 
     return {
